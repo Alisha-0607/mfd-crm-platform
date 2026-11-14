@@ -1,0 +1,46 @@
+"""Application configuration loaded from environment variables using pydantic-settings."""
+
+from pathlib import Path
+from typing import List, Union
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Determine repository root directory (two levels up from backend/app)
+ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+ROOT_ENV = ROOT_DIR / ".env"
+
+
+class Settings(BaseSettings):
+    """Core application settings."""
+
+    # Supabase credentials
+    SUPABASE_URL: str = ""
+    SUPABASE_SECRET_KEY: str = ""
+
+    # LLM API keys
+    GEMINI_API_KEY: str = ""
+    GROQ_API_KEY: str = ""
+
+    # WhatsApp Cloud API credentials
+    WHATSAPP_VERIFY_TOKEN: str = ""
+    WHATSAPP_APP_SECRET: str = ""
+    WHATSAPP_CLOUD_API_TOKEN: str = ""
+
+    # Allowed CORS origins
+    CORS_ORIGINS: Union[List[str], str] = ["http://localhost:3000"]
+
+    @field_validator("CORS_ORIGINS", mode="after")
+    @classmethod
+    def assemble_cors_origins(cls, v: Union[List[str], str]) -> List[str]:
+        if isinstance(v, str):
+            return [origin.strip() for origin in v.split(",") if origin.strip()]
+        return v
+
+    model_config = SettingsConfigDict(
+        env_file=(str(ROOT_ENV), ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
+settings = Settings()

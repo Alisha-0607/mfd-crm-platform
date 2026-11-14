@@ -1,0 +1,132 @@
+"""Pydantic schemas for REST API request and response validation."""
+
+from datetime import datetime
+from typing import Any, Dict, List, Literal, Optional
+from uuid import UUID
+from pydantic import BaseModel, ConfigDict, Field
+
+
+# ============================================================================
+# Client Schemas
+# ============================================================================
+
+class ClientBase(BaseModel):
+    """Base client profile attributes."""
+    full_name: str = Field(..., min_length=1, max_length=255, description="Full name of client")
+    email: Optional[str] = Field(None, max_length=255, description="Client email address")
+    mobile_number: Optional[str] = Field(None, max_length=20, description="Contact mobile number")
+    risk_profile: Literal["Aggressive", "Moderate", "Conservative", "Unassigned"] = "Unassigned"
+    kyc_status: str = Field("Pending", description="KYC compliance status")
+
+
+class ClientCreate(ClientBase):
+    """Payload to create a new client. Raw PAN is hashed server-side and never saved raw."""
+    pan: str = Field(..., min_length=10, max_length=10, description="10-character Permanent Account Number (PAN)")
+
+
+class ClientUpdate(BaseModel):
+    """Payload to update an existing client."""
+    full_name: Optional[str] = Field(None, min_length=1, max_length=255)
+    pan: Optional[str] = Field(None, min_length=10, max_length=10)
+    email: Optional[str] = None
+    mobile_number: Optional[str] = None
+    risk_profile: Optional[Literal["Aggressive", "Moderate", "Conservative", "Unassigned"]] = None
+    kyc_status: Optional[str] = None
+
+
+class ClientResponse(ClientBase):
+    """Client profile representation returned to callers (never exposes raw PAN)."""
+    client_id: UUID
+    advisor_id: UUID
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ClientListResponse(BaseModel):
+    """Paginated list of clients."""
+    items: List[ClientResponse]
+    total: int
+    page: int
+    limit: int
+
+
+# ============================================================================
+# Holdings Schemas
+# ============================================================================
+
+class HoldingBase(BaseModel):
+    """Base mutual fund holding attributes."""
+    folio_number: str = Field(..., min_length=1, description="Folio number at AMC")
+    isin: str = Field(..., min_length=12, max_length=12, description="12-character ISIN code")
+    amc_code: str = Field(..., min_length=1, description="Asset Management Company code")
+    scheme_name: str = Field(..., min_length=1, description="Full mutual fund scheme name")
+    total_units: float = Field(..., ge=0, description="Total units accumulated")
+    current_nav: float = Field(..., ge=0, description="Current Net Asset Value")
+
+
+class HoldingCreate(HoldingBase):
+    """Payload to add a new holding to a client's portfolio."""
+    valuation_timestamp: Optional[datetime] = None
+
+
+class HoldingResponse(HoldingBase):
+    """Holding response schema with database identifiers and timestamps."""
+    holding_id: UUID
+    client_id: UUID
+    valuation_timestamp: datetime
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PortfolioSummaryResponse(BaseModel):
+    """Consolidated portfolio valuation summary for a client."""
+    client_id: UUID
+    total_portfolio_value: float = Field(..., description="Sum of total_units * current_nav across holdings")
+    holdings_count: int = Field(..., description="Total number of unique holdings")
+    holdings: List[HoldingResponse] = Field(default_factory=list)
+
+
+# ============================================================================
+# Interaction Schemas
+# ============================================================================
+
+class InteractionCreate(BaseModel):
+    """Payload to record an omnichannel communication interaction."""
+    client_id: UUID
+    channel_source: Literal["WhatsApp", "VoiceCall", "Email"]
+    raw_content_text: str = Field(..., min_length=1, description="Raw interaction transcript or text")
+    summary_json: Optional[Dict[str, Any]] = None
+    interaction_sentiment: Optional[str] = None
+
+
+class InteractionResponse(BaseModel):
+    """Interaction response schema."""
+    interaction_id: UUID
+    client_id: UUID
+    channel_source: str
+    raw_content_text: str
+    summary_json: Optional[Dict[str, Any]] = None
+    interaction_sentiment: Optional[str] = None
+    logged_timestamp: datetime
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ============================================================================
+# Search & Agent Schemas
+# ============================================================================
+
+class SearchRequest(BaseModel):
+    """Semantic vector search query request."""
+    query: str = Field(..., min_length=1, description="Search terms or natural language query")
+
+
+class AgentRunRequest(BaseModel):
+    """Generic payload for triggering agent tasks."""
+    payload: Optional[Dict[str, Any]] = Field(default_factory=dict)
