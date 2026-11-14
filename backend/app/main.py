@@ -3,7 +3,7 @@
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.routers import agents, clients, holdings, interactions, search, webhooks
+from app.routers import agents, clients, holdings, interactions, review_queue, search, webhooks
 
 app = FastAPI(
     title="MFD & Wealth CRM API Gateway",
@@ -22,6 +22,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 # Core health check endpoint
 @app.get("/health", tags=["Health"])
 async def health():
@@ -36,19 +37,7 @@ v1_router.include_router(holdings.router)
 v1_router.include_router(interactions.router)
 v1_router.include_router(search.router)
 v1_router.include_router(agents.router)
-v1_router.include_router(webhooks.router)
-
-app.include_router(v1_router)
-
-
-
-# Group all v1 endpoints under /v1
-v1_router = APIRouter(prefix="/v1")
-v1_router.include_router(clients.router)
-v1_router.include_router(holdings.router)
-v1_router.include_router(interactions.router)
-v1_router.include_router(search.router)
-v1_router.include_router(agents.router)
+v1_router.include_router(review_queue.router)
 v1_router.include_router(webhooks.router)
 
 app.include_router(v1_router)

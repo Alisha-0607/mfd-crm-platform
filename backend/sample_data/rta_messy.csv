@@ -1,0 +1,9 @@
+Client_Name,Folio_No,Security_ISIN,Fund_Description,AMC,Transaction_Description,Qty,Total_Value,Unit_Price,Date_Of_Txn,Brokerage_Paid
+Aarav Demo Sharma,101/DEMO/01,INF965501011,HDFC Top 100 Fund - Direct Plan - Growth,HDFC_MF,SIP,300.0000,29100.00,97.00,08/11/2026,145.50
+Priya Demo Patel,202/DEMO/01,INF200K01022,SBI Bluechip Fund - Direct Plan - Growth,SBI_MF,PURCHASE,600.0000,48600.00,81.00,09/11/2026,194.40
+Arav Shrama,101/DEMO/01,INF965501011,HDFC Top 100 Fund - Direct Plan - Growth,HDFC_MF,SIP,250.0000,24000.00,96.00,10/11/2026,120.00
+Priyah Pattel,,INF200K01022,SBI Bluechip Fund - Direct Plan - Growth,SBI_MF,PURCHASE,400.0000,32400.00,81.00,10/11/2026,129.60
+Ramesh Bhattacharya,999/UNKN/01,INF965501011,HDFC Top 100 Fund - Direct Plan - Growth,HDFC_MF,PURCHASE,100.0000,9700.00,97.00,11/11/2026,48.50
+Aarav Demo Sharma,101/DEMO/01,INF965501011,HDFC Top 100 Fund - Direct Plan - Growth,HDFC_MF,SIP,300.0000,29100.00,97.00,08/11/2026,145.50
+Aarav Demo Sharma,101/DEMO/01,INF965501011,HDFC Top 100 Fund - Direct Plan - Growth,HDFC_MF,REDEMPTION,100.0000,9700.00,97.00,12/11/2026,0.00
+Neha Demo Gupta,404/DEMO/01,INF209K01055,Mirae Asset Large & Midcap Fund - Direct Plan - Growth,MIRAE_ASSET,PURCHASE,500.0000,56750.00,113.50,12/11/2026,999.99

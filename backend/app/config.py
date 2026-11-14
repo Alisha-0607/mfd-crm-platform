@@ -17,9 +17,16 @@ class Settings(BaseSettings):
     SUPABASE_URL: str = ""
     SUPABASE_SECRET_KEY: str = ""
 
-    # LLM API keys
+    # LLM API keys & Provider
+    LLM_PRIMARY_PROVIDER: str = "gemini"
     GEMINI_API_KEY: str = ""
     GROQ_API_KEY: str = ""
+
+    # LLM & Audio Models
+    GEMINI_MODEL: str = ""
+    GROQ_MODEL: str = ""
+    GEMINI_EMBEDDING_MODEL: str = ""
+    GROQ_WHISPER_MODEL: str = ""
 
     # WhatsApp Cloud API credentials
     WHATSAPP_VERIFY_TOKEN: str = ""

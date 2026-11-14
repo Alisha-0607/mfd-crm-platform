@@ -198,9 +198,6 @@ def test_stubs_search_and_agents(client, mock_supabase):
     res_search = client.post("/v1/search", json={"query": "mutual funds"}, headers=headers)
     assert res_search.status_code == 501
 
-    res_auditor = client.post("/v1/agents/auditor/run", json={}, headers=headers)
-    assert res_auditor.status_code == 501
-
     res_crm = client.post("/v1/agents/crm/run", json={}, headers=headers)
     assert res_crm.status_code == 501
 

@@ -133,3 +133,39 @@ from public.match_interactions(
 3. **Performance**:
    - `crm_interaction_vectors.embedding_vector` uses an **HNSW** index with `vector_cosine_ops` for sub-millisecond approximate nearest neighbor searches across communication logs.
    - Foreign keys and frequent lookup fields (`client_profiles.mobile_number`, `review_queue.status`, etc.) are individually indexed.
+
+
+---
+
+## Reset Demo Data
+
+Use this script after running the AI auditor against sample data to wipe all auditor-inserted rows and restore a clean slate. This lets you re-run `03_seed_demo.sql` and start a fresh demo cycle without having to recreate the whole database.
+
+> [!CAUTION]
+> **This script permanently deletes rows from `commission_records`, `review_queue`, `agent_runs`, `transactions`, and `mutual_fund_holdings`.** It is intended for the demo environment only. Never run it against a production database.
+
+### Script
+
+| File | Description |
+|---|---|
+| `99_reset_demo.sql` | Idempotent script that deletes all auditor-inserted data for the demo advisor in FK-safe order, then prints a confirmation notice. |
+
+### Steps
+
+1. Open `99_reset_demo.sql` and verify that `v_advisor_id` at the top of the `DO $$` block matches your demo advisor's UID (default: `31a9167e-7cb1-4293-b7a8-8cc638b25c66`).
+2. Run `99_reset_demo.sql` in the **Supabase SQL Editor** (`Dashboard → SQL Editor → New query`).
+3. Re-run `03_seed_demo.sql` to restore the full baseline demo dataset.
+
+### What is preserved
+
+The following tables are **not touched** by this script — they form the seed baseline and must remain intact so the advisor account stays functional:
+
+- `advisors` — the demo advisor row
+- `client_profiles` — all 5 demo clients
+- `crm_interaction_vectors` — WhatsApp, voice call, and email interaction logs
+
+Only the rows inserted by the auditor pipeline (`transactions`, `mutual_fund_holdings`, `commission_records`, `review_queue`, `agent_runs`) are removed.
+
+### Idempotency
+
+The script is safe to run multiple times. Each `DELETE` statement uses a `WHERE` clause scoped to the demo advisor's clients; running it against an already-cleared database simply deletes zero rows and completes without error.

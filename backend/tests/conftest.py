@@ -23,11 +23,13 @@ def client():
 
 @pytest.fixture
 def mock_supabase(monkeypatch):
-    """Mocks the Supabase client in app.db and routers."""
+    """Mocks the Supabase client in app.db, routers, and agents."""
     mock_client = MagicMock()
     monkeypatch.setattr("app.db.supabase", mock_client)
     monkeypatch.setattr("app.security.supabase", mock_client)
     monkeypatch.setattr("app.routers.clients.supabase", mock_client)
     monkeypatch.setattr("app.routers.holdings.supabase", mock_client)
     monkeypatch.setattr("app.routers.interactions.supabase", mock_client)
+    monkeypatch.setattr("app.routers.review_queue.supabase", mock_client)
+    monkeypatch.setattr("agents.auditor.graph.supabase", mock_client)
     return mock_client

@@ -130,3 +130,44 @@ class SearchRequest(BaseModel):
 class AgentRunRequest(BaseModel):
     """Generic payload for triggering agent tasks."""
     payload: Optional[Dict[str, Any]] = Field(default_factory=dict)
+
+
+# ============================================================================
+# Review Queue & Auditor Schemas
+# ============================================================================
+
+class ReviewQueueItemResponse(BaseModel):
+    """Review queue item representation."""
+    id: UUID
+    source_table: str
+    source_id: Optional[UUID] = None
+    reason: str
+    confidence: float
+    status: str
+    advisor_id: Optional[UUID] = None
+    suggested_client_id: Optional[UUID] = None
+    payload: Optional[Dict[str, Any]] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ResolveReviewRequest(BaseModel):
+    """Payload to resolve an item in the human-in-the-loop review queue."""
+    action: Literal["approve", "reject"]
+    client_id: Optional[UUID] = Field(None, description="Optional override client UUID for resolution")
+
+
+class AuditorRunResponse(BaseModel):
+    """Auditor execution run summary."""
+    run_id: Optional[str] = None
+    rows_read: int
+    auto_applied: int
+    queued: int
+    duplicates_skipped: int
+    commission_totals: Dict[str, Any]
+    ai_calls: int = 0
+    ai_unavailable_rows: int = 0
+    duration_seconds: float = 0.0
+    time_budget_hit: bool = False

@@ -1,0 +1,7 @@
+investor_name,folio_number,isin,scheme_name,amc_code,txn_type,units,amount,nav,txn_date,brokerage_amount
+Aarav Demo Sharma,101/DEMO/01,INF965501011,HDFC Top 100 Fund - Direct Plan - Growth,HDFC_MF,SIP,280.0000,26600.00,95.00,2026-11-02,133.00
+Priya Demo Patel,202/DEMO/01,INF200K01022,SBI Bluechip Fund - Direct Plan - Growth,SBI_MF,PURCHASE,550.0000,44550.00,81.00,2026-11-03,178.20
+Rohan Demo Iyer,303/DEMO/01,INF789K01077,UTI Nifty 50 Index Fund - Direct Plan - Growth,UTI_MF,PURCHASE,320.0000,53440.00,167.00,2026-11-03,187.04
+Neha Demo Gupta,404/DEMO/01,INF209K01055,Mirae Asset Large & Midcap Fund - Direct Plan - Growth,MIRAE_ASSET,SIP,460.0000,51980.00,113.00,2026-11-04,259.90
+Vikram Demo Verma,505/DEMO/01,INF846K01066,Axis Small Cap Fund - Direct Plan - Growth,AXIS_MF,PURCHASE,220.0000,19580.00,89.00,2026-11-05,107.69
+Priya Demo Patel,202/DEMO/02,INF740K01044,DSP Midcap Fund - Direct Plan - Growth,DSP_MF,PURCHASE,400.0000,50200.00,125.50,2026-11-06,301.20
