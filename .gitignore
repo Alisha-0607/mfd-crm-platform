@@ -4,3 +4,7 @@ __pycache__/
 node_modules/
 *.pyc
 .next/
+*.ogg
+*.mp3
+*.m4a
+*.wav

@@ -1,0 +1,14 @@
+Client Name: Priya Demo Patel
+Client ID: c2000000-0000-0000-0000-000000000002
+Channel: VoiceCall
+Date: 2026-04-05
+
+[RM]: Good morning Priya! How are you doing today?
+[Client]: Hi Rajesh, good morning. I wanted to check in because I have a ₹10,00,000 fixed deposit with HDFC Bank that is maturing on the 18th of this month.
+[RM]: That is an important milestone, Priya. Were you planning to roll it over with the bank or looking at alternatives?
+[Client]: The bank's renewal offer is only around 6.5% interest, and after my 30% tax bracket, the post-tax return barely beats inflation. I was wondering if we should deploy this into mutual funds instead. But as you know, I have a Moderate risk appetite, so I do not want high equity volatility on this full amount.
+[Client]: Could we put part of it in a short duration or conservative debt fund, and maybe start an STP (Systematic Transfer Plan) into an equity or balanced advantage fund over 12 months?
+[RM]: That is a very prudent strategy, Priya. We can park the initial ₹10 Lakhs in a high-quality Arbitrage or Short Duration Debt Fund to keep volatility low and maintain liquidity, and set up a monthly STP of ₹30,000 to ₹40,000 into a Balanced Advantage or Multi-Asset Allocation scheme.
+[Client]: That gives me peace of mind. Can you share the draft proposal with expected asset allocation and tax implications before next Tuesday?
+[RM]: Definitely, I will draft the recommendation and email it to you by Monday morning so you have time to review before the FD proceeds hit your savings account on the 18th.
+[Client]: Thanks Rajesh, talk to you on Monday!

@@ -1,11 +1,56 @@
 """Autonomous agent triggering endpoints."""
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+import logging
+from pathlib import Path
+import time
+from typing import Any, Dict, List, Literal, Optional
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+
 from agents.auditor.graph import run_auditor
-from app.schemas import AgentRunRequest, AuditorRunResponse
+from agents.crm.graph import run_crm_agent
+from agents.crm.schemas import OpportunitiesResult
+from agents.crm.transcribe import ALLOWED_AUDIO_EXTENSIONS, MAX_AUDIO_BYTES
+from app.config import settings
+from app.db import supabase
+from app.llm import embed_text, generate_json, is_embedding_healthy
+from app.schemas import (
+    AgentRunRequest,
+    AuditorRunResponse,
+    BackfillEmbeddingsResponse,
+    CRMRunResponse,
+    OpportunityScanResponse,
+)
 from app.security import verify_api_key
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/agents", tags=["Agents"])
+
+
+async def _verify_client_ownership(client_id: UUID, advisor_id: str) -> None:
+    """Verifies that the target client exists and belongs to the authenticated advisor."""
+    try:
+        res = (
+            supabase.table("client_profiles")
+            .select("client_id")
+            .eq("client_id", str(client_id))
+            .eq("advisor_id", advisor_id)
+            .limit(1)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Database error while verifying client profile",
+        ) from exc
+
+    if not res.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Client profile '{client_id}' not found for the authenticated advisor; list clients with GET /v1/clients first",
+        )
 
 
 @router.post("/auditor/run", response_model=AuditorRunResponse)
@@ -29,16 +74,360 @@ async def run_auditor_agent(
         ) from exc
 
 
-@router.post("/crm/run", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def run_crm_agent(
-    payload: AgentRunRequest = None,
+@router.post("/crm/run", response_model=CRMRunResponse)
+async def run_crm_agent_endpoint(
+    client_id: UUID = Form(..., description="Target client profile UUID"),
+    channel: Literal["WhatsApp", "VoiceCall", "Email"] = Form(..., description="Communication channel"),
+    text: Optional[str] = Form(None, description="Raw textual conversation or email transcript"),
+    file: Optional[UploadFile] = File(None, description="Audio file (mp3, wav, m4a, ogg; max 20MB)"),
     advisor_id: str = Depends(verify_api_key),
 ):
-    """Trigger CRM proactive intelligence agent (Stage 6)."""
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="CRM agent is not implemented yet",
+    """
+    Trigger AgentCRM on a client conversation (raw text or recorded audio).
+    Extracts structured memory, generates 1536d semantic embeddings, and identifies draft opportunities.
+    """
+    # 1. Require either text or audio file (not both, not neither)
+    clean_text = (text or "").strip()
+    has_text = bool(clean_text)
+    has_file = file is not None
+
+    if has_text and has_file:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Both 'text' and audio 'file' were provided. Provide either 'text' or audio 'file', not both.",
+        )
+    if not has_text and not has_file:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Either 'text' or audio 'file' must be provided",
+        )
+
+    audio_bytes: Optional[bytes] = None
+    audio_filename: Optional[str] = None
+
+    if file is not None:
+        filename = file.filename or "audio_input.mp3"
+        ext = Path(filename).suffix.lower()
+        if ext not in ALLOWED_AUDIO_EXTENSIONS:
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail=f"Unsupported audio format '{ext}'. Allowed extensions are: {', '.join(sorted(ALLOWED_AUDIO_EXTENSIONS))}",
+            )
+        audio_bytes = await file.read()
+        if len(audio_bytes) > MAX_AUDIO_BYTES:
+            size_mb = len(audio_bytes) / (1024 * 1024)
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=f"Audio file size ({size_mb:.2f} MB) exceeds maximum 20 MB limit",
+            )
+        audio_filename = filename
+
+    # 2. Enforce client ownership
+    await _verify_client_ownership(client_id, advisor_id)
+
+    # 3. Execute LangGraph CRM Agent
+    try:
+        final_state = run_crm_agent(
+            advisor_id=advisor_id,
+            client_id=str(client_id),
+            channel_source=channel,
+            raw_text=clean_text if clean_text else None,
+            audio_bytes=audio_bytes,
+            audio_filename=audio_filename,
+        )
+    except Exception as exc:
+        logger.error("AgentCRM workflow failed: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"AgentCRM workflow failed: {str(exc)}",
+        ) from exc
+
+    embedding_stored = final_state.get("embedding_vector") is not None
+    warning = None if embedding_stored else "Embedding generation failed; interaction stored with null embedding"
+
+    return CRMRunResponse(
+        interaction_id=UUID(final_state["interaction_id"]) if final_state.get("interaction_id") else None,
+        client_id=client_id,
+        channel=channel,
+        transcript=final_state.get("transcript"),
+        labeled_transcript=final_state.get("labeled_transcript"),
+        summary=final_state.get("extraction", {}),
+        embedding_stored=embedding_stored,
+        warning=warning,
+        opportunities=final_state.get("opportunities", []),
     )
+
+
+def _sanitize_error_message(err: Exception) -> str:
+    """Strips secrets and sensitive tokens from error strings."""
+    msg = str(err)
+    if settings.GEMINI_API_KEY and settings.GEMINI_API_KEY in msg:
+        msg = msg.replace(settings.GEMINI_API_KEY, "[REDACTED]")
+    if settings.GROQ_API_KEY and settings.GROQ_API_KEY in msg:
+        msg = msg.replace(settings.GROQ_API_KEY, "[REDACTED]")
+    if settings.SUPABASE_SECRET_KEY and settings.SUPABASE_SECRET_KEY in msg:
+        msg = msg.replace(settings.SUPABASE_SECRET_KEY, "[REDACTED]")
+    return msg
+
+
+@router.post("/crm/backfill-embeddings", response_model=BackfillEmbeddingsResponse)
+async def backfill_crm_embeddings(
+    batch_size: int = 20,
+    delay_seconds: float = 0.5,
+    advisor_id: str = Depends(verify_api_key),
+):
+    """
+    Backfills 1536d semantic embeddings for any interactions belonging to this advisor's clients
+    where embedding_vector is currently null.
+    Processes in small batches with rate-limit pacing.
+    Stops batch early if embeddings are unhealthy.
+    Returns status 'completed', 'partial', or 'failed' with per-item reasons (no secrets).
+    Returns HTTP 503 if every item failed because the embedding service was unreachable.
+    """
+    if not is_embedding_healthy():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Embedding service is currently unreachable or unhealthy. Circuit breaker is active.",
+        )
+
+    try:
+        # Retrieve clients belonging to this advisor
+        clients_res = (
+            supabase.table("client_profiles")
+            .select("client_id")
+            .eq("advisor_id", advisor_id)
+            .execute()
+        )
+        client_ids = [str(c["client_id"]) for c in (clients_res.data or [])]
+        if not client_ids:
+            return BackfillEmbeddingsResponse(
+                status="completed",
+                total_processed=0,
+                backfilled=0,
+                failed=0,
+                message="No clients found for authenticated advisor",
+                reasons=[],
+            )
+
+        # Retrieve interactions with null embedding for this advisor's clients
+        int_res = (
+            supabase.table("crm_interaction_vectors")
+            .select("interaction_id, client_id, raw_content_text, summary_json")
+            .in_("client_id", client_ids)
+            .is_("embedding_vector", "null")
+            .limit(batch_size)
+            .execute()
+        )
+        records = int_res.data or []
+        if not records:
+            return BackfillEmbeddingsResponse(
+                status="completed",
+                total_processed=0,
+                backfilled=0,
+                failed=0,
+                message="No missing embeddings found for this advisor's interactions",
+                reasons=[],
+            )
+
+        backfilled_count = 0
+        failed_count = 0
+        per_item_reasons: List[Dict[str, Any]] = []
+        all_failed_unreachable = True
+
+        for row in records:
+            # Stop the batch early if embeddings are unhealthy
+            if not is_embedding_healthy():
+                logger.warning("Embeddings became unhealthy during backfill batch. Stopping early.")
+                break
+
+            summary_data = row.get("summary_json") or {}
+            summary = summary_data.get("summary", "") if isinstance(summary_data, dict) else ""
+            raw_text = (row.get("raw_content_text") or "")[:800]
+            embed_text_input = f"Summary: {summary}\nContent: {raw_text}".strip()
+            if not embed_text_input:
+                embed_text_input = "Client interaction record"
+
+            try:
+                vec = embed_text(embed_text_input)
+                if len(vec) == 1536:
+                    supabase.table("crm_interaction_vectors").update(
+                        {"embedding_vector": vec}
+                    ).eq("interaction_id", row["interaction_id"]).execute()
+                    backfilled_count += 1
+                    all_failed_unreachable = False
+                else:
+                    failed_count += 1
+                    all_failed_unreachable = False
+                    per_item_reasons.append({
+                        "interaction_id": str(row["interaction_id"]),
+                        "reason": f"Embedding dimension {len(vec)} != 1536",
+                    })
+            except Exception as exc:
+                failed_count += 1
+                sanitized_reason = _sanitize_error_message(exc)
+                per_item_reasons.append({
+                    "interaction_id": str(row["interaction_id"]),
+                    "reason": sanitized_reason,
+                })
+                logger.warning(
+                    "Backfill embedding failed for interaction %s: %s",
+                    row.get("interaction_id"),
+                    sanitized_reason,
+                )
+                # If circuit breaker tripped, stop the batch early
+                if not is_embedding_healthy():
+                    logger.warning("Embeddings became unhealthy after failure on interaction %s. Stopping early.", row.get("interaction_id"))
+                    break
+
+            if delay_seconds > 0:
+                time.sleep(delay_seconds)
+
+        total_processed = backfilled_count + failed_count
+
+        # If every item failed because the embedding service was unreachable -> HTTP 503
+        if total_processed > 0 and backfilled_count == 0 and all_failed_unreachable:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"Embedding service unreachable: all {total_processed} items failed to backfill.",
+            )
+
+        if backfilled_count == total_processed and total_processed > 0:
+            status_val = "completed"
+            message_val = f"Backfilled {backfilled_count} interaction embeddings successfully"
+        elif backfilled_count > 0:
+            status_val = "partial"
+            message_val = f"Backfilled {backfilled_count} interaction embeddings with {failed_count} failures"
+        else:
+            status_val = "failed"
+            message_val = f"Failed to backfill {failed_count} interaction embeddings"
+
+        return BackfillEmbeddingsResponse(
+            status=status_val,
+            total_processed=total_processed,
+            backfilled=backfilled_count,
+            failed=failed_count,
+            message=message_val,
+            reasons=per_item_reasons,
+        )
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Backfill embeddings error: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Backfill embeddings failed: {str(exc)}",
+        ) from exc
+
+
+@router.post("/crm/opportunities/scan", response_model=OpportunityScanResponse)
+async def scan_opportunities_for_advisor(
+    advisor_id: str = Depends(verify_api_key),
+):
+    """
+    Analyzes all clients belonging to the authenticated advisor and surfaces new sales
+    and advisory opportunities grounded in their recent interactions, notes, and portfolio holdings.
+    """
+    try:
+        clients_res = (
+            supabase.table("client_profiles")
+            .select("client_id, full_name, risk_profile")
+            .eq("advisor_id", advisor_id)
+            .execute()
+        )
+        clients = clients_res.data or []
+        if not clients:
+            return OpportunityScanResponse(
+                clients_scanned=0,
+                opportunities_created=0,
+                opportunities=[],
+            )
+
+        total_created: List[Dict[str, Any]] = []
+
+        for client in clients:
+            c_id = str(client["client_id"])
+            c_name = client.get("full_name", "Client")
+            c_risk = client.get("risk_profile", "Unassigned")
+
+            # Fetch client holdings
+            h_res = (
+                supabase.table("mutual_fund_holdings")
+                .select("scheme_name, amc_code, total_units, current_nav")
+                .eq("client_id", c_id)
+                .execute()
+            )
+            holdings = h_res.data or []
+            holdings_lines = [
+                f"- {h['scheme_name']} ({h['amc_code']}): {h['total_units']} units @ ₹{h['current_nav']}"
+                for h in holdings
+            ]
+            holdings_text = "\n".join(holdings_lines) if holdings_lines else "No mutual fund holdings currently recorded."
+
+            # Fetch recent interactions
+            int_res = (
+                supabase.table("crm_interaction_vectors")
+                .select("channel_source, logged_timestamp, summary_json, raw_content_text")
+                .eq("client_id", c_id)
+                .order("logged_timestamp", desc=True)
+                .limit(3)
+                .execute()
+            )
+            interactions = int_res.data or []
+            interaction_lines = []
+            for item in interactions:
+                s_dict = item.get("summary_json") or {}
+                summary_text = s_dict.get("summary") or item.get("raw_content_text", "")[:200]
+                interaction_lines.append(f"[{item.get('channel_source')}] {summary_text}")
+            interaction_text = "\n".join(interaction_lines) if interaction_lines else "No recent interactions on record."
+
+            # Analyze opportunities for this client
+            prompt = (
+                "You are an investment advisory intelligence agent for an Indian Mutual Fund Distributor (MFD).\n"
+                "Analyze the following client context to identify sales or financial advisory opportunities.\n\n"
+                "COMPLIANCE & REGULATORY RULES:\n"
+                "- Suggested messages are strictly DRAFTS for advisor review.\n"
+                "- NEVER auto-send to clients.\n"
+                "- NEVER promise guaranteed returns or assured profits under SEBI regulations.\n"
+                "- Only return genuine opportunities supported by client holdings, risk profile, or conversation history.\n"
+                "- Return an empty list if no clear opportunity is justified.\n\n"
+                f"Client: {c_name} (Risk Profile: {c_risk})\n"
+                f"Holdings Snapshot:\n{holdings_text}\n\n"
+                f"Recent Interactions:\n{interaction_text}\n"
+            )
+
+            try:
+                opp_res = generate_json(prompt, OpportunitiesResult)
+                for opp in opp_res.opportunities:
+                    opp_record = {
+                        "advisor_id": advisor_id,
+                        "client_id": c_id,
+                        "opportunity_type": opp.opportunity_type,
+                        "reason": opp.reason,
+                        "suggested_message": opp.suggested_message,
+                        "status": "new",
+                    }
+                    res = supabase.table("opportunities").insert(opp_record).execute()
+                    if res.data:
+                        total_created.append(res.data[0])
+                    else:
+                        total_created.append(opp_record)
+            except Exception as client_err:
+                logger.warning("Opportunity analysis skipped for client %s: %s", c_id, client_err)
+                continue
+
+        return OpportunityScanResponse(
+            clients_scanned=len(clients),
+            opportunities_created=len(total_created),
+            opportunities=total_created,
+        )
+
+    except Exception as exc:
+        logger.error("Opportunity scan failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Opportunity scan failed: {str(exc)}",
+        ) from exc
 
 
 @router.post("/whatsapp/run", status_code=status.HTTP_501_NOT_IMPLEMENTED)

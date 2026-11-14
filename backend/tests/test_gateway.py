@@ -176,7 +176,7 @@ def test_portfolio_summary_calculation(client, mock_supabase):
 
 
 def test_stubs_search_and_agents(client, mock_supabase):
-    """Verify search and agent stub endpoints return 501 Not Implemented."""
+    """Verify remaining stub endpoints (e.g. WhatsApp agent) return 501 Not Implemented."""
     advisor_id = str(uuid4())
     valid_key = "stub-test-key"
 
@@ -194,12 +194,6 @@ def test_stubs_search_and_agents(client, mock_supabase):
 
     mock_supabase.table.side_effect = table_router
     headers = {"X-API-Key": valid_key}
-
-    res_search = client.post("/v1/search", json={"query": "mutual funds"}, headers=headers)
-    assert res_search.status_code == 501
-
-    res_crm = client.post("/v1/agents/crm/run", json={}, headers=headers)
-    assert res_crm.status_code == 501
 
     res_whatsapp = client.post("/v1/agents/whatsapp/run", json={}, headers=headers)
     assert res_whatsapp.status_code == 501

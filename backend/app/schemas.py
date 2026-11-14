@@ -125,6 +125,81 @@ class InteractionResponse(BaseModel):
 class SearchRequest(BaseModel):
     """Semantic vector search query request."""
     query: str = Field(..., min_length=1, description="Search terms or natural language query")
+    limit: Optional[int] = Field(5, ge=1, le=50, description="Max matches to return")
+
+
+class SearchMatch(BaseModel):
+    """Single semantic search match result."""
+    interaction_id: UUID
+    client_id: UUID
+    client_name: Optional[str] = None
+    channel_source: str
+    raw_content_text: str
+    summary_json: Optional[Dict[str, Any]] = None
+    interaction_sentiment: Optional[str] = None
+    logged_timestamp: Optional[datetime] = None
+    similarity: float
+
+
+class SearchResponse(BaseModel):
+    """Semantic search response containing matches and grounded LLM answer."""
+    query: str
+    matches: List[SearchMatch] = Field(default_factory=list)
+    short_answer: Optional[str] = None
+    count: int
+    search_mode: str = "semantic"
+    note: Optional[str] = None
+
+
+class CRMRunResponse(BaseModel):
+    """Response returned by AgentCRM execution."""
+    interaction_id: Optional[UUID] = None
+    client_id: UUID
+    channel: str
+    transcript: Optional[str] = None
+    labeled_transcript: Optional[str] = None
+    summary: Dict[str, Any]
+    embedding_stored: bool
+    warning: Optional[str] = None
+    opportunities: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class BackfillEmbeddingsResponse(BaseModel):
+    """Summary of vector backfill execution."""
+    status: Literal["completed", "partial", "failed"] = "completed"
+    total_processed: int
+    backfilled: int
+    failed: int
+    message: str
+    reasons: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class OpportunityResponse(BaseModel):
+    """Sales or advisory opportunity representation."""
+    id: UUID
+    advisor_id: UUID
+    client_id: UUID
+    client_name: Optional[str] = None
+    opportunity_type: str
+    reason: str
+    suggested_message: str
+    status: Literal["new", "dismissed", "done"]
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class OpportunityStatusUpdate(BaseModel):
+    """Payload to update opportunity workflow status."""
+    status: Literal["new", "dismissed", "done"]
+
+
+class OpportunityScanResponse(BaseModel):
+    """Summary of batch opportunities scan across advisor clients."""
+    clients_scanned: int
+    opportunities_created: int
+    opportunities: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class AgentRunRequest(BaseModel):

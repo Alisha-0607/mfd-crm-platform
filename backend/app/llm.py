@@ -22,6 +22,41 @@ class AIUnavailableError(RuntimeError):
 _unhealthy_until: Dict[str, float] = {}
 _ai_calls_total: int = 0
 
+# Circuit breaker in-memory state for embeddings
+_embedding_failures: int = 0
+_embedding_unhealthy_until: float = 0.0
+
+
+def is_embedding_healthy() -> bool:
+    """
+    Checks if embeddings are currently healthy.
+    If the 60-second unhealthy window has elapsed, marks it recovered and logs.
+    """
+    global _embedding_unhealthy_until, _embedding_failures
+    now = time.time()
+    if _embedding_unhealthy_until > 0:
+        if now < _embedding_unhealthy_until:
+            return False
+        # Window expired -> recovered
+        _embedding_unhealthy_until = 0.0
+        _embedding_failures = 0
+        logger.info("Embedding service recovered and marked healthy")
+    return True
+
+
+def mark_embedding_unhealthy(reason: str = "consecutive failures") -> None:
+    """Marks embeddings unhealthy for 60 seconds and logs one warning line."""
+    global _embedding_unhealthy_until
+    _embedding_unhealthy_until = time.time() + 60.0
+    logger.warning("Embedding service marked unhealthy for 60s due to %s", reason)
+
+
+def reset_embedding_health() -> None:
+    """Resets circuit breaker health tracking for embeddings."""
+    global _embedding_unhealthy_until, _embedding_failures
+    _embedding_unhealthy_until = 0.0
+    _embedding_failures = 0
+
 
 def get_ai_calls_count() -> int:
     """Returns the total number of LLM calls attempted/completed."""
@@ -35,9 +70,10 @@ def reset_ai_calls_count() -> None:
 
 
 def reset_provider_health() -> None:
-    """Resets circuit breaker health tracking for all providers."""
+    """Resets circuit breaker health tracking for all providers and embeddings."""
     global _unhealthy_until
     _unhealthy_until.clear()
+    reset_embedding_health()
 
 
 def is_provider_healthy(provider: str) -> bool:
@@ -217,39 +253,127 @@ def generate_json(prompt: str, schema: Type[T]) -> T:
     raise AIUnavailableError(f"All LLM providers failed: {'; '.join(errors)}")
 
 
+def _is_embedding_retryable(exc: Exception) -> bool:
+    """Determines whether an embedding exception is due to TLS handshake, timeout, 429, or 503."""
+    msg = str(exc).lower()
+    retry_indicators = (
+        "503",
+        "429",
+        "unavailable",
+        "resource_exhausted",
+        "rate limit",
+        "timed out",
+        "timeout",
+        "handshake",
+        "_ssl",
+        "ssl",
+        "connection reset",
+        "connect error",
+    )
+    if any(ind in msg for ind in retry_indicators):
+        return True
+    if isinstance(exc, (TimeoutError,)):
+        return True
+    try:
+        import ssl
+        if isinstance(exc, ssl.SSLError):
+            return True
+    except ImportError:
+        pass
+    try:
+        import httpx
+        if isinstance(exc, (httpx.TimeoutException, httpx.ConnectError)):
+            return True
+    except ImportError:
+        pass
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code in (429, 503):
+        return True
+    return False
+
+
 def embed_text(text: str) -> List[float]:
     """
     Generates text embedding of exactly 1536 dimensions using Gemini embedding model.
-    Uses output_dimensionality parameter.
-    If the model cannot output 1536, raises ValueError.
+    Configured with connect timeout 20s, read timeout 30s, and up to 2 retries (backoff 1s then 3s)
+    on TLS handshake errors, timeouts, 429, and 503.
+    Enforces embedding circuit breaker (3 consecutive failures -> unhealthy for 60s).
+    Binds client to IPv4 when EMBED_FORCE_IPV4 is enabled.
     """
     if not settings.GEMINI_API_KEY:
         raise ValueError("GEMINI_API_KEY is not set")
     if not settings.GEMINI_EMBEDDING_MODEL:
         raise ValueError("GEMINI_EMBEDDING_MODEL is not configured in settings")
 
+    # Fail fast if circuit breaker is open
+    if not is_embedding_healthy():
+        raise AIUnavailableError("Embedding service is currently unhealthy (circuit breaker open)")
+
+    import httpx
     from google import genai
     from google.genai import types
 
-    client = genai.Client(
-        api_key=settings.GEMINI_API_KEY,
-        http_options=types.HttpOptions(timeout=20.0),
+    client_args: Dict[str, Any] = {
+        "timeout": httpx.Timeout(30.0, connect=20.0, read=30.0),
+    }
+    if getattr(settings, "EMBED_FORCE_IPV4", False):
+        client_args["transport"] = httpx.HTTPTransport(local_address="0.0.0.0")
+
+    http_options = types.HttpOptions(
+        timeout=30000,
+        client_args=client_args,
     )
-    response = client.models.embed_content(
-        model=settings.GEMINI_EMBEDDING_MODEL,
-        contents=text,
-        config=types.EmbedContentConfig(output_dimensionality=1536),
-    )
 
-    vector: Optional[List[float]] = None
-    if hasattr(response, "embeddings") and response.embeddings:
-        vector = response.embeddings[0].values
-    elif hasattr(response, "embedding") and response.embedding:
-        vector = response.embedding.values
+    global _embedding_failures
+    backoffs = [1.0, 3.0]
+    provider = "gemini"
+    last_exc: Optional[Exception] = None
 
-    if not vector or len(vector) != 1536:
-        raise ValueError(
-            f"Embedding model returned dimension {len(vector) if vector else 0}, expected 1536"
-        )
+    for attempt in range(1, 4):
+        start_time = time.perf_counter()
+        try:
+            client = genai.Client(
+                api_key=settings.GEMINI_API_KEY,
+                http_options=http_options,
+            )
+            response = client.models.embed_content(
+                model=settings.GEMINI_EMBEDDING_MODEL,
+                contents=text,
+                config=types.EmbedContentConfig(output_dimensionality=1536),
+            )
 
-    return vector
+            vector: Optional[List[float]] = None
+            if hasattr(response, "embeddings") and response.embeddings:
+                vector = response.embeddings[0].values
+            elif hasattr(response, "embedding") and response.embedding:
+                vector = response.embedding.values
+
+            if not vector or len(vector) != 1536:
+                raise ValueError(
+                    f"Embedding model returned dimension {len(vector) if vector else 0}, expected 1536"
+                )
+
+            duration = time.perf_counter() - start_time
+            logger.info("provider=%s, attempt=%d, duration=%.4fs", provider, attempt, duration)
+            _embedding_failures = 0
+            return vector
+
+        except Exception as exc:
+            duration = time.perf_counter() - start_time
+            logger.warning("provider=%s, attempt=%d, duration=%.4fs", provider, attempt, duration)
+            last_exc = exc
+
+            if isinstance(exc, ValueError) and "dimension" in str(exc):
+                break
+
+            if _is_embedding_retryable(exc) and attempt <= len(backoffs):
+                time.sleep(backoffs[attempt - 1])
+                continue
+            break
+
+    # Reached here on failure of all attempts
+    _embedding_failures += 1
+    if _embedding_failures >= 3:
+        mark_embedding_unhealthy(str(last_exc))
+
+    raise last_exc

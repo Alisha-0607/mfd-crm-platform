@@ -31,5 +31,9 @@ def mock_supabase(monkeypatch):
     monkeypatch.setattr("app.routers.holdings.supabase", mock_client)
     monkeypatch.setattr("app.routers.interactions.supabase", mock_client)
     monkeypatch.setattr("app.routers.review_queue.supabase", mock_client)
+    monkeypatch.setattr("app.routers.agents.supabase", mock_client)
+    monkeypatch.setattr("app.routers.search.supabase", mock_client)
+    monkeypatch.setattr("app.routers.opportunities.supabase", mock_client)
     monkeypatch.setattr("agents.auditor.graph.supabase", mock_client)
+    monkeypatch.setattr("agents.crm.graph.supabase", mock_client)
     return mock_client

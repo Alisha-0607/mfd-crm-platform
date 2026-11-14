@@ -1,0 +1,12 @@
+Client Name: Aarav Demo Sharma
+Client ID: c1000000-0000-0000-0000-000000000001
+Channel: WhatsApp
+Date: 2026-03-10
+
+[Client]: Hi Rajesh, hope you are doing well. I was reviewing my annual tax projections with our company accountant today and realized I still have an unutilized headroom of around ₹1,50,000 under Section 80C before this financial year closes on March 31.
+[RM]: Hello Aarav! Great that you caught this in early March rather than the last week. You have plenty of time to optimize it properly. Have you considered an ELSS (Equity Linked Savings Scheme) mutual fund, or were you thinking of PPF / tax saver FDs?
+[Client]: Last year I locked some money in PPF, but the 15-year lock-in is too long. ELSS has only a 3-year lock-in, right? How does that compare in terms of market risk given I already hold large-cap equity funds with you?
+[RM]: That is right, ELSS has the shortest lock-in period among all 80C options at 3 years. Since your risk profile is Aggressive and you have an investment horizon beyond 5 years, an ELSS fund like Mirae Asset ELSS Tax Saver or DSP ELSS Tax Saver would complement your current HDFC Top 100 holding nicely.
+[Client]: That sounds like a solid plan. Can you send over a comparison sheet and the SIP / lump sum links by this Friday? I'd like to complete the transaction by March 20 so there is no last-minute rush with the employer submission portal.
+[RM]: Absolutely, I will prepare the scheme details and send the investment link to your registered email tomorrow afternoon. We will wrap it up well before your deadline.
+[Client]: Perfect, thank you Rajesh!

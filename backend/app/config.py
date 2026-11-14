@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     GROQ_MODEL: str = ""
     GEMINI_EMBEDDING_MODEL: str = ""
     GROQ_WHISPER_MODEL: str = ""
+    EMBED_FORCE_IPV4: bool = False
 
     # WhatsApp Cloud API credentials
     WHATSAPP_VERIFY_TOKEN: str = ""
