@@ -36,4 +36,10 @@ def mock_supabase(monkeypatch):
     monkeypatch.setattr("app.routers.opportunities.supabase", mock_client)
     monkeypatch.setattr("agents.auditor.graph.supabase", mock_client)
     monkeypatch.setattr("agents.crm.graph.supabase", mock_client)
+    monkeypatch.setattr("app.routers.webhooks.supabase", mock_client)
+    monkeypatch.setattr("app.routers.whatsapp.supabase", mock_client)
+    monkeypatch.setattr("agents.whatsapp.graph.supabase", mock_client)
+    monkeypatch.setattr("agents.whatsapp.portfolio.supabase", mock_client)
+    monkeypatch.setattr("agents.whatsapp.capital_gains.supabase", mock_client)
+    monkeypatch.setattr("agents.whatsapp.statement_parser.supabase", mock_client)
     return mock_client

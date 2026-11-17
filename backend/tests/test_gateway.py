@@ -176,7 +176,7 @@ def test_portfolio_summary_calculation(client, mock_supabase):
 
 
 def test_stubs_search_and_agents(client, mock_supabase):
-    """Verify remaining stub endpoints (e.g. WhatsApp agent) return 501 Not Implemented."""
+    """Verify WhatsApp agent endpoint runs successfully replacing the 501 stub."""
     advisor_id = str(uuid4())
     valid_key = "stub-test-key"
 
@@ -186,14 +186,24 @@ def test_stubs_search_and_agents(client, mock_supabase):
         mock_builder.eq.return_value = mock_builder
         mock_builder.limit.return_value = mock_builder
         mock_builder.update.return_value = mock_builder
+        mock_builder.insert.return_value = mock_builder
         if table_name == "api_keys":
             mock_builder.execute.return_value = MagicMock(
                 data=[{"id": str(uuid4()), "advisor_id": advisor_id, "is_active": True}]
             )
+        elif table_name == "client_profiles":
+            mock_builder.execute.return_value = MagicMock(data=[])
+        elif table_name == "whatsapp_messages":
+            mock_builder.execute.return_value = MagicMock(data=[{"id": str(uuid4())}])
         return mock_builder
 
     mock_supabase.table.side_effect = table_router
     headers = {"X-API-Key": valid_key}
 
-    res_whatsapp = client.post("/v1/agents/whatsapp/run", json={}, headers=headers)
-    assert res_whatsapp.status_code == 501
+    res_whatsapp = client.post(
+        "/v1/agents/whatsapp/run",
+        json={"from_number": "919999999999", "text": "hello"},
+        headers=headers,
+    )
+    assert res_whatsapp.status_code == 200
+    assert "response_text" in res_whatsapp.json()

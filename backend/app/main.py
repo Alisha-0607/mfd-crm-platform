@@ -3,7 +3,7 @@
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.routers import agents, clients, holdings, interactions, opportunities, review_queue, search, webhooks
+from app.routers import agents, clients, holdings, interactions, opportunities, review_queue, search, webhooks, whatsapp
 
 app = FastAPI(
     title="MFD & Wealth CRM API Gateway",
@@ -40,5 +40,6 @@ v1_router.include_router(opportunities.router)
 v1_router.include_router(agents.router)
 v1_router.include_router(review_queue.router)
 v1_router.include_router(webhooks.router)
+v1_router.include_router(whatsapp.router)
 
 app.include_router(v1_router)

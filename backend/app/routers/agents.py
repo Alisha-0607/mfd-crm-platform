@@ -1,5 +1,8 @@
 """Autonomous agent triggering endpoints."""
 
+import base64
+from datetime import date, datetime
+from decimal import Decimal
 import logging
 from pathlib import Path
 import time
@@ -7,11 +10,14 @@ from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from agents.auditor.graph import run_auditor
 from agents.crm.graph import run_crm_agent
 from agents.crm.schemas import OpportunitiesResult
 from agents.crm.transcribe import ALLOWED_AUDIO_EXTENSIONS, MAX_AUDIO_BYTES
+from agents.whatsapp.graph import run_whatsapp_agent as execute_whatsapp_agent
 from app.config import settings
 from app.db import supabase
 from app.llm import embed_text, generate_json, is_embedding_healthy
@@ -430,13 +436,170 @@ async def scan_opportunities_for_advisor(
         ) from exc
 
 
-@router.post("/whatsapp/run", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-async def run_whatsapp_agent(
-    payload: AgentRunRequest = None,
+def _has_bytes(obj: Any) -> bool:
+    """Check if an object contains bytes anywhere in its structure."""
+    if isinstance(obj, (bytes, bytearray)):
+        return True
+    if isinstance(obj, dict):
+        return any(_has_bytes(v) for v in obj.values())
+    if isinstance(obj, (list, tuple)):
+        return any(_has_bytes(x) for x in obj)
+    return False
+
+
+def _sanitize_simulated_reply_item(item: Any) -> Any:
+    """
+    Recursively converts bytes to base64, Decimal to float,
+    datetime/date to isoformat, and UUID to str.
+    """
+    if isinstance(item, (bytes, bytearray)):
+        return base64.b64encode(item).decode("utf-8")
+    elif isinstance(item, Decimal):
+        return float(item)
+    elif isinstance(item, (datetime, date)):
+        return item.isoformat()
+    elif isinstance(item, UUID):
+        return str(item)
+    elif isinstance(item, dict):
+        out = {}
+        had_bytes = False
+        for k, v in item.items():
+            if isinstance(v, (bytes, bytearray)):
+                had_bytes = True
+                out["image_base64"] = base64.b64encode(v).decode("utf-8")
+            else:
+                sanitized_v = _sanitize_simulated_reply_item(v)
+                out[k] = sanitized_v
+                if k == "image_base64" and isinstance(sanitized_v, str):
+                    had_bytes = True
+        if had_bytes or _has_bytes(item):
+            out["type"] = "image"
+        return out
+    elif isinstance(item, (list, tuple)):
+        return [_sanitize_simulated_reply_item(x) for x in item]
+    return item
+
+
+def _to_serializable_str(val: Any) -> Optional[str]:
+    """Ensures UUID, datetime, date, and Decimal are string-serializable."""
+    if val is None:
+        return None
+    if isinstance(val, UUID):
+        return str(val)
+    if isinstance(val, (datetime, date)):
+        return val.isoformat()
+    if isinstance(val, Decimal):
+        return str(float(val))
+    return str(val)
+
+
+class WhatsAppSimulateRequest(BaseModel):
+    from_number: str = Field(
+        ..., description="Sender WhatsApp mobile number with country code"
+    )
+    text: Optional[str] = Field(None, description="Inbound text message body")
+    msg_type: Optional[str] = Field(
+        "text",
+        description="Message type: text, audio, image, document, interactive",
+    )
+    media_id: Optional[str] = Field(None, description="Optional Meta media ID")
+    interactive_id: Optional[str] = Field(
+        None, description="Optional interactive button reply ID"
+    )
+
+
+class WhatsAppSimulateReply(BaseModel):
+    type: str = "text"
+    text: Optional[str] = None
+    caption: Optional[str] = None
+    image_base64: Optional[str] = None
+
+    model_config = {"extra": "allow"}
+
+
+class WhatsAppSimulateResponse(BaseModel):
+    client_id: Optional[str] = None
+    advisor_id: Optional[str] = None
+    is_registered: bool = False
+    intent: Optional[str] = None
+    status: str
+    response_text: str
+    replies: List[WhatsAppSimulateReply] = Field(default_factory=list)
+
+    model_config = {"extra": "allow"}
+
+
+@router.post("/whatsapp/simulate", response_model=WhatsAppSimulateResponse)
+async def simulate_whatsapp_agent(
+    payload: WhatsAppSimulateRequest,
     advisor_id: str = Depends(verify_api_key),
 ):
-    """Trigger WhatsApp automation & orchestrator agent (Stage 7)."""
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="WhatsApp agent is not implemented yet",
-    )
+    """
+    Simulate full AgentWhatsApp pipeline without requiring Meta Cloud API.
+    Executes intent routing, portfolio lookup, FIFO capital gains,
+    or purchase state machine, and returns simulated replies directly.
+    """
+    try:
+        result = execute_whatsapp_agent(
+            from_number=payload.from_number,
+            raw_text=payload.text,
+            msg_type=payload.msg_type or "text",
+            media_id=payload.media_id,
+            interactive_id=payload.interactive_id,
+            is_simulation=True,
+        )
+        raw_replies = result.get("replies") or []
+        sanitized_replies = _sanitize_simulated_reply_item(raw_replies)
+        return WhatsAppSimulateResponse(
+            client_id=_to_serializable_str(result.get("client_id")),
+            advisor_id=_to_serializable_str(result.get("advisor_id")),
+            is_registered=bool(result.get("is_registered", False)),
+            intent=result.get("intent"),
+            status=str(result.get("status", "processed")),
+            response_text=str(result.get("response_text", "")),
+            replies=sanitized_replies,
+        )
+    except Exception as exc:
+        logger.exception("WhatsApp simulation failed: %s", exc)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={
+                "detail": f"Simulation failed: {str(exc)}",
+                "error": str(exc),
+            },
+        )
+
+
+@router.post("/whatsapp/run", response_model=WhatsAppSimulateResponse)
+async def run_whatsapp_agent_endpoint(
+    payload: WhatsAppSimulateRequest,
+    advisor_id: str = Depends(verify_api_key),
+):
+    """
+    Trigger WhatsApp orchestrator agent directly for a given sender number and text.
+    """
+    try:
+        result = execute_whatsapp_agent(
+            from_number=payload.from_number,
+            raw_text=payload.text,
+            msg_type=payload.msg_type or "text",
+            media_id=payload.media_id,
+            interactive_id=payload.interactive_id,
+            is_simulation=False,
+        )
+        return WhatsAppSimulateResponse(
+            client_id=result.get("client_id"),
+            advisor_id=result.get("advisor_id"),
+            is_registered=result.get("is_registered", False),
+            intent=result.get("intent"),
+            status=result.get("status", "processed"),
+            response_text=result.get("response_text", ""),
+            replies=result.get("replies", []),
+        )
+    except Exception as exc:
+        logger.error("WhatsApp agent execution failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"WhatsApp agent execution failed: {str(exc)}",
+        ) from exc
+
