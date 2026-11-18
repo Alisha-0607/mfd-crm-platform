@@ -61,13 +61,93 @@ class Finding(Dict[str, Any]):
         super().__init__(file=file, line=line, reason=reason)
 
 
+def _is_testclient_call_or_ref(node: Optional[ast.AST]) -> bool:
+    """Check if an AST node is TestClient(...) or TestClient."""
+    if node is None:
+        return False
+    if isinstance(node, ast.Call):
+        func = node.func
+        if isinstance(func, ast.Name) and func.id == "TestClient":
+            return True
+        if isinstance(func, ast.Attribute) and func.attr == "TestClient":
+            return True
+    elif isinstance(node, ast.Name) and node.id == "TestClient":
+        return True
+    elif isinstance(node, ast.Attribute) and node.attr == "TestClient":
+        return True
+    return False
+
+
+def _is_testclient_receiver(receiver: ast.AST, testclient_vars: Set[str]) -> bool:
+    """Returns True if receiver is TestClient, TestClient(...), or assigned from it."""
+    if isinstance(receiver, ast.Name):
+        if receiver.id in testclient_vars or receiver.id == "TestClient":
+            return True
+    elif isinstance(receiver, ast.Attribute):
+        if receiver.attr in testclient_vars or receiver.attr == "TestClient":
+            return True
+    elif isinstance(receiver, ast.Call):
+        func = receiver.func
+        if isinstance(func, ast.Name) and func.id == "TestClient":
+            return True
+        if isinstance(func, ast.Attribute) and func.attr == "TestClient":
+            return True
+    return False
+
+
+class TestClientCollector(ast.NodeVisitor):
+    """Collects variable names assigned from TestClient(...) in the AST."""
+
+    def __init__(self) -> None:
+        self.testclient_vars: Set[str] = set()
+
+    def _extract_names(self, target: ast.AST) -> List[str]:
+        if isinstance(target, ast.Name):
+            return [target.id]
+        elif isinstance(target, ast.Attribute):
+            return [target.attr]
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            names: List[str] = []
+            for elt in target.elts:
+                names.extend(self._extract_names(elt))
+            return names
+        return []
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        if _is_testclient_call_or_ref(node.value):
+            for t in node.targets:
+                for name in self._extract_names(t):
+                    self.testclient_vars.add(name)
+        self.generic_visit(node)
+
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+        if node.value and _is_testclient_call_or_ref(node.value):
+            for name in self._extract_names(node.target):
+                self.testclient_vars.add(name)
+        self.generic_visit(node)
+
+    def visit_With(self, node: ast.With) -> None:
+        for item in node.items:
+            if _is_testclient_call_or_ref(item.context_expr):
+                if item.optional_vars:
+                    for name in self._extract_names(item.optional_vars):
+                        self.testclient_vars.add(name)
+        self.generic_visit(node)
+
+
 class CodeASTVisitor(ast.NodeVisitor):
     """Visits AST nodes to detect security violations statically."""
 
-    def __init__(self, filename: str, allowed_hosts: Optional[List[str]] = None):
+    def __init__(
+        self,
+        filename: str,
+        allowed_hosts: Optional[List[str]] = None,
+        testclient_vars: Optional[Set[str]] = None,
+    ):
         self.filename = filename
         self.allowed_hosts = set(allowed_hosts or DEFAULT_ALLOWED_HOSTS)
         self.findings: List[Finding] = []
+        self.testclient_vars: Set[str] = set(testclient_vars or [])
 
     def add_finding(self, line: int, reason: str) -> None:
         self.findings.append(Finding(file=self.filename, line=line, reason=reason))
@@ -146,6 +226,10 @@ class CodeASTVisitor(ast.NodeVisitor):
             elif func_name in ("getenv",):
                 self.add_finding(
                     node.lineno, "Forbidden direct environment access call: getenv"
+                )
+            elif func_name == "urlopen":
+                self.add_finding(
+                    node.lineno, "Forbidden network call: HTTP calls are not permitted"
                 )
 
         # Check attribute calls like os.system(), os.popen(), shutil.rmtree()
@@ -243,10 +327,6 @@ class CodeASTVisitor(ast.NodeVisitor):
             return
 
         attr = node.func.attr
-        value_name = getattr(node.func.value, "id", None) or getattr(
-            node.func.value, "attr", None
-        )
-
         http_methods = {
             "get",
             "post",
@@ -257,14 +337,39 @@ class CodeASTVisitor(ast.NodeVisitor):
             "options",
             "request",
         }
+
+        # Do not flag if receiver is TestClient, TestClient(...), or a variable assigned from it
+        if _is_testclient_receiver(node.func.value, self.testclient_vars):
+            return
+
+        value_name = getattr(node.func.value, "id", None) or getattr(
+            node.func.value, "attr", None
+        )
+
         is_http_call = False
 
-        if (
-            value_name in ("requests", "httpx", "http_client", "client")
-            and attr in http_methods
-        ):
+        http_receivers = {
+            "requests",
+            "httpx",
+            "http_client",
+            "client",
+            "session",
+            "aiohttp",
+            "urllib",
+            "http",
+            "conn",
+            "connection",
+        }
+
+        if value_name in http_receivers and attr in http_methods:
             is_http_call = True
         elif attr == "urlopen":
+            is_http_call = True
+        elif (
+            isinstance(node.func.value, ast.Attribute)
+            and node.func.value.attr in ("client", "request")
+            and attr in http_methods
+        ):
             is_http_call = True
 
         if is_http_call:
@@ -355,7 +460,14 @@ def scan_file(
         )
         return findings
 
-    visitor = CodeASTVisitor(filename=file_path, allowed_hosts=allowed_hosts)
+    collector = TestClientCollector()
+    collector.visit(tree)
+
+    visitor = CodeASTVisitor(
+        filename=file_path,
+        allowed_hosts=allowed_hosts,
+        testclient_vars=collector.testclient_vars,
+    )
     visitor.visit(tree)
     return visitor.findings
 

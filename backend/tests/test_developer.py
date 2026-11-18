@@ -694,3 +694,85 @@ async def test_developer_three_generation_failures_ends_in_checks_failed(monkeyp
     reason = findings[0].get("reason", "")
     assert "Generation failed" in reason or "timed out" in reason.lower()
 
+
+def test_scanner_allows_testclient_get():
+    """Verify that TestClient .get is recognized as in-process and not flagged."""
+    code_with_var = (
+        "from fastapi.testclient import TestClient\n"
+        "client = TestClient(app)\n"
+        "response = client.get('/clients/top')\n"
+    )
+    findings = scan_file("backend/tests/generated/test_top_clients.py", code_with_var)
+    assert not any("Forbidden network call" in f["reason"] for f in findings)
+
+    code_direct_call = (
+        "from fastapi.testclient import TestClient\n"
+        "response = TestClient(app).get('/clients/top')\n"
+    )
+    findings_direct = scan_file("backend/tests/generated/test_top_clients.py", code_direct_call)
+    assert not any("Forbidden network call" in f["reason"] for f in findings_direct)
+
+
+def test_scanner_blocks_requests_get():
+    """Verify that requests.get is still blocked as an unallowed network call."""
+    code = (
+        "import requests\n"
+        "response = requests.get('https://example.com/api')\n"
+    )
+    findings = scan_file("backend/tests/generated/test_requests.py", code)
+    assert any("Forbidden network call" in f["reason"] for f in findings)
+
+
+@pytest.mark.asyncio
+async def test_pipeline_generated_code_with_testclient_passes_scanner_and_reaches_ready_for_review(
+    monkeypatch,
+):
+    """Generated code using TestClient passes the scanner and reaches ready_for_review."""
+    proposal_id = "55555555-6666-7777-8888-999999999999"
+    advisor_id = "00000000-0000-0000-0000-000000000001"
+
+    generated_output = (
+        "=== FILE: backend/app/extensions/top_clients/router.py ===\n"
+        "from fastapi import APIRouter, Depends\n"
+        "from app.db import supabase\n"
+        "from app.security import verify_api_key\n\n"
+        'router = APIRouter(prefix="/clients", tags=["TopClients"])\n'
+        "META = {'name': 'top_clients', 'version': '1.0.0', 'description': 'Top clients'}\n\n"
+        '@router.get("/top")\n'
+        "async def get_top_clients(advisor_id: str = Depends(verify_api_key)):\n"
+        '    res = supabase.table("client_profiles").select("client_id").eq("advisor_id", advisor_id).execute()\n'
+        "    return res.data or []\n"
+        "=== END FILE ===\n\n"
+        "=== FILE: backend/tests/generated/test_top_clients.py ===\n"
+        "from unittest.mock import MagicMock, patch\n"
+        "from fastapi import FastAPI\n"
+        "from fastapi.testclient import TestClient\n"
+        "from app.security import verify_api_key\n"
+        "from backend.app.extensions.top_clients.router import router\n\n"
+        "app = FastAPI()\n"
+        "app.include_router(router)\n"
+        "app.dependency_overrides[verify_api_key] = lambda: 'test-advisor'\n\n"
+        "def test_top_clients_endpoint():\n"
+        "    client = TestClient(app)\n"
+        '    response = client.get("/clients/top")\n'
+        "    assert response.status_code == 200\n"
+        "=== END FILE ===\n"
+    )
+
+    monkeypatch.setattr(
+        "agents.developer.pipeline.generate_developer_code",
+        lambda prompt, model=None: generated_output,
+    )
+    monkeypatch.setattr("agents.developer.pipeline.run_linters", lambda *a, **kw: [])
+    mock_sb = MagicMock()
+    monkeypatch.setattr("agents.developer.pipeline.supabase", mock_sb)
+
+    result = await run_developer_pipeline(
+        proposal_id, advisor_id, "Get top 5 clients by portfolio valuation"
+    )
+
+    assert result["status"] == "ready_for_review"
+    assert result["attempts"] == 1
+    assert len(result["files"]) == 2
+    assert "diff_text" in result
+
