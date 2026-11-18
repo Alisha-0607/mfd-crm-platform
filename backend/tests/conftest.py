@@ -42,4 +42,7 @@ def mock_supabase(monkeypatch):
     monkeypatch.setattr("agents.whatsapp.portfolio.supabase", mock_client)
     monkeypatch.setattr("agents.whatsapp.capital_gains.supabase", mock_client)
     monkeypatch.setattr("agents.whatsapp.statement_parser.supabase", mock_client)
+    monkeypatch.setattr("agents.orchestrator.graph.supabase", mock_client)
+    monkeypatch.setattr("agents.orchestrator.tools.supabase", mock_client)
+    monkeypatch.setattr("agents.orchestrator.scheduled.supabase", mock_client)
     return mock_client

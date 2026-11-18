@@ -9,6 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, R
 
 from app.config import settings
 from app.db import supabase
+from agents.orchestrator.graph import route_inbound_whatsapp_event
 from agents.whatsapp.graph import run_whatsapp_agent
 
 logger = logging.getLogger(__name__)
@@ -77,9 +78,9 @@ def process_whatsapp_webhook_payload(payload: Dict[str, Any]) -> None:
                     interactive_id = btn.get("id")
                     raw_text = btn.get("title")
 
-                # 2. Dispatch to AgentWhatsApp state graph
+                # 2. Dispatch to Orchestrator, which routes to AgentWhatsApp
                 try:
-                    run_whatsapp_agent(
+                    route_inbound_whatsapp_event(
                         from_number=from_number,
                         raw_text=raw_text,
                         msg_type=msg_type,
@@ -91,7 +92,7 @@ def process_whatsapp_webhook_payload(payload: Dict[str, Any]) -> None:
                         is_simulation=False,
                     )
                 except Exception as exc:
-                    logger.error("Error executing AgentWhatsApp for message %s: %s", wa_msg_id, exc)
+                    logger.error("Error executing AgentWhatsApp via Orchestrator for message %s: %s", wa_msg_id, exc)
 
 
 @router.get("/whatsapp")

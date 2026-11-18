@@ -17,11 +17,22 @@ from agents.auditor.graph import run_auditor
 from agents.crm.graph import run_crm_agent
 from agents.crm.schemas import OpportunitiesResult
 from agents.crm.transcribe import ALLOWED_AUDIO_EXTENSIONS, MAX_AUDIO_BYTES
+from agents.orchestrator import (
+    ConfirmationExecutionResponse,
+    OrchestratorRunResponse,
+    PendingConfirmationObject,
+    ScheduledJobsResponse,
+    StepTrace,
+    execute_confirmed_action,
+    run_orchestrator,
+    run_scheduled_jobs,
+)
 from agents.whatsapp.graph import run_whatsapp_agent as execute_whatsapp_agent
 from app.config import settings
 from app.db import supabase
 from app.llm import embed_text, generate_json, is_embedding_healthy
 from app.schemas import (
+    AgentRunRecordResponse,
     AgentRunRequest,
     AuditorRunResponse,
     BackfillEmbeddingsResponse,
@@ -602,4 +613,168 @@ async def run_whatsapp_agent_endpoint(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"WhatsApp agent execution failed: {str(exc)}",
         ) from exc
+
+
+# ============================================================================
+# Orchestrator Agent Endpoints
+# ============================================================================
+
+@router.post("/orchestrator/run", response_model=OrchestratorRunResponse)
+async def run_orchestrator_agent(
+    text: Optional[str] = Form(None, description="Advisor plain-language instruction or query"),
+    file: Optional[UploadFile] = File(None, description="Optional uploaded file (RTA feed, statement, audio)"),
+    advisor_id: str = Depends(verify_api_key),
+):
+    """
+    Central entry point for the Orchestrator Agent.
+    Routes advisor plain-language text or uploaded file to the right tool/agent
+    using a fixed allow-list and prompt-injection defense.
+    advisor_id is injected strictly from authentication.
+    """
+    file_bytes: Optional[bytes] = None
+    file_name: Optional[str] = None
+    file_mime_type: Optional[str] = None
+
+    if file is not None:
+        file_bytes = await file.read()
+        file_name = file.filename or "uploaded_file"
+        file_mime_type = file.content_type
+
+    try:
+        final_state = run_orchestrator(
+            advisor_id=advisor_id,
+            text=text,
+            file_bytes=file_bytes,
+            file_name=file_name,
+            file_mime_type=file_mime_type,
+        )
+
+        pending_conf = None
+        if final_state.get("pending_confirmation"):
+            raw_conf = final_state["pending_confirmation"]
+            pending_conf = PendingConfirmationObject(
+                action_id=raw_conf["action_id"],
+                action_type=raw_conf["action_type"],
+                status=raw_conf.get("status", "awaiting_confirmation"),
+                message=raw_conf.get("message", ""),
+                payload=raw_conf.get("payload", {}),
+                expires_at=raw_conf.get("expires_at"),
+            )
+
+        step_traces = [
+            StepTrace(
+                step=t["step"],
+                tool=t["tool"],
+                input_summary=t["input_summary"],
+                outcome=t["outcome"],
+                duration_ms=t["duration_ms"],
+            )
+            for t in final_state.get("step_traces", [])
+        ]
+
+        return OrchestratorRunResponse(
+            run_id=final_state["run_id"],
+            advisor_id=advisor_id,
+            status=final_state.get("status", "completed"),
+            final_output=final_state.get("final_output", ""),
+            step_count=final_state.get("step_count", 0),
+            step_traces=step_traces,
+            pending_confirmation=pending_conf,
+        )
+    except Exception as exc:
+        logger.error("Orchestrator execution error: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Orchestrator execution failed: {str(exc)}",
+        ) from exc
+
+
+@router.post("/orchestrator/confirm/{action_id}", response_model=ConfirmationExecutionResponse)
+async def confirm_orchestrator_action(
+    action_id: UUID,
+    advisor_id: str = Depends(verify_api_key),
+):
+    """
+    Confirms and executes a pending state-changing action staged by the Orchestrator.
+    Guarantees strict tenant isolation: an advisor cannot confirm another advisor's action.
+    """
+    result = execute_confirmed_action(advisor_id=advisor_id, action_id=str(action_id))
+
+    res_status = result.get("status")
+    if res_status == "not_found":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=result.get("error", "Pending action not found"),
+        )
+    elif res_status == "forbidden":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=result.get("error", "Access denied: action belongs to a different advisor"),
+        )
+    elif res_status == "invalid_state":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=result.get("error", "Action is not in awaiting_confirmation state"),
+        )
+    elif res_status == "error":
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=result.get("error", "Action execution failed"),
+        )
+
+    return ConfirmationExecutionResponse(
+        status="confirmed",
+        action_id=str(action_id),
+        action_type=result.get("action_type", "unknown"),
+        executed_result=result.get("executed_result", {}),
+    )
+
+
+@router.post("/orchestrator/scheduled", response_model=ScheduledJobsResponse)
+async def run_scheduled_maintenance(
+    advisor_id: str = Depends(verify_api_key),
+):
+    """
+    Run scheduled maintenance jobs for the calling advisor:
+    embedding backfill, opportunity scan, pending-action expiry,
+    and stale review-queue summary.  Results are logged to agent_runs.
+    """
+    try:
+        result = run_scheduled_jobs(advisor_id=advisor_id)
+        return ScheduledJobsResponse(**result)
+    except Exception as exc:
+        logger.error("Scheduled jobs failed: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Scheduled jobs failed: {str(exc)}",
+        ) from exc
+
+
+@router.get("/runs", response_model=List[AgentRunRecordResponse])
+async def list_agent_runs(
+    limit: int = 20,
+    advisor_id: str = Depends(verify_api_key),
+):
+    """
+    Retrieves execution history and step traces from agent_runs table
+    scoped strictly to the authenticated advisor.
+    """
+    limit = min(max(1, limit), 100)
+    try:
+        res = (
+            supabase.table("agent_runs")
+            .select("id, advisor_id, agent_name, status, input_summary, result_summary, started_at, finished_at, created_at")
+            .eq("advisor_id", advisor_id)
+            .order("started_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return res.data or []
+    except Exception as exc:
+        logger.error("Failed to list agent runs: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to query agent runs: {str(exc)}",
+        ) from exc
+
 

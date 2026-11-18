@@ -1,0 +1,38 @@
+# Scheduled maintenance jobs for MFD CRM Orchestrator.
+#
+# For now only manual dispatch is enabled.  When you're ready to run on
+# a schedule, uncomment the `schedule` block below and remove this note.
+#
+# NOTE: Cron schedule (IST 06:30 = UTC 01:00) – uncomment when ready:
+#   schedule:
+#     - cron: "0 1 * * *"
+
+name: Scheduled Orchestrator Jobs
+
+on:
+  workflow_dispatch:
+
+jobs:
+  run-scheduled-jobs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Trigger scheduled jobs
+        run: |
+          set -euo pipefail
+          response=$(curl -s -w "\n%{http_code}" -X POST \
+            "${{ secrets.SCHEDULED_JOBS_URL }}" \
+            -H "X-API-Key: ${{ secrets.SCHEDULED_JOBS_API_KEY }}" \
+            -H "Content-Type: application/json")
+
+          http_code=$(echo "$response" | tail -n1)
+          body=$(echo "$response" | sed '$d')
+
+          echo "HTTP $http_code"
+          echo "$body" | python3 -m json.tool 2>/dev/null || echo "$body"
+
+          if [ "$http_code" -ge 400 ]; then
+            echo "::error::Scheduled jobs returned HTTP $http_code"
+            exit 1
+          fi

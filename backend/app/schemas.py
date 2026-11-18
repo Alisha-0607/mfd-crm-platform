@@ -246,3 +246,23 @@ class AuditorRunResponse(BaseModel):
     ai_unavailable_rows: int = 0
     duration_seconds: float = 0.0
     time_budget_hit: bool = False
+
+
+# ============================================================================
+# Orchestrator & Agent Runs Schemas
+# ============================================================================
+
+class AgentRunRecordResponse(BaseModel):
+    """Historical agent execution record with step traces."""
+    id: UUID
+    advisor_id: UUID
+    agent_name: str
+    status: str
+    input_summary: Optional[Dict[str, Any]] = None
+    result_summary: Optional[Dict[str, Any]] = None
+    started_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
