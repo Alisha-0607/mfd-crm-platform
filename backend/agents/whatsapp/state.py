@@ -6,6 +6,7 @@ from typing_extensions import TypedDict
 
 class WhatsAppState(TypedDict, total=False):
     """Execution state for WhatsApp agent graph."""
+
     # Inbound message metadata
     from_number: str
     wa_message_id: str

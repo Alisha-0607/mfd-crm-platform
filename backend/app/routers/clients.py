@@ -107,11 +107,7 @@ async def create_client(
     }
 
     try:
-        response = (
-            supabase.table("client_profiles")
-            .insert(insert_data)
-            .execute()
-        )
+        response = supabase.table("client_profiles").insert(insert_data).execute()
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

@@ -62,7 +62,11 @@ async def list_client_holdings(
     return response.data or []
 
 
-@router.post("/{client_id}/holdings", response_model=HoldingResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{client_id}/holdings",
+    response_model=HoldingResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 async def create_client_holding(
     client_id: UUID,
     payload: HoldingCreate,
@@ -87,11 +91,7 @@ async def create_client_holding(
     }
 
     try:
-        response = (
-            supabase.table("mutual_fund_holdings")
-            .insert(insert_data)
-            .execute()
-        )
+        response = supabase.table("mutual_fund_holdings").insert(insert_data).execute()
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

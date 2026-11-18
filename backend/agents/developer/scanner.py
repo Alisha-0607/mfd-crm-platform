@@ -77,10 +77,14 @@ class CodeASTVisitor(ast.NodeVisitor):
             base_mod = alias.name.split(".")[0]
             if base_mod in FORBIDDEN_MODULES:
                 self.add_finding(node.lineno, f"Forbidden import: {alias.name}")
-            elif alias.name in ("app.config", "app.security", "app.db") or alias.name.startswith(
-                ("app.config.", "app.security.", "app.db.")
-            ):
-                self.add_finding(node.lineno, f"Forbidden import of framework module: {alias.name}")
+            elif alias.name in (
+                "app.config",
+                "app.security",
+                "app.db",
+            ) or alias.name.startswith(("app.config.", "app.security.", "app.db.")):
+                self.add_finding(
+                    node.lineno, f"Forbidden import of framework module: {alias.name}"
+                )
             elif alias.name in ("dotenv",) or alias.name.startswith("dotenv."):
                 self.add_finding(node.lineno, "Forbidden import of environment loader")
         self.generic_visit(node)
@@ -95,24 +99,36 @@ class CodeASTVisitor(ast.NodeVisitor):
         elif mod in ("app.config", "app.security", "app.db") or mod.startswith(
             ("app.config.", "app.security.", "app.db.")
         ):
-            self.add_finding(node.lineno, f"Forbidden import of framework module: {mod}")
+            self.add_finding(
+                node.lineno, f"Forbidden import of framework module: {mod}"
+            )
 
         elif mod == "app":
             for alias in node.names:
                 if alias.name in ("config", "security", "db"):
-                    self.add_finding(node.lineno, f"Forbidden import of framework module: app.{alias.name}")
+                    self.add_finding(
+                        node.lineno,
+                        f"Forbidden import of framework module: app.{alias.name}",
+                    )
 
         elif mod == "os":
             for alias in node.names:
                 if alias.name in ("system", "popen"):
-                    self.add_finding(node.lineno, f"Forbidden os function import: {alias.name}")
+                    self.add_finding(
+                        node.lineno, f"Forbidden os function import: {alias.name}"
+                    )
                 elif alias.name in ("environ", "getenv", "environb", "putenv"):
-                    self.add_finding(node.lineno, f"Forbidden environment access import: {alias.name}")
+                    self.add_finding(
+                        node.lineno,
+                        f"Forbidden environment access import: {alias.name}",
+                    )
 
         elif mod == "shutil":
             for alias in node.names:
                 if alias.name == "rmtree":
-                    self.add_finding(node.lineno, "Forbidden shutil function import: rmtree")
+                    self.add_finding(
+                        node.lineno, "Forbidden shutil function import: rmtree"
+                    )
 
         elif mod in ("dotenv",) or mod.startswith("dotenv."):
             self.add_finding(node.lineno, "Forbidden environment loader import: dotenv")
@@ -128,7 +144,9 @@ class CodeASTVisitor(ast.NodeVisitor):
             elif func_name == "open":
                 self._check_open_call(node)
             elif func_name in ("getenv",):
-                self.add_finding(node.lineno, "Forbidden direct environment access call: getenv")
+                self.add_finding(
+                    node.lineno, "Forbidden direct environment access call: getenv"
+                )
 
         # Check attribute calls like os.system(), os.popen(), shutil.rmtree()
         elif isinstance(node.func, ast.Attribute):
@@ -136,11 +154,17 @@ class CodeASTVisitor(ast.NodeVisitor):
             if isinstance(node.func.value, ast.Name):
                 obj_name = node.func.value.id
                 if obj_name == "os" and attr_name in ("system", "popen"):
-                    self.add_finding(node.lineno, f"Forbidden os system execution: os.{attr_name}")
+                    self.add_finding(
+                        node.lineno, f"Forbidden os system execution: os.{attr_name}"
+                    )
                 elif obj_name == "os" and attr_name in ("getenv", "putenv"):
-                    self.add_finding(node.lineno, f"Forbidden os environment access: os.{attr_name}")
+                    self.add_finding(
+                        node.lineno, f"Forbidden os environment access: os.{attr_name}"
+                    )
                 elif obj_name == "shutil" and attr_name == "rmtree":
-                    self.add_finding(node.lineno, "Forbidden directory removal: shutil.rmtree")
+                    self.add_finding(
+                        node.lineno, "Forbidden directory removal: shutil.rmtree"
+                    )
 
             # Check HTTP library calls (requests, httpx, aiohttp, urllib)
             self._check_http_call(node)
@@ -151,11 +175,17 @@ class CodeASTVisitor(ast.NodeVisitor):
         # Check os.environ accesses
         if isinstance(node.value, ast.Name):
             if node.value.id == "os" and node.attr in ("environ", "environb"):
-                self.add_finding(node.lineno, "Forbidden environment access: os.environ")
+                self.add_finding(
+                    node.lineno, "Forbidden environment access: os.environ"
+                )
             elif node.value.id == "shutil" and node.attr == "rmtree":
-                self.add_finding(node.lineno, "Forbidden attribute reference: shutil.rmtree")
+                self.add_finding(
+                    node.lineno, "Forbidden attribute reference: shutil.rmtree"
+                )
             elif node.value.id == "os" and node.attr in ("system", "popen"):
-                self.add_finding(node.lineno, f"Forbidden attribute reference: os.{node.attr}")
+                self.add_finding(
+                    node.lineno, f"Forbidden attribute reference: os.{node.attr}"
+                )
         self.generic_visit(node)
 
     def visit_Name(self, node: ast.Name) -> None:
@@ -171,7 +201,9 @@ class CodeASTVisitor(ast.NodeVisitor):
             for keyword in FORBIDDEN_SQL_KEYWORDS:
                 pattern = rf"\b{re.escape(keyword)}\b"
                 if re.search(pattern, text, re.IGNORECASE):
-                    self.add_finding(node.lineno, f"Forbidden SQL keyword in string: {keyword}")
+                    self.add_finding(
+                        node.lineno, f"Forbidden SQL keyword in string: {keyword}"
+                    )
 
             # Check secret leakage
             if SECRET_REGEX.search(text):
@@ -195,10 +227,15 @@ class CodeASTVisitor(ast.NodeVisitor):
                 or bool(re.match(r"^[a-zA-Z]:", path_val))
                 or ".." in path_val.split("/")
             ):
-                self.add_finding(node.lineno, "Forbidden open() call referencing path outside project")
+                self.add_finding(
+                    node.lineno,
+                    "Forbidden open() call referencing path outside project",
+                )
         else:
             # Dynamic path argument in open()
-            self.add_finding(node.lineno, "Forbidden dynamic path argument in open() call")
+            self.add_finding(
+                node.lineno, "Forbidden dynamic path argument in open() call"
+            )
 
     def _check_http_call(self, node: ast.Call) -> None:
         """Inspects HTTP requests to verify destination host against ALLOWED_HOSTS."""
@@ -206,12 +243,26 @@ class CodeASTVisitor(ast.NodeVisitor):
             return
 
         attr = node.func.attr
-        value_name = getattr(node.func.value, "id", None) or getattr(node.func.value, "attr", None)
+        value_name = getattr(node.func.value, "id", None) or getattr(
+            node.func.value, "attr", None
+        )
 
-        http_methods = {"get", "post", "put", "delete", "patch", "head", "options", "request"}
+        http_methods = {
+            "get",
+            "post",
+            "put",
+            "delete",
+            "patch",
+            "head",
+            "options",
+            "request",
+        }
         is_http_call = False
 
-        if value_name in ("requests", "httpx", "http_client", "client") and attr in http_methods:
+        if (
+            value_name in ("requests", "httpx", "http_client", "client")
+            and attr in http_methods
+        ):
             is_http_call = True
         elif attr == "urlopen":
             is_http_call = True
@@ -219,27 +270,42 @@ class CodeASTVisitor(ast.NodeVisitor):
         if is_http_call:
             # Check host against allowed hosts
             if not self.allowed_hosts:
-                self.add_finding(node.lineno, "Forbidden network call: HTTP calls are not permitted")
+                self.add_finding(
+                    node.lineno, "Forbidden network call: HTTP calls are not permitted"
+                )
                 return
 
             # Check if url arg is static and allowed
             url_str = None
-            if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+            if (
+                node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
                 url_str = node.args[0].value
             else:
                 for kw in node.keywords:
-                    if kw.arg == "url" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                    if (
+                        kw.arg == "url"
+                        and isinstance(kw.value, ast.Constant)
+                        and isinstance(kw.value.value, str)
+                    ):
                         url_str = kw.value.value
                         break
 
             if not url_str:
-                self.add_finding(node.lineno, "Forbidden dynamic HTTP destination: cannot verify host")
+                self.add_finding(
+                    node.lineno,
+                    "Forbidden dynamic HTTP destination: cannot verify host",
+                )
                 return
 
             parsed = urlparse(url_str)
             host = parsed.netloc or parsed.path
             if host not in self.allowed_hosts:
-                self.add_finding(node.lineno, f"Forbidden HTTP call to unauthorized host: {host}")
+                self.add_finding(
+                    node.lineno, f"Forbidden HTTP call to unauthorized host: {host}"
+                )
 
 
 def scan_file(
@@ -259,9 +325,21 @@ def scan_file(
         for idx, line in enumerate(lines, start=1):
             for keyword in FORBIDDEN_SQL_KEYWORDS:
                 if re.search(rf"\b{re.escape(keyword)}\b", line, re.IGNORECASE):
-                    findings.append(Finding(file=file_path, line=idx, reason=f"Forbidden SQL keyword: {keyword}"))
+                    findings.append(
+                        Finding(
+                            file=file_path,
+                            line=idx,
+                            reason=f"Forbidden SQL keyword: {keyword}",
+                        )
+                    )
             if SECRET_REGEX.search(line):
-                findings.append(Finding(file=file_path, line=idx, reason="Forbidden secret pattern detected"))
+                findings.append(
+                    Finding(
+                        file=file_path,
+                        line=idx,
+                        reason="Forbidden secret pattern detected",
+                    )
+                )
         return findings
 
     # Python AST scanning

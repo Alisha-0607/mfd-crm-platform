@@ -36,8 +36,12 @@ class GeneratedFile(BaseModel):
 
 
 class LLMProposalOutput(BaseModel):
-    files: List[GeneratedFile] = Field(..., description="List of proposed files with path and content")
-    explanation: str = Field(..., description="Detailed explanation of the proposed changes")
+    files: List[GeneratedFile] = Field(
+        ..., description="List of proposed files with path and content"
+    )
+    explanation: str = Field(
+        ..., description="Detailed explanation of the proposed changes"
+    )
 
 
 def generate_diff(files: List[Dict[str, Any]]) -> str:
@@ -66,11 +70,13 @@ def format_stored_files(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         path = f.get("path", "")
         content = f.get("content", "")
         sha256 = hashlib.sha256(content.encode("utf-8")).hexdigest()
-        stored.append({
-            "path": path,
-            "sha256": sha256,
-            "content": content,
-        })
+        stored.append(
+            {
+                "path": path,
+                "sha256": sha256,
+                "content": content,
+            }
+        )
     return stored
 
 
@@ -124,12 +130,16 @@ async def run_developer_pipeline(
     for attempt_idx in range(1, max_attempts + 1):
         elapsed = time.time() - start_time
         if elapsed >= TIME_BUDGET_SECONDS - 5.0:
-            logger.warning("AgentDeveloper run reached time budget (%.1fs elapsed)", elapsed)
-            last_findings.append({
-                "file": "pipeline",
-                "line": 1,
-                "reason": "Execution time budget of 90 seconds exceeded.",
-            })
+            logger.warning(
+                "AgentDeveloper run reached time budget (%.1fs elapsed)", elapsed
+            )
+            last_findings.append(
+                {
+                    "file": "pipeline",
+                    "line": 1,
+                    "reason": "Execution time budget of 90 seconds exceeded.",
+                }
+            )
             break
 
         attempts = attempt_idx
@@ -145,21 +155,25 @@ async def run_developer_pipeline(
             last_files = [{"path": f.path, "content": f.content} for f in output.files]
         except Exception as exc:
             logger.error("LLM generation failed on attempt %d: %s", attempt_idx, exc)
-            last_findings = [{
-                "file": "generation",
-                "line": 1,
-                "reason": f"LLM generation failed: {str(exc)}",
-            }]
+            last_findings = [
+                {
+                    "file": "generation",
+                    "line": 1,
+                    "reason": f"LLM generation failed: {str(exc)}",
+                }
+            ]
             break
 
         # 2. Policy Check
         valid_policy, policy_reason = validate_proposal_policy(last_files)
         if not valid_policy:
-            last_findings = [{
-                "file": "policy",
-                "line": 1,
-                "reason": policy_reason or "Policy violation detected.",
-            }]
+            last_findings = [
+                {
+                    "file": "policy",
+                    "line": 1,
+                    "reason": policy_reason or "Policy violation detected.",
+                }
+            ]
         else:
             # 3. AST Security Scanner
             scanner_findings = scan_proposal_files(last_files)
@@ -214,14 +228,16 @@ async def run_developer_pipeline(
 
     # Save to code_proposals table
     try:
-        supabase.table("code_proposals").update({
-            "status": status,
-            "attempts": attempts,
-            "files": stored_files,
-            "diff_text": diff_text,
-            "check_results": check_results,
-            "branch_name": branch_name,
-        }).eq("id", proposal_id).execute()
+        supabase.table("code_proposals").update(
+            {
+                "status": status,
+                "attempts": attempts,
+                "files": stored_files,
+                "diff_text": diff_text,
+                "check_results": check_results,
+                "branch_name": branch_name,
+            }
+        ).eq("id", proposal_id).execute()
     except Exception as exc:
         logger.error("Failed to update code_proposals record %s: %s", proposal_id, exc)
 

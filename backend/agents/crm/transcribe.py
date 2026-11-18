@@ -16,6 +16,7 @@ MAX_AUDIO_BYTES = 20 * 1024 * 1024  # 20 MB
 
 class AudioValidationError(ValueError):
     """Raised when uploaded audio file exceeds size limits or has an invalid extension."""
+
     pass
 
 
@@ -49,7 +50,11 @@ def transcribe_audio_groq(file_bytes: bytes, filename: str) -> str:
     from groq import Groq
 
     model_name = settings.GROQ_WHISPER_MODEL or "whisper-large-v3-turbo"
-    logger.info("Transcribing audio (%d bytes) with Groq model '%s'", len(file_bytes), model_name)
+    logger.info(
+        "Transcribing audio (%d bytes) with Groq model '%s'",
+        len(file_bytes),
+        model_name,
+    )
 
     client = Groq(api_key=settings.GROQ_API_KEY, timeout=60.0)
 

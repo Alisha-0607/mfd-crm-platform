@@ -53,7 +53,11 @@ async def create_pull_request(
         resp = await client.get(ref_url, headers=headers)
         if resp.status_code != 200:
             logger.error("Failed to fetch main branch ref: HTTP %d", resp.status_code)
-            return False, f"Failed to fetch base ref from main (status {resp.status_code})", None
+            return (
+                False,
+                f"Failed to fetch base ref from main (status {resp.status_code})",
+                None,
+            )
 
         base_sha = resp.json().get("object", {}).get("sha")
         if not base_sha:
@@ -65,10 +69,18 @@ async def create_pull_request(
             "ref": f"refs/heads/{branch_name}",
             "sha": base_sha,
         }
-        create_ref_resp = await client.post(create_ref_url, headers=headers, json=ref_payload)
+        create_ref_resp = await client.post(
+            create_ref_url, headers=headers, json=ref_payload
+        )
         if create_ref_resp.status_code not in (201, 422):
-            logger.error("Failed to create branch: HTTP %d", create_ref_resp.status_code)
-            return False, f"Failed to create branch {branch_name} (status {create_ref_resp.status_code})", None
+            logger.error(
+                "Failed to create branch: HTTP %d", create_ref_resp.status_code
+            )
+            return (
+                False,
+                f"Failed to create branch {branch_name} (status {create_ref_resp.status_code})",
+                None,
+            )
 
         # 3. Commit files to the branch using GitHub Contents API
         for file_info in files:
@@ -96,8 +108,14 @@ async def create_pull_request(
 
             put_resp = await client.put(file_url, headers=headers, json=commit_payload)
             if put_resp.status_code not in (200, 201):
-                logger.error("Failed to commit file %s: HTTP %d", path, put_resp.status_code)
-                return False, f"Failed to commit file {path} (status {put_resp.status_code})", None
+                logger.error(
+                    "Failed to commit file %s: HTTP %d", path, put_resp.status_code
+                )
+                return (
+                    False,
+                    f"Failed to commit file {path} (status {put_resp.status_code})",
+                    None,
+                )
 
         # 4. Open Pull Request (NEVER merges, NEVER pushes to main)
         pulls_url = f"https://api.github.com/repos/{owner}/{repo}/pulls"
@@ -120,7 +138,11 @@ async def create_pull_request(
         pr_resp = await client.post(pulls_url, headers=headers, json=pr_payload)
         if pr_resp.status_code not in (200, 201):
             logger.error("Failed to create pull request: HTTP %d", pr_resp.status_code)
-            return False, f"Failed to open pull request (status {pr_resp.status_code})", None
+            return (
+                False,
+                f"Failed to open pull request (status {pr_resp.status_code})",
+                None,
+            )
 
         pr_data = pr_resp.json()
         pr_url = pr_data.get("html_url")

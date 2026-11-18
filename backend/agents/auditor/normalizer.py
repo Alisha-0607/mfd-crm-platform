@@ -111,6 +111,7 @@ def normalize_rows(
     normalized_list = []
 
     for raw in raw_rows:
+
         def get_mapped(canonical_key: str) -> Any:
             col_name = mapping.get(canonical_key)
             if col_name and col_name in raw:

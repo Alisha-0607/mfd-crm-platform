@@ -114,14 +114,21 @@ def node_identify_sender(state: WhatsAppState) -> Dict[str, Any]:
             "is_registered": False,
             "response_text": "This phone number is not registered with our mutual fund advisory services. Please contact your financial advisor to get started.",
             "status": "unregistered_sender",
-            "replies": [{"type": "text", "text": "This phone number is not registered with our mutual fund advisory services. Please contact your financial advisor to get started."}],
+            "replies": [
+                {
+                    "type": "text",
+                    "text": "This phone number is not registered with our mutual fund advisory services. Please contact your financial advisor to get started.",
+                }
+            ],
         }
 
     try:
         # Fetch clients to match mobile suffix
         res = (
             supabase.table("client_profiles")
-            .select("client_id, advisor_id, full_name, mobile_number, kyc_status, risk_profile")
+            .select(
+                "client_id, advisor_id, full_name, mobile_number, kyc_status, risk_profile"
+            )
             .execute()
         )
         matched_client = None
@@ -137,10 +144,19 @@ def node_identify_sender(state: WhatsAppState) -> Dict[str, Any]:
                 "is_registered": False,
                 "response_text": "This mobile number is not registered with our mutual fund advisory services. Please contact your financial advisor to get started.",
                 "status": "unregistered_sender",
-                "replies": [{"type": "text", "text": "This mobile number is not registered with our mutual fund advisory services. Please contact your financial advisor to get started."}],
+                "replies": [
+                    {
+                        "type": "text",
+                        "text": "This mobile number is not registered with our mutual fund advisory services. Please contact your financial advisor to get started.",
+                    }
+                ],
             }
 
-        logger.info("Matched client %s (ID: %s)", matched_client.get("full_name"), matched_client.get("client_id"))
+        logger.info(
+            "Matched client %s (ID: %s)",
+            matched_client.get("full_name"),
+            matched_client.get("client_id"),
+        )
         return {
             "is_registered": True,
             "client_id": str(matched_client["client_id"]),
@@ -158,7 +174,12 @@ def node_identify_sender(state: WhatsAppState) -> Dict[str, Any]:
             "response_text": "We encountered an issue verifying your registration. Please contact your financial advisor directly.",
             "status": "error",
             "error": str(exc),
-            "replies": [{"type": "text", "text": "We encountered an issue verifying your registration. Please contact your financial advisor directly."}],
+            "replies": [
+                {
+                    "type": "text",
+                    "text": "We encountered an issue verifying your registration. Please contact your financial advisor directly.",
+                }
+            ],
         }
 
 
@@ -177,20 +198,29 @@ def node_transcribe_voice(state: WhatsAppState) -> Dict[str, Any]:
     if not audio_bytes and media_id:
         try:
             import asyncio
+
             # In sync context, download media
             loop = asyncio.get_event_loop()
             if loop.is_running():
                 # fallback or threaded
                 import concurrent.futures
+
                 with concurrent.futures.ThreadPoolExecutor() as pool:
-                    audio_bytes, mime = pool.submit(asyncio.run, default_meta_client.download_media(media_id)).result()
+                    audio_bytes, mime = pool.submit(
+                        asyncio.run, default_meta_client.download_media(media_id)
+                    ).result()
             else:
-                audio_bytes, mime = loop.run_until_complete(default_meta_client.download_media(media_id))
+                audio_bytes, mime = loop.run_until_complete(
+                    default_meta_client.download_media(media_id)
+                )
         except Exception as exc:
             logger.warning("Could not download audio media %s: %s", media_id, exc)
 
     if not audio_bytes:
-        return {"raw_text": state.get("raw_text") or "Voice note received without audio data"}
+        return {
+            "raw_text": state.get("raw_text")
+            or "Voice note received without audio data"
+        }
 
     try:
         filename = state.get("media_filename") or "voice_note.ogg"
@@ -223,19 +253,29 @@ def node_classify_intent(state: WhatsAppState) -> Dict[str, Any]:
     interactive_id = (state.get("interactive_id") or "").lower()
     raw_text = (state.get("raw_text") or "").strip()
 
-    if "confirm" in interactive_id or raw_text.lower() in ("confirm", "yes, confirm", "yes"):
+    if "confirm" in interactive_id or raw_text.lower() in (
+        "confirm",
+        "yes, confirm",
+        "yes",
+    ):
         return {"intent": WhatsAppIntent.confirm.value, "detected_language": "English"}
     if "cancel" in interactive_id or raw_text.lower() in ("cancel", "no, cancel", "no"):
         return {"intent": WhatsAppIntent.cancel.value, "detected_language": "English"}
 
     msg_type = state.get("msg_type", "text")
     if msg_type in ("image", "document"):
-        return {"intent": WhatsAppIntent.statement_upload.value, "detected_language": "English"}
+        return {
+            "intent": WhatsAppIntent.statement_upload.value,
+            "detected_language": "English",
+        }
 
     # --- Deterministic advice/recommendation gate (runs BEFORE LLM) ---
     if _is_advice_question(raw_text):
         logger.info("Deterministic advice-pattern matched for: '%s'", raw_text[:80])
-        return {"intent": WhatsAppIntent.needs_human.value, "detected_language": "English"}
+        return {
+            "intent": WhatsAppIntent.needs_human.value,
+            "detected_language": "English",
+        }
 
     # Security instructions: treat text as strictly untrusted
     prompt = (
@@ -257,21 +297,49 @@ def node_classify_intent(state: WhatsAppState) -> Dict[str, Any]:
 
     try:
         res = generate_json(prompt, IntentClassificationResult)
-        logger.info("Classified intent: %s (Language: %s)", res.intent.value, res.language)
+        logger.info(
+            "Classified intent: %s (Language: %s)", res.intent.value, res.language
+        )
         return {
             "intent": res.intent.value,
             "detected_language": res.language,
         }
     except Exception as exc:
-        logger.warning("Intent classification LLM call failed, fallback to rule-based: %s", exc)
+        logger.warning(
+            "Intent classification LLM call failed, fallback to rule-based: %s", exc
+        )
         txt = raw_text.lower()
-        if any(w in txt for w in ("portfolio", "holdings", "valuation", "balance", "summary", "chart")):
+        if any(
+            w in txt
+            for w in (
+                "portfolio",
+                "holdings",
+                "valuation",
+                "balance",
+                "summary",
+                "chart",
+            )
+        ):
             intent = WhatsAppIntent.portfolio_status.value
-        elif any(w in txt for w in ("tax", "capital gain", "gains", "cams", "cas", "stcg", "ltcg")):
+        elif any(
+            w in txt
+            for w in ("tax", "capital gain", "gains", "cams", "cas", "stcg", "ltcg")
+        ):
             intent = WhatsAppIntent.capital_gains_request.value
         elif any(w in txt for w in ("buy", "invest", "purchase", "sip", "lumpsum")):
             intent = WhatsAppIntent.purchase_instruction.value
-        elif any(w in txt for w in ("human", "advisor", "agent", "call me", "predict", "guaranteed", "advice")):
+        elif any(
+            w in txt
+            for w in (
+                "human",
+                "advisor",
+                "agent",
+                "call me",
+                "predict",
+                "guaranteed",
+                "advice",
+            )
+        ):
             intent = WhatsAppIntent.human_handoff.value
         elif any(w in txt for w in ("help", "hi", "hello", "menu")):
             intent = WhatsAppIntent.help.value
@@ -296,7 +364,13 @@ def node_portfolio_status(state: WhatsAppState) -> Dict[str, Any]:
 
     replies = [{"type": "text", "text": summary_text}]
     if chart_png:
-        replies.append({"type": "image", "caption": "Portfolio Asset Allocation", "image_bytes": chart_png})
+        replies.append(
+            {
+                "type": "image",
+                "caption": "Portfolio Asset Allocation",
+                "image_bytes": chart_png,
+            }
+        )
 
     return {
         "response_text": summary_text,
@@ -320,9 +394,13 @@ def node_capital_gains(state: WhatsAppState) -> Dict[str, Any]:
     client_name = state.get("client_name", "Investor")
 
     indicative_gain, redemptions_count = compute_fifo_realized_gains(client_id)
-    flag_capital_gains_request_for_advisor(advisor_id, client_id, client_name, indicative_gain)
+    flag_capital_gains_request_for_advisor(
+        advisor_id, client_id, client_name, indicative_gain
+    )
 
-    response_text = format_capital_gains_response_text(indicative_gain, redemptions_count, client_name=client_name)
+    response_text = format_capital_gains_response_text(
+        indicative_gain, redemptions_count, client_name=client_name
+    )
     return {
         "response_text": response_text,
         "replies": [{"type": "text", "text": response_text}],
@@ -407,7 +485,9 @@ def node_purchase_instruction(state: WhatsAppState) -> Dict[str, Any]:
         logger.warning("Error querying holdings for scheme matching: %s", exc)
 
     scheme_names = [h.get("scheme_name", "") for h in known_holdings]
-    best_matches = difflib.get_close_matches(scheme_query, scheme_names, n=1, cutoff=0.35)
+    best_matches = difflib.get_close_matches(
+        scheme_query, scheme_names, n=1, cutoff=0.35
+    )
 
     if not best_matches:
         reply = (
@@ -422,10 +502,15 @@ def node_purchase_instruction(state: WhatsAppState) -> Dict[str, Any]:
         }
 
     matched_scheme = best_matches[0]
-    matched_isin = next((h["isin"] for h in known_holdings if h["scheme_name"] == matched_scheme), "INF000000000")
+    matched_isin = next(
+        (h["isin"] for h in known_holdings if h["scheme_name"] == matched_scheme),
+        "INF000000000",
+    )
 
     # 4. Check high-value threshold
-    threshold = float(getattr(settings, "WHATSAPP_HIGH_VALUE_THRESHOLD", 50000.0) or 50000.0)
+    threshold = float(
+        getattr(settings, "WHATSAPP_HIGH_VALUE_THRESHOLD", 50000.0) or 50000.0
+    )
     now = datetime.now(timezone.utc)
 
     if amount > threshold:
@@ -499,7 +584,9 @@ def node_purchase_instruction(state: WhatsAppState) -> Dict[str, Any]:
     return {
         "response_text": reply_body,
         "interactive_options": buttons,
-        "replies": [{"type": "interactive", "body_text": reply_body, "buttons": buttons}],
+        "replies": [
+            {"type": "interactive", "body_text": reply_body, "buttons": buttons}
+        ],
         "status": "awaiting_confirmation",
     }
 
@@ -517,7 +604,9 @@ def node_confirm_action(state: WhatsAppState) -> Dict[str, Any]:
     try:
         p_res = (
             supabase.table("pending_actions")
-            .select("id, advisor_id, client_id, actor, action_type, payload, status, expires_at")
+            .select(
+                "id, advisor_id, client_id, actor, action_type, payload, status, expires_at"
+            )
             .eq("client_id", str(client_id))
             .eq("status", "awaiting_confirmation")
             .order("created_at", desc=True)
@@ -544,10 +633,12 @@ def node_confirm_action(state: WhatsAppState) -> Dict[str, Any]:
         expires_at = datetime.fromisoformat(expires_at_str.replace("Z", "+00:00"))
         if now > expires_at:
             # Mark expired
-            supabase.table("pending_actions").update({
-                "status": "expired",
-                "resolved_at": now.isoformat(),
-            }).eq("id", action_id).execute()
+            supabase.table("pending_actions").update(
+                {
+                    "status": "expired",
+                    "resolved_at": now.isoformat(),
+                }
+            ).eq("id", action_id).execute()
 
             reply = "⏰ Your confirmation window (10 minutes) has expired. Please initiate the purchase instruction again."
             return {
@@ -587,10 +678,12 @@ def node_confirm_action(state: WhatsAppState) -> Dict[str, Any]:
     supabase.table("orders").insert(order_record).execute()
 
     # Update pending_action as confirmed
-    supabase.table("pending_actions").update({
-        "status": "confirmed",
-        "resolved_at": now.isoformat(),
-    }).eq("id", action_id).execute()
+    supabase.table("pending_actions").update(
+        {
+            "status": "confirmed",
+            "resolved_at": now.isoformat(),
+        }
+    ).eq("id", action_id).execute()
 
     reply = (
         f"✅ *Order Placed Successfully [SIMULATED]*\n\n"
@@ -626,10 +719,12 @@ def node_cancel_action(state: WhatsAppState) -> Dict[str, Any]:
         )
         actions = p_res.data or []
         for a in actions:
-            supabase.table("pending_actions").update({
-                "status": "cancelled",
-                "resolved_at": now.isoformat(),
-            }).eq("id", a["id"]).execute()
+            supabase.table("pending_actions").update(
+                {
+                    "status": "cancelled",
+                    "resolved_at": now.isoformat(),
+                }
+            ).eq("id", a["id"]).execute()
 
         if actions:
             reply = "❌ Your pending transaction instruction has been cancelled."
@@ -663,25 +758,35 @@ def node_statement_upload(state: WhatsAppState) -> Dict[str, Any]:
     client_name = state.get("client_name", "Investor")
     media_bytes = state.get("media_bytes")
     msg_type = state.get("msg_type", "document")
-    mime_type = state.get("media_mime_type") or ("application/pdf" if msg_type == "document" else "image/jpeg")
+    mime_type = state.get("media_mime_type") or (
+        "application/pdf" if msg_type == "document" else "image/jpeg"
+    )
 
     # If media_bytes is empty and media_id exists, download
     media_id = state.get("media_id")
     if not media_bytes and media_id:
         try:
             import asyncio
+
             loop = asyncio.get_event_loop()
             if loop.is_running():
                 import concurrent.futures
+
                 with concurrent.futures.ThreadPoolExecutor() as pool:
-                    media_bytes, mime_type = pool.submit(asyncio.run, default_meta_client.download_media(media_id)).result()
+                    media_bytes, mime_type = pool.submit(
+                        asyncio.run, default_meta_client.download_media(media_id)
+                    ).result()
             else:
-                media_bytes, mime_type = loop.run_until_complete(default_meta_client.download_media(media_id))
+                media_bytes, mime_type = loop.run_until_complete(
+                    default_meta_client.download_media(media_id)
+                )
         except Exception as exc:
             logger.warning("Could not download statement media %s: %s", media_id, exc)
 
     if not media_bytes:
-        reply = "Please send your mutual fund statement as a PDF or image file attachment."
+        reply = (
+            "Please send your mutual fund statement as a PDF or image file attachment."
+        )
         return {
             "response_text": reply,
             "replies": [{"type": "text", "text": reply}],
@@ -707,16 +812,20 @@ def node_statement_upload(state: WhatsAppState) -> Dict[str, Any]:
             logger.info("Statement PDF is password-protected; notifying advisor")
             # Flag for advisor
             try:
-                supabase.table("opportunities").insert({
-                    "advisor_id": str(advisor_id),
-                    "client_id": str(client_id),
-                    "opportunity_type": "password_protected_statement_received",
-                    "reason": f"Client {client_name} uploaded a password-protected CAS statement PDF on WhatsApp. Coordinate directly with the client to obtain authorization/passcode.",
-                    "suggested_message": f"Hello {client_name}, I saw that you uploaded your CAS statement. To keep your information secure, please give me a quick call so I can help unlock and import your holdings.",
-                    "status": "new",
-                }).execute()
+                supabase.table("opportunities").insert(
+                    {
+                        "advisor_id": str(advisor_id),
+                        "client_id": str(client_id),
+                        "opportunity_type": "password_protected_statement_received",
+                        "reason": f"Client {client_name} uploaded a password-protected CAS statement PDF on WhatsApp. Coordinate directly with the client to obtain authorization/passcode.",
+                        "suggested_message": f"Hello {client_name}, I saw that you uploaded your CAS statement. To keep your information secure, please give me a quick call so I can help unlock and import your holdings.",
+                        "status": "new",
+                    }
+                ).execute()
             except Exception as opp_err:
-                logger.warning("Could not persist opportunity for protected PDF: %s", opp_err)
+                logger.warning(
+                    "Could not persist opportunity for protected PDF: %s", opp_err
+                )
 
             reply = (
                 "🔒 *Password-Protected Statement Detected*\n\n"
@@ -797,14 +906,16 @@ def node_human_handoff(state: WhatsAppState) -> Dict[str, Any]:
 
     # 2. Flag for advisor in opportunities
     try:
-        supabase.table("opportunities").insert({
-            "advisor_id": str(advisor_id),
-            "client_id": str(client_id),
-            "opportunity_type": "client_human_handoff",
-            "reason": f"Client {client_name} requested advisor assistance or investment advice: '{raw_text[:120]}'",
-            "suggested_message": f"Hello {client_name}, I saw your message regarding investment advisory. When would be a good time for a quick call today?",
-            "status": "new",
-        }).execute()
+        supabase.table("opportunities").insert(
+            {
+                "advisor_id": str(advisor_id),
+                "client_id": str(client_id),
+                "opportunity_type": "client_human_handoff",
+                "reason": f"Client {client_name} requested advisor assistance or investment advice: '{raw_text[:120]}'",
+                "suggested_message": f"Hello {client_name}, I saw your message regarding investment advisory. When would be a good time for a quick call today?",
+                "status": "new",
+            }
+        ).execute()
     except Exception as exc:
         logger.warning("Could not create handoff opportunity: %s", exc)
 
@@ -838,18 +949,20 @@ def _fallback_handoff(state: WhatsAppState) -> Dict[str, Any]:
 
     # Persist handoff record in pending_actions
     try:
-        supabase.table("pending_actions").insert({
-            "advisor_id": str(advisor_id),
-            "client_id": str(client_id),
-            "actor": "advisor",
-            "action_type": "human_handoff",
-            "payload": {
-                "original_message": raw_text[:500],
-                "client_name": client_name,
-                "reason": "Unrecognised message routed to advisor.",
-            },
-            "status": "pending_advisor_review",
-        }).execute()
+        supabase.table("pending_actions").insert(
+            {
+                "advisor_id": str(advisor_id),
+                "client_id": str(client_id),
+                "actor": "advisor",
+                "action_type": "human_handoff",
+                "payload": {
+                    "original_message": raw_text[:500],
+                    "client_name": client_name,
+                    "reason": "Unrecognised message routed to advisor.",
+                },
+                "status": "pending_advisor_review",
+            }
+        ).execute()
     except Exception as exc:
         logger.warning("Could not create fallback handoff pending_action: %s", exc)
 
@@ -923,7 +1036,11 @@ def node_log_and_respond(state: WhatsAppState) -> Dict[str, Any]:
     advisor_id = state.get("advisor_id")
     client_id = state.get("client_id")
     msg_type = state.get("msg_type", "text")
-    inbound_text = state.get("raw_text") or state.get("transcribed_text") or f"[{msg_type} message]"
+    inbound_text = (
+        state.get("raw_text")
+        or state.get("transcribed_text")
+        or f"[{msg_type} message]"
+    )
     media_id = state.get("media_id")
     intent = state.get("intent")
     status = state.get("status", "processed")
@@ -958,7 +1075,11 @@ def node_log_and_respond(state: WhatsAppState) -> Dict[str, Any]:
             "advisor_id": str(advisor_id) if advisor_id else None,
             "client_id": str(client_id) if client_id else None,
             "direction": "out",
-            "msg_type": "interactive" if buttons else ("image" if state.get("response_image_bytes") else "text"),
+            "msg_type": (
+                "interactive"
+                if buttons
+                else ("image" if state.get("response_image_bytes") else "text")
+            ),
             "body_text": reply_text,
             "media_id": None,
             "intent": intent,
@@ -993,22 +1114,28 @@ def node_log_and_respond(state: WhatsAppState) -> Dict[str, Any]:
     if not is_simulation and default_meta_client.is_configured and from_number:
         try:
             import asyncio
+
             loop = asyncio.get_event_loop()
 
             async def _send():
                 if buttons:
-                    await default_meta_client.send_interactive_buttons(from_number, reply_text, buttons)
+                    await default_meta_client.send_interactive_buttons(
+                        from_number, reply_text, buttons
+                    )
                 else:
                     await default_meta_client.send_text_message(from_number, reply_text)
 
             if loop.is_running():
                 import concurrent.futures
+
                 with concurrent.futures.ThreadPoolExecutor() as pool:
                     pool.submit(asyncio.run, _send()).result()
             else:
                 loop.run_until_complete(_send())
         except Exception as exc:
-            logger.warning("Failed to send WhatsApp message via Meta Cloud API: %s", exc)
+            logger.warning(
+                "Failed to send WhatsApp message via Meta Cloud API: %s", exc
+            )
 
     return {"status": status}
 
@@ -1040,7 +1167,10 @@ def route_by_intent(state: WhatsAppState) -> str:
         return "cancel_action"
     elif intent == WhatsAppIntent.statement_upload.value:
         return "statement_upload"
-    elif intent in (WhatsAppIntent.human_handoff.value, WhatsAppIntent.needs_human.value):
+    elif intent in (
+        WhatsAppIntent.human_handoff.value,
+        WhatsAppIntent.needs_human.value,
+    ):
         return "human_handoff"
     elif intent == WhatsAppIntent.help.value:
         return "help"
@@ -1133,7 +1263,8 @@ def run_whatsapp_agent(
     """Execution wrapper for AgentWhatsApp."""
     initial_state: WhatsAppState = {
         "from_number": from_number,
-        "wa_message_id": wa_message_id or f"wa_{datetime.now(timezone.utc).timestamp()}",
+        "wa_message_id": wa_message_id
+        or f"wa_{datetime.now(timezone.utc).timestamp()}",
         "msg_type": msg_type,
         "raw_text": raw_text,
         "media_id": media_id,

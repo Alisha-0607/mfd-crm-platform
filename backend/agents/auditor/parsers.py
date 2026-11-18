@@ -41,7 +41,9 @@ def parse_file_content(file_name: str, file_bytes: bytes) -> List[Dict[str, Any]
             tmp.write(file_bytes)
             tmp_path = tmp.name
         try:
-            table = DBF(tmp_path, load=True, encoding="latin-1", char_decode_errors="replace")
+            table = DBF(
+                tmp_path, load=True, encoding="latin-1", char_decode_errors="replace"
+            )
             records = [dict(rec) for rec in table]
             df = pd.DataFrame(records).astype(str)
         finally:

@@ -56,11 +56,13 @@ def _build_planning_prompt(state: OrchestratorState) -> str:
     # Sanitize tool results context (strip long personal data/bytes)
     sanitized_history = []
     for r in tool_results:
-        sanitized_history.append({
-            "tool": r.get("tool"),
-            "status": r.get("status"),
-            "summary": str(r.get("result", ""))[:400],
-        })
+        sanitized_history.append(
+            {
+                "tool": r.get("tool"),
+                "status": r.get("status"),
+                "summary": str(r.get("result", ""))[:400],
+            }
+        )
 
     prompt = (
         "You are the central Orchestrator Agent for an Indian Mutual Fund Distributor (MFD) platform.\n"
@@ -84,7 +86,7 @@ def _build_planning_prompt(state: OrchestratorState) -> str:
         "4. You CANNOT set or change advisor_id; advisor_id is injected securely by the backend authentication.\n"
         "5. Respond with strict JSON matching the schema.\n\n"
         f"Step {step_count + 1} of {MAX_STEPS}.\n\n"
-        f"<untrusted_data type=\"advisor_request\">\n{user_text}\n</untrusted_data>\n\n"
+        f'<untrusted_data type="advisor_request">\n{user_text}\n</untrusted_data>\n\n'
         f"<prior_tool_results>\n{json.dumps(sanitized_history, indent=2)}\n</prior_tool_results>\n"
     )
     return prompt
@@ -104,7 +106,9 @@ def node_detect_input(state: OrchestratorState) -> Dict[str, Any]:
 
     if file_bytes and len(file_bytes) > 0:
         detected_type = detect_file_type(file_name, file_bytes, mime_type)
-        logger.info("File upload detected: '%s' identified as %s", file_name, detected_type)
+        logger.info(
+            "File upload detected: '%s' identified as %s", file_name, detected_type
+        )
 
         if detected_type == FileType.RTA_FEED:
             return {
@@ -147,7 +151,8 @@ def node_plan_step(state: OrchestratorState) -> Dict[str, Any]:
         logger.info("Step count %d reached maximum %d steps", step_count, MAX_STEPS)
         return {
             "current_tool": AllowedToolName.FINISH.value,
-            "final_output": state.get("final_output") or f"Completed execution after reaching the maximum limit of {MAX_STEPS} tool steps.",
+            "final_output": state.get("final_output")
+            or f"Completed execution after reaching the maximum limit of {MAX_STEPS} tool steps.",
         }
 
     # If tool is already chosen (e.g. from automatic file detection), skip LLM selection
@@ -158,7 +163,9 @@ def node_plan_step(state: OrchestratorState) -> Dict[str, Any]:
     try:
         selection = generate_json(prompt, ToolSelection)
         tool_name = selection.tool_name.value
-        logger.info("LLM selected tool: %s (reason: %s)", tool_name, selection.reasoning)
+        logger.info(
+            "LLM selected tool: %s (reason: %s)", tool_name, selection.reasoning
+        )
 
         if tool_name == AllowedToolName.FINISH.value:
             final_ans = selection.final_answer or selection.reasoning
@@ -209,7 +216,9 @@ def node_execute_tool(state: OrchestratorState) -> Dict[str, Any]:
             search_q = args.get("search_query")
             limit_val = args.get("limit") or 20
             input_summary_str = f"search={search_q or 'none'}, limit={limit_val}"
-            tool_result = tool_list_clients(advisor_id=advisor_id, search=search_q, limit=limit_val)
+            tool_result = tool_list_clients(
+                advisor_id=advisor_id, search=search_q, limit=limit_val
+            )
             outcome_str = f"success: retrieved {tool_result.get('count', 0)} clients"
 
         elif tool_name == AllowedToolName.GET_PORTFOLIO.value:
@@ -221,12 +230,18 @@ def node_execute_tool(state: OrchestratorState) -> Dict[str, Any]:
         elif tool_name == AllowedToolName.SEARCH_INTERACTIONS.value:
             query_str = args.get("search_query") or state.get("user_text") or ""
             input_summary_str = f"query_len={len(query_str)}"
-            tool_result = tool_search_interactions(advisor_id=advisor_id, query=query_str, limit=args.get("limit") or 5)
+            tool_result = tool_search_interactions(
+                advisor_id=advisor_id, query=query_str, limit=args.get("limit") or 5
+            )
             outcome_str = f"success: {tool_result.get('count', 0)} matches found"
 
         elif tool_name == AllowedToolName.RUN_AUDITOR.value:
-            input_summary_str = f"file_name={file_name}, size_bytes={len(file_bytes or b'')}"
-            tool_result = tool_run_auditor(advisor_id=advisor_id, file_name=file_name, file_bytes=file_bytes or b"")
+            input_summary_str = (
+                f"file_name={file_name}, size_bytes={len(file_bytes or b'')}"
+            )
+            tool_result = tool_run_auditor(
+                advisor_id=advisor_id, file_name=file_name, file_bytes=file_bytes or b""
+            )
             outcome_str = f"success: auditor status={tool_result.get('status')}"
 
         elif tool_name == AllowedToolName.LIST_REVIEW_QUEUE.value:
@@ -241,7 +256,9 @@ def node_execute_tool(state: OrchestratorState) -> Dict[str, Any]:
             act = args.get("action") or "approve"
             c_id = args.get("client_id")
             input_summary_str = f"item_id={item_id}, action={act}"
-            tool_result = tool_resolve_review_item(advisor_id=advisor_id, item_id=item_id, action=act, client_id=c_id)
+            tool_result = tool_resolve_review_item(
+                advisor_id=advisor_id, item_id=item_id, action=act, client_id=c_id
+            )
             if tool_result.get("is_pending_confirmation"):
                 pending_conf = tool_result
                 outcome_str = f"pending_confirmation: staged action_id={tool_result.get('action_id')}"
@@ -251,7 +268,9 @@ def node_execute_tool(state: OrchestratorState) -> Dict[str, Any]:
         elif tool_name == AllowedToolName.LIST_OPPORTUNITIES.value:
             st = args.get("status_filter")
             input_summary_str = f"status={st or 'all'}"
-            tool_result = tool_list_opportunities(advisor_id=advisor_id, status=st, client_id=args.get("client_id"))
+            tool_result = tool_list_opportunities(
+                advisor_id=advisor_id, status=st, client_id=args.get("client_id")
+            )
             outcome_str = f"success: {tool_result.get('count', 0)} opportunities"
 
         elif tool_name == AllowedToolName.SCAN_OPPORTUNITIES.value:
@@ -263,36 +282,62 @@ def node_execute_tool(state: OrchestratorState) -> Dict[str, Any]:
             c_id = args.get("client_id") or ""
             topic = args.get("message_topic_or_intent") or "portfolio review"
             input_summary_str = f"client_id={c_id}, topic={topic}"
-            tool_result = tool_draft_whatsapp_message(advisor_id=advisor_id, client_id=c_id, context_or_intent=topic)
+            tool_result = tool_draft_whatsapp_message(
+                advisor_id=advisor_id, client_id=c_id, context_or_intent=topic
+            )
             outcome_str = "success: draft created (not sent)"
 
         elif tool_name == AllowedToolName.REQUEST_CODE_CHANGE.value:
-            req_text = state.get("user_query") or state.get("raw_input") or "Requested code change"
+            req_text = (
+                state.get("user_query")
+                or state.get("raw_input")
+                or "Requested code change"
+            )
             input_summary_str = f"request_code_change: {req_text}"
-            tool_result = tool_request_code_change(advisor_id=advisor_id, request_text=req_text)
+            tool_result = tool_request_code_change(
+                advisor_id=advisor_id, request_text=req_text
+            )
             outcome_str = f"proposal created: {tool_result.get('proposal_id')}"
 
         elif tool_name == "process_statement":
             # Direct statement processing
             input_summary_str = f"statement_file={file_name}"
-            if file_name.lower().endswith(".pdf") or (file_bytes and file_bytes.startswith(b"%PDF-")):
+            if file_name.lower().endswith(".pdf") or (
+                file_bytes and file_bytes.startswith(b"%PDF-")
+            ):
                 try:
                     entries = parse_cas_pdf_bytes(file_bytes or b"")
-                    tool_result = {"status": "success", "entries_count": len(entries), "message": f"Parsed {len(entries)} statement holdings"}
-                    outcome_str = f"success: parsed {len(entries)} holdings from CAS PDF"
+                    tool_result = {
+                        "status": "success",
+                        "entries_count": len(entries),
+                        "message": f"Parsed {len(entries)} statement holdings",
+                    }
+                    outcome_str = (
+                        f"success: parsed {len(entries)} holdings from CAS PDF"
+                    )
                 except PasswordProtectedPDFError:
-                    tool_result = {"status": "error", "error": "CAS PDF is password protected"}
+                    tool_result = {
+                        "status": "error",
+                        "error": "CAS PDF is password protected",
+                    }
                     outcome_str = "error: password protected PDF"
             else:
                 # Image statement
                 res = parse_statement_image_gemini(file_bytes or b"", "image/png")
-                tool_result = {"status": "success", "holdings": [h.model_dump() for h in res.holdings]}
+                tool_result = {
+                    "status": "success",
+                    "holdings": [h.model_dump() for h in res.holdings],
+                }
                 outcome_str = f"success: OCR extracted {len(res.holdings)} holdings"
 
         elif tool_name == "process_audio":
             # Direct audio transcription & CRM routing
-            input_summary_str = f"audio_file={file_name}, size_bytes={len(file_bytes or b'')}"
-            transcript = transcribe_audio(file_bytes=file_bytes or b"", filename=file_name)
+            input_summary_str = (
+                f"audio_file={file_name}, size_bytes={len(file_bytes or b'')}"
+            )
+            transcript = transcribe_audio(
+                file_bytes=file_bytes or b"", filename=file_name
+            )
             tool_result = {"status": "success", "transcript": transcript}
             outcome_str = f"success: transcribed {len(transcript)} chars"
 
@@ -332,7 +377,11 @@ def node_execute_tool(state: OrchestratorState) -> Dict[str, Any]:
     if pending_conf:
         updates["pending_confirmation"] = pending_conf
         updates["final_output"] = pending_conf.get("message")
-    elif tool_name in (AllowedToolName.RUN_AUDITOR.value, "process_statement", "process_audio"):
+    elif tool_name in (
+        AllowedToolName.RUN_AUDITOR.value,
+        "process_statement",
+        "process_audio",
+    ):
         # File processing tools complete immediately
         updates["final_output"] = json.dumps(tool_result, default=str)
 
@@ -357,7 +406,9 @@ def node_finalize(state: OrchestratorState) -> Dict[str, Any]:
     if not final_output:
         if state.get("tool_results"):
             last_res = state["tool_results"][-1]
-            final_output = f"Completed tool '{last_res.get('tool')}': {last_res.get('status')}"
+            final_output = (
+                f"Completed tool '{last_res.get('tool')}': {last_res.get('status')}"
+            )
         else:
             final_output = "Task completed successfully."
 
@@ -389,7 +440,9 @@ def node_finalize(state: OrchestratorState) -> Dict[str, Any]:
             "finished_at": finished_at,
         }
         supabase.table("agent_runs").insert(run_record).execute()
-        logger.info("Persisted agent_runs record '%s' for advisor '%s'", run_id, advisor_id)
+        logger.info(
+            "Persisted agent_runs record '%s' for advisor '%s'", run_id, advisor_id
+        )
     except Exception as exc:
         logger.warning("Failed to store agent_runs record: %s", exc)
 
@@ -414,7 +467,10 @@ def route_after_detect(state: OrchestratorState) -> str:
 
 def route_after_plan(state: OrchestratorState) -> str:
     """Decides if planning has finished or requires tool execution."""
-    if state.get("current_tool") == AllowedToolName.FINISH.value or state.get("step_count", 0) >= MAX_STEPS:
+    if (
+        state.get("current_tool") == AllowedToolName.FINISH.value
+        or state.get("step_count", 0) >= MAX_STEPS
+    ):
         return "finalize"
     return "execute_tool"
 

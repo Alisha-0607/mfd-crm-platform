@@ -38,7 +38,9 @@ class MetaWhatsAppClient:
     async def send_text_message(self, to: str, text: str) -> Dict[str, Any]:
         """Sends a plain text message to a recipient."""
         if not self.is_configured:
-            logger.warning("MetaWhatsAppClient is not configured; skipping send_text_message")
+            logger.warning(
+                "MetaWhatsAppClient is not configured; skipping send_text_message"
+            )
             return {"mock": True, "recipient": to, "text": text}
 
         url = f"{self.base_url}/{self.phone_number_id}/messages"
@@ -67,8 +69,15 @@ class MetaWhatsAppClient:
         Max 3 buttons permitted by WhatsApp Business API.
         """
         if not self.is_configured:
-            logger.warning("MetaWhatsAppClient is not configured; skipping send_interactive_buttons")
-            return {"mock": True, "recipient": to, "body_text": body_text, "buttons": buttons}
+            logger.warning(
+                "MetaWhatsAppClient is not configured; skipping send_interactive_buttons"
+            )
+            return {
+                "mock": True,
+                "recipient": to,
+                "body_text": body_text,
+                "buttons": buttons,
+            }
 
         url = f"{self.base_url}/{self.phone_number_id}/messages"
         button_elements = [
@@ -102,7 +111,9 @@ class MetaWhatsAppClient:
     ) -> Dict[str, Any]:
         """Sends an image message by hosted URL or uploaded media ID."""
         if not self.is_configured:
-            logger.warning("MetaWhatsAppClient is not configured; skipping send_image_message")
+            logger.warning(
+                "MetaWhatsAppClient is not configured; skipping send_image_message"
+            )
             return {"mock": True, "recipient": to, "caption": caption}
 
         url = f"{self.base_url}/{self.phone_number_id}/messages"
@@ -134,7 +145,9 @@ class MetaWhatsAppClient:
         """Retrieves media download URL and MIME type from Graph API."""
         url = f"{self.base_url}/{media_id}"
         async with httpx.AsyncClient(timeout=20.0) as client:
-            resp = await client.get(url, headers={"Authorization": f"Bearer {self.token}"})
+            resp = await client.get(
+                url, headers={"Authorization": f"Bearer {self.token}"}
+            )
             resp.raise_for_status()
             return resp.json()
 
@@ -153,7 +166,9 @@ class MetaWhatsAppClient:
             raise ValueError(f"No download URL returned for media ID {media_id}")
 
         async with httpx.AsyncClient(timeout=60.0) as client:
-            resp = await client.get(download_url, headers={"Authorization": f"Bearer {self.token}"})
+            resp = await client.get(
+                download_url, headers={"Authorization": f"Bearer {self.token}"}
+            )
             resp.raise_for_status()
             return resp.content, mime_type
 

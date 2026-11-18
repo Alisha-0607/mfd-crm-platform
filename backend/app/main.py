@@ -65,13 +65,17 @@ def load_extensions(app_router: APIRouter) -> None:
                 ext_router = getattr(mod, "router", None)
                 if not ext_router:
                     try:
-                        submod = importlib.import_module(f"app.extensions.{ext_name}.router")
+                        submod = importlib.import_module(
+                            f"app.extensions.{ext_name}.router"
+                        )
                         ext_router = getattr(submod, "router", None)
                     except ModuleNotFoundError:
                         pass
 
                 if ext_router and isinstance(ext_router, APIRouter):
-                    app_router.include_router(ext_router, prefix=f"/extensions/{ext_name}")
+                    app_router.include_router(
+                        ext_router, prefix=f"/extensions/{ext_name}"
+                    )
                     logger.info("Successfully loaded extension router: %s", ext_name)
                 else:
                     logger.info("No APIRouter found in extension: %s", ext_name)

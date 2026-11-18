@@ -35,7 +35,9 @@ def node_transcribe(state: CRMState) -> Dict[str, Any]:
     if raw_text:
         return {"transcript": raw_text.strip()}
 
-    raise ValueError("AgentCRM requires either 'raw_text' or 'audio_bytes' in execution state")
+    raise ValueError(
+        "AgentCRM requires either 'raw_text' or 'audio_bytes' in execution state"
+    )
 
 
 # =============================================================================
@@ -66,7 +68,9 @@ def node_label_speakers(state: CRMState) -> Dict[str, Any]:
             formatted = transcript
         return {"labeled_transcript": formatted}
     except Exception as exc:
-        logger.warning("LLM speaker labeling failed, falling back to raw transcript: %s", exc)
+        logger.warning(
+            "LLM speaker labeling failed, falling back to raw transcript: %s", exc
+        )
         return {"labeled_transcript": transcript}
 
 
@@ -131,7 +135,9 @@ def node_embed(state: CRMState) -> Dict[str, Any]:
             return {"embedding_vector": None}
         vector = embed_text(embed_payload)
         if len(vector) != 1536:
-            logger.warning("Embedding dimension %d != 1536; setting null embedding", len(vector))
+            logger.warning(
+                "Embedding dimension %d != 1536; setting null embedding", len(vector)
+            )
             return {"embedding_vector": None}
         return {"embedding_vector": vector}
     except Exception as exc:

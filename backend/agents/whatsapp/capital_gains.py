@@ -19,7 +19,9 @@ def compute_fifo_realized_gains(client_id: str) -> Tuple[float, int]:
     try:
         tx_res = (
             supabase.table("transactions")
-            .select("txn_id, folio_number, isin, txn_type, units, amount, nav, txn_date")
+            .select(
+                "txn_id, folio_number, isin, txn_type, units, amount, nav, txn_date"
+            )
             .eq("client_id", str(client_id))
             .order("txn_date", desc=False)
             .execute()
@@ -56,7 +58,9 @@ def compute_fifo_realized_gains(client_id: str) -> Tuple[float, int]:
                 nav = amount / units
 
             is_sell = any(st in raw_type for st in sell_types)
-            is_buy = any(bt in raw_type for bt in buy_types) or (not is_sell and units > 0)
+            is_buy = any(bt in raw_type for bt in buy_types) or (
+                not is_sell and units > 0
+            )
 
             if is_buy and not is_sell:
                 if units > 0:
@@ -110,7 +114,9 @@ def flag_capital_gains_request_for_advisor(
         }
         supabase.table("opportunities").insert(opp_record).execute()
     except Exception as exc:
-        logger.warning("Could not persist advisor opportunity for capital gains request: %s", exc)
+        logger.warning(
+            "Could not persist advisor opportunity for capital gains request: %s", exc
+        )
 
 
 def format_capital_gains_response_text(

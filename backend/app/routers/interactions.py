@@ -35,7 +35,9 @@ async def _verify_client_ownership(client_id: UUID, advisor_id: str) -> None:
         )
 
 
-@router.get("/clients/{client_id}/interactions", response_model=List[InteractionResponse])
+@router.get(
+    "/clients/{client_id}/interactions", response_model=List[InteractionResponse]
+)
 async def list_client_interactions(
     client_id: UUID,
     advisor_id: str = Depends(verify_api_key),
@@ -62,7 +64,11 @@ async def list_client_interactions(
     return response.data or []
 
 
-@router.post("/interactions", response_model=InteractionResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/interactions",
+    response_model=InteractionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 async def create_interaction(
     payload: InteractionCreate,
     advisor_id: str = Depends(verify_api_key),
@@ -84,9 +90,7 @@ async def create_interaction(
 
     try:
         response = (
-            supabase.table("crm_interaction_vectors")
-            .insert(insert_data)
-            .execute()
+            supabase.table("crm_interaction_vectors").insert(insert_data).execute()
         )
     except Exception as exc:
         raise HTTPException(

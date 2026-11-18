@@ -34,7 +34,9 @@ def node_parse_file(state: AuditorState) -> Dict[str, Any]:
     raw_rows = parse_file_content(state["file_name"], state["file_bytes"])
 
     dt = (time.perf_counter() - t0) * 1000.0
-    logger.info("Node 'parse_file' finished in %.2fms (read %d rows)", dt, len(raw_rows))
+    logger.info(
+        "Node 'parse_file' finished in %.2fms (read %d rows)", dt, len(raw_rows)
+    )
     return {"raw_rows": raw_rows}
 
 
@@ -71,11 +73,19 @@ def node_normalize(state: AuditorState) -> Dict[str, Any]:
     # If column mapping failed due to AI unavailable, send all to failed_rows
     if state.get("ai_unavailable_rows", 0) > 0 and not any(column_mapping.values()):
         failed = [
-            {"row_index": i, "raw_row": r, "error": "AI unavailable during column mapping", "ai_unavailable": True}
+            {
+                "row_index": i,
+                "raw_row": r,
+                "error": "AI unavailable during column mapping",
+                "ai_unavailable": True,
+            }
             for i, r in enumerate(raw_rows)
         ]
         dt = (time.perf_counter() - t0) * 1000.0
-        logger.info("Node 'normalize' finished in %.2fms (all rows queued due to AI unavailable)", dt)
+        logger.info(
+            "Node 'normalize' finished in %.2fms (all rows queued due to AI unavailable)",
+            dt,
+        )
         return {"normalized_rows": [], "failed_rows": failed}
 
     normalized_rows: List[Dict[str, Any]] = []
@@ -85,7 +95,9 @@ def node_normalize(state: AuditorState) -> Dict[str, Any]:
     for i, raw_row in enumerate(raw_rows):
         if _is_budget_exceeded(state):
             budget_hit = True
-            failed_rows.append({"row_index": i, "raw_row": raw_row, "error": "time budget reached"})
+            failed_rows.append(
+                {"row_index": i, "raw_row": raw_row, "error": "time budget reached"}
+            )
             continue
 
         try:
@@ -109,7 +121,9 @@ def node_normalize(state: AuditorState) -> Dict[str, Any]:
     }
 
 
-def _load_advisor_candidates(advisor_id: str) -> Tuple[List[ClientCandidate], List[Dict[str, Any]], int]:
+def _load_advisor_candidates(
+    advisor_id: str,
+) -> Tuple[List[ClientCandidate], List[Dict[str, Any]], int]:
     """
     Fetches candidate clients and their transaction/holding history for an advisor.
     Returns (candidates, raw_holdings_data, db_round_trips_count).
@@ -133,7 +147,9 @@ def _load_advisor_candidates(advisor_id: str) -> Tuple[List[ClientCandidate], Li
     # 2. Fetch holdings for these clients
     holdings_res = (
         supabase.table("mutual_fund_holdings")
-        .select("holding_id, client_id, folio_number, isin, amc_code, scheme_name, total_units, current_nav")
+        .select(
+            "holding_id, client_id, folio_number, isin, amc_code, scheme_name, total_units, current_nav"
+        )
         .in_("client_id", client_ids)
         .execute()
     )
@@ -158,8 +174,16 @@ def _load_advisor_candidates(advisor_id: str) -> Tuple[List[ClientCandidate], Li
         c_txns = [t for t in txns_data if str(t.get("client_id")) == cid]
 
         folios = list(
-            {h["folio_number"].strip().upper() for h in c_holdings if h.get("folio_number")}
-            | {t["folio_number"].strip().upper() for t in c_txns if t.get("folio_number")}
+            {
+                h["folio_number"].strip().upper()
+                for h in c_holdings
+                if h.get("folio_number")
+            }
+            | {
+                t["folio_number"].strip().upper()
+                for t in c_txns
+                if t.get("folio_number")
+            }
         )
         isins = list(
             {h["isin"].strip().upper() for h in c_holdings if h.get("isin")}
@@ -193,7 +217,13 @@ def node_match_clients(state: AuditorState) -> Dict[str, Any]:
         logger.warning("Time budget reached before match_clients")
         norm_rows = state.get("normalized_rows", [])
         queued = [
-            dict(r, matched_client_id=None, confidence=0.0, reason="time budget reached", decision="review_queue")
+            dict(
+                r,
+                matched_client_id=None,
+                confidence=0.0,
+                reason="time budget reached",
+                decision="review_queue",
+            )
             for r in norm_rows
         ]
         return {"scored_rows": queued, "time_budget_hit": True}
@@ -245,24 +275,35 @@ def node_decide(state: AuditorState) -> Dict[str, Any]:
     for f in state.get("failed_rows", []):
         raw_r = f.get("raw_row", {})
         err_msg = f.get("error", "Row normalization failed")
-        queued.append({
-            "investor_name": raw_r.get("investor_name", "Unknown"),
-            "folio_number": raw_r.get("folio_number", ""),
-            "isin": raw_r.get("isin", ""),
-            "txn_type": raw_r.get("txn_type", "UNKNOWN"),
-            "units": 0.0,
-            "amount": float(raw_r.get("amount", 0.0) or 0.0) if str(raw_r.get("amount", "")).replace(".", "", 1).isdigit() else 0.0,
-            "nav": 0.0,
-            "txn_date": raw_r.get("txn_date", ""),
-            "reason": "AI unavailable" if f.get("ai_unavailable") else err_msg,
-            "confidence": 0.0,
-            "decision": "review_queue",
-            "matched_client_id": None,
-            "raw_record": raw_r,
-        })
+        queued.append(
+            {
+                "investor_name": raw_r.get("investor_name", "Unknown"),
+                "folio_number": raw_r.get("folio_number", ""),
+                "isin": raw_r.get("isin", ""),
+                "txn_type": raw_r.get("txn_type", "UNKNOWN"),
+                "units": 0.0,
+                "amount": (
+                    float(raw_r.get("amount", 0.0) or 0.0)
+                    if str(raw_r.get("amount", "")).replace(".", "", 1).isdigit()
+                    else 0.0
+                ),
+                "nav": 0.0,
+                "txn_date": raw_r.get("txn_date", ""),
+                "reason": "AI unavailable" if f.get("ai_unavailable") else err_msg,
+                "confidence": 0.0,
+                "decision": "review_queue",
+                "matched_client_id": None,
+                "raw_record": raw_r,
+            }
+        )
 
     dt = (time.perf_counter() - t0) * 1000.0
-    logger.info("Node 'decide' finished in %.2fms (applied=%d, queued=%d)", dt, len(applied), len(queued))
+    logger.info(
+        "Node 'decide' finished in %.2fms (applied=%d, queued=%d)",
+        dt,
+        len(applied),
+        len(queued),
+    )
     return {"applied_rows": applied, "queued_rows": queued}
 
 
@@ -281,13 +322,17 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
     db_trips = state.get("db_round_trips", 0)
 
     # 1. Fetch existing transactions once to detect exact duplicates
-    client_ids = list({r["matched_client_id"] for r in applied_rows if r.get("matched_client_id")})
+    client_ids = list(
+        {r["matched_client_id"] for r in applied_rows if r.get("matched_client_id")}
+    )
     existing_txns = []
     if client_ids:
         try:
             res = (
                 supabase.table("transactions")
-                .select("txn_id, client_id, folio_number, isin, txn_type, units, amount, txn_date")
+                .select(
+                    "txn_id, client_id, folio_number, isin, txn_type, units, amount, txn_date"
+                )
                 .in_("client_id", client_ids)
                 .execute()
             )
@@ -296,7 +341,9 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
         except Exception:
             existing_txns = []
 
-    def make_txn_fingerprint(t: Dict[str, Any]) -> Tuple[str, str, str, str, float, float, str]:
+    def make_txn_fingerprint(
+        t: Dict[str, Any],
+    ) -> Tuple[str, str, str, str, float, float, str]:
         date_str = str(t.get("txn_date", ""))[:10]
         return (
             str(t.get("client_id") or t.get("matched_client_id")),
@@ -382,7 +429,9 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
         try:
             h_res = (
                 supabase.table("mutual_fund_holdings")
-                .select("holding_id, client_id, folio_number, isin, amc_code, scheme_name, total_units, current_nav")
+                .select(
+                    "holding_id, client_id, folio_number, isin, amc_code, scheme_name, total_units, current_nav"
+                )
                 .in_("client_id", client_ids)
                 .execute()
             )
@@ -420,31 +469,48 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
                 r_sample = latest_rows[key]
                 existing = existing_holdings_map.get(key)
                 if existing:
-                    new_units = max(0.0, float(existing.get("total_units", 0.0)) + delta)
+                    new_units = max(
+                        0.0, float(existing.get("total_units", 0.0)) + delta
+                    )
                     nav_val = r_sample.get("nav", 0.0)
-                    holdings_to_upsert.append({
-                        "holding_id": existing["holding_id"],
-                        "client_id": cid,
-                        "folio_number": folio,
-                        "isin": isin,
-                        "amc_code": r_sample.get("amc_code", existing.get("amc_code", "OTHER_MF")),
-                        "scheme_name": r_sample.get("scheme_name", existing.get("scheme_name", "Mutual Fund Scheme")),
-                        "total_units": new_units,
-                        "current_nav": nav_val if nav_val > 0 else float(existing.get("current_nav", 0.0)),
-                        "valuation_timestamp": now_iso,
-                    })
+                    holdings_to_upsert.append(
+                        {
+                            "holding_id": existing["holding_id"],
+                            "client_id": cid,
+                            "folio_number": folio,
+                            "isin": isin,
+                            "amc_code": r_sample.get(
+                                "amc_code", existing.get("amc_code", "OTHER_MF")
+                            ),
+                            "scheme_name": r_sample.get(
+                                "scheme_name",
+                                existing.get("scheme_name", "Mutual Fund Scheme"),
+                            ),
+                            "total_units": new_units,
+                            "current_nav": (
+                                nav_val
+                                if nav_val > 0
+                                else float(existing.get("current_nav", 0.0))
+                            ),
+                            "valuation_timestamp": now_iso,
+                        }
+                    )
                 else:
                     new_units = max(0.0, delta)
-                    holdings_to_upsert.append({
-                        "client_id": cid,
-                        "folio_number": folio,
-                        "isin": isin,
-                        "amc_code": r_sample.get("amc_code", "OTHER_MF"),
-                        "scheme_name": r_sample.get("scheme_name", "Mutual Fund Scheme"),
-                        "total_units": new_units,
-                        "current_nav": float(r_sample.get("nav", 0.0)),
-                        "valuation_timestamp": now_iso,
-                    })
+                    holdings_to_upsert.append(
+                        {
+                            "client_id": cid,
+                            "folio_number": folio,
+                            "isin": isin,
+                            "amc_code": r_sample.get("amc_code", "OTHER_MF"),
+                            "scheme_name": r_sample.get(
+                                "scheme_name", "Mutual Fund Scheme"
+                            ),
+                            "total_units": new_units,
+                            "current_nav": float(r_sample.get("nav", 0.0)),
+                            "valuation_timestamp": now_iso,
+                        }
+                    )
 
             if holdings_to_upsert:
                 # Use upsert or bulk update/insert
@@ -469,7 +535,9 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
             .execute()
         )
         db_trips += 1
-        existing_queue_payloads = [item["payload"] for item in (q_res.data or []) if item.get("payload")]
+        existing_queue_payloads = [
+            item["payload"] for item in (q_res.data or []) if item.get("payload")
+        ]
     except Exception:
         existing_queue_payloads = []
 
@@ -558,7 +626,9 @@ def node_commissions(state: AuditorState) -> Dict[str, Any]:
     try:
         rules_res = (
             supabase.table("commission_rules")
-            .select("amc_code, upfront_pct, trail_pct_annual, clawback_window_days, advisor_id, is_active")
+            .select(
+                "amc_code, upfront_pct, trail_pct_annual, clawback_window_days, advisor_id, is_active"
+            )
             .eq("is_active", True)
             .or_(f"advisor_id.eq.{advisor_id},advisor_id.is.null")
             .execute()
@@ -572,7 +642,9 @@ def node_commissions(state: AuditorState) -> Dict[str, Any]:
         pass
 
     # 2. Fetch holdings snapshot for trail calculation
-    client_ids = list({r["matched_client_id"] for r in applied_txns if r.get("matched_client_id")})
+    client_ids = list(
+        {r["matched_client_id"] for r in applied_txns if r.get("matched_client_id")}
+    )
     holdings_snapshot: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
     if client_ids:
         try:
@@ -584,7 +656,11 @@ def node_commissions(state: AuditorState) -> Dict[str, Any]:
             )
             db_trips += 1
             for h in h_res.data or []:
-                key = (str(h["client_id"]), str(h["folio_number"]).strip().upper(), str(h["isin"]).strip().upper())
+                key = (
+                    str(h["client_id"]),
+                    str(h["folio_number"]).strip().upper(),
+                    str(h["isin"]).strip().upper(),
+                )
                 holdings_snapshot[key] = h
         except Exception:
             pass
@@ -595,7 +671,9 @@ def node_commissions(state: AuditorState) -> Dict[str, Any]:
         try:
             p_res = (
                 supabase.table("transactions")
-                .select("client_id, folio_number, isin, txn_type, amount, units, txn_date")
+                .select(
+                    "client_id, folio_number, isin, txn_type, amount, units, txn_date"
+                )
                 .in_("client_id", client_ids)
                 .in_("txn_type", ["PURCHASE", "SIP"])
                 .execute()
@@ -696,7 +774,12 @@ def node_report(state: AuditorState) -> Dict[str, Any]:
 
     logger.info("Total database round trips for run: %d", db_trips)
     dt = (time.perf_counter() - t0) * 1000.0
-    logger.info("Node 'report' finished in %.2fms (status=%s, duration_s=%.2f)", dt, run_status, duration_seconds)
+    logger.info(
+        "Node 'report' finished in %.2fms (status=%s, duration_s=%.2f)",
+        dt,
+        run_status,
+        duration_seconds,
+    )
 
     return {"run_summary": result_summary, "db_round_trips": db_trips}
 

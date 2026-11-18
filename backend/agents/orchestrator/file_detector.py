@@ -73,7 +73,11 @@ def detect_file_type(
 
     # Check Audio Magic Bytes
     if len(file_bytes) >= 4:
-        if file_bytes.startswith(b"ID3") or file_bytes[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+        if file_bytes.startswith(b"ID3") or file_bytes[:2] in (
+            b"\xff\xfb",
+            b"\xff\xf3",
+            b"\xff\xf2",
+        ):
             return FileType.AUDIO
         if file_bytes.startswith(b"RIFF") and b"WAVE" in file_bytes[:12]:
             return FileType.AUDIO
@@ -91,14 +95,24 @@ def detect_file_type(
             return FileType.STATEMENT
 
     # 3. Check RTA Feed
-    if ext == ".xlsx" or (file_bytes.startswith(b"PK\x03\x04") and ext in {".xlsx", ".xls"}):
+    if ext == ".xlsx" or (
+        file_bytes.startswith(b"PK\x03\x04") and ext in {".xlsx", ".xls"}
+    ):
         return FileType.RTA_FEED
 
-    if ext == ".dbf" or (len(file_bytes) > 0 and file_bytes[0] in (0x03, 0x30, 0xF5) and ext in {".dbf", ".dat"}):
+    if ext == ".dbf" or (
+        len(file_bytes) > 0
+        and file_bytes[0] in (0x03, 0x30, 0xF5)
+        and ext in {".dbf", ".dat"}
+    ):
         return FileType.RTA_FEED
 
     # 4. Text / CSV Inspection
-    if ext in {".csv", ".txt", ".tsv", ".dat"} or mime in {"text/csv", "text/plain", "application/csv"}:
+    if ext in {".csv", ".txt", ".tsv", ".dat"} or mime in {
+        "text/csv",
+        "text/plain",
+        "application/csv",
+    }:
         try:
             sample_text = file_bytes[:4096].decode("utf-8", errors="ignore").lower()
             lines = [line.strip() for line in sample_text.splitlines() if line.strip()]
@@ -108,7 +122,9 @@ def detect_file_type(
                 return FileType.STATEMENT
 
             # Check for RTA keywords in header or top lines
-            found_rta_keywords = sum(1 for kw in RTA_HEADER_KEYWORDS if kw in sample_text)
+            found_rta_keywords = sum(
+                1 for kw in RTA_HEADER_KEYWORDS if kw in sample_text
+            )
             if found_rta_keywords >= 2:
                 return FileType.RTA_FEED
 

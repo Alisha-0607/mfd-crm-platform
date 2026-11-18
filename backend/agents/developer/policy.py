@@ -68,17 +68,29 @@ def validate_file_path(path: str) -> Tuple[bool, Optional[str]]:
 
     # File extension check: only .py or README.md allowed
     if not (basename == "README.md" or basename.endswith(".py")):
-        return False, f"Forbidden file type: only .py files and README.md are permitted ('{path}')."
+        return (
+            False,
+            f"Forbidden file type: only .py files and README.md are permitted ('{path}').",
+        )
 
     # Explicit forbidden files and directories
     if path.startswith(".github/") or ".github" in parts:
-        return False, f"Modifications to .github directory are strictly forbidden: '{path}'."
+        return (
+            False,
+            f"Modifications to .github directory are strictly forbidden: '{path}'.",
+        )
 
     if path.startswith("backend/db/") or "backend/db" in path:
-        return False, f"Modifications to database schema or migrations are forbidden: '{path}'."
+        return (
+            False,
+            f"Modifications to database schema or migrations are forbidden: '{path}'.",
+        )
 
     if any(p.startswith(".env") for p in parts) or basename.startswith(".env"):
-        return False, f"Modifications to environment configuration are forbidden: '{path}'."
+        return (
+            False,
+            f"Modifications to environment configuration are forbidden: '{path}'.",
+        )
 
     if basename in ("security.py", "config.py", "db.py", "main.py"):
         return False, f"Core framework file '{basename}' cannot be modified: '{path}'."

@@ -24,16 +24,28 @@ class ClientCandidate(BaseModel):
 
 
 class DisambiguationResult(BaseModel):
-    chosen_client_id: Optional[str] = Field(None, description="Client UUID if confident or best guess, null if unknown")
-    confidence: float = Field(..., ge=0.0, le=100.0, description="Resolution confidence score (0-100)")
-    reasoning: str = Field(..., description="Explanation of why this candidate was selected or flagged")
+    chosen_client_id: Optional[str] = Field(
+        None, description="Client UUID if confident or best guess, null if unknown"
+    )
+    confidence: float = Field(
+        ..., ge=0.0, le=100.0, description="Resolution confidence score (0-100)"
+    )
+    reasoning: str = Field(
+        ..., description="Explanation of why this candidate was selected or flagged"
+    )
 
 
 class BatchDisambiguationItem(BaseModel):
     item_index: int = Field(..., description="Index of the row in the batch (0-based)")
-    chosen_client_id: Optional[str] = Field(None, description="Client UUID if confident or best guess, null if unknown")
-    confidence: float = Field(..., ge=0.0, le=100.0, description="Resolution confidence score (0-100)")
-    reasoning: str = Field(..., description="Explanation of why this candidate was selected or flagged")
+    chosen_client_id: Optional[str] = Field(
+        None, description="Client UUID if confident or best guess, null if unknown"
+    )
+    confidence: float = Field(
+        ..., ge=0.0, le=100.0, description="Resolution confidence score (0-100)"
+    )
+    reasoning: str = Field(
+        ..., description="Explanation of why this candidate was selected or flagged"
+    )
 
 
 class BatchDisambiguationResult(BaseModel):
@@ -84,7 +96,11 @@ def _score_candidate(
     folio_match = bool(row_folio and row_folio in candidate.known_folios)
     isin_match = bool(row_isin and row_isin in candidate.known_isins)
     pan_match = bool(row_pan_hash and row_pan_hash == candidate.pan_hash)
-    name_score = fuzz.token_sort_ratio(row_name.lower(), candidate.full_name.lower()) if row_name else 0.0
+    name_score = (
+        fuzz.token_sort_ratio(row_name.lower(), candidate.full_name.lower())
+        if row_name
+        else 0.0
+    )
 
     queue_reason: Optional[str] = None
 
@@ -100,8 +116,8 @@ def _score_candidate(
         # No exact folio match — apply safety conditions before allowing >= 92
         if name_score == 100.0:
             # Check safety conditions (b) and (c)
-            isin_unique_ok = isin_match and name_is_unique   # (b)
-            pan_ok = pan_match                               # (c)
+            isin_unique_ok = isin_match and name_is_unique  # (b)
+            pan_ok = pan_match  # (c)
 
             if isin_unique_ok or pan_ok:
                 # At least one safety anchor: allow high score
@@ -145,7 +161,9 @@ def _score_candidate(
     return confidence, debug_signals
 
 
-def _build_single_prompt(row: Dict[str, Any], prompt_candidates: List[Dict[str, Any]]) -> str:
+def _build_single_prompt(
+    row: Dict[str, Any], prompt_candidates: List[Dict[str, Any]]
+) -> str:
     return (
         "You are a mutual fund client identification specialist for an Indian distributor CRM. "
         "We have an ambiguous transaction row from an RTA feed that needs precise client attribution.\n\n"
@@ -219,7 +237,9 @@ def match_single_row(
 
     # Check for ambiguous middle band: score between 70 and 91.99, or runner-up is very close
     is_middle_band = 70.0 <= top_score < 92.0
-    is_close_contest = runner_up and (top_score - runner_up[0] < 8.0) and top_score >= 65.0
+    is_close_contest = (
+        runner_up and (top_score - runner_up[0] < 8.0) and top_score >= 65.0
+    )
 
     if is_middle_band or is_close_contest:
         candidates_to_present = scored_candidates[:3]
@@ -310,12 +330,14 @@ def match_clients_batch(
         empty_res = []
         for r in rows:
             row_dict = dict(r)
-            row_dict.update({
-                "matched_client_id": None,
-                "confidence": 0.0,
-                "reason": "No clients registered for this advisor",
-                "decision": "review_queue",
-            })
+            row_dict.update(
+                {
+                    "matched_client_id": None,
+                    "confidence": 0.0,
+                    "reason": "No clients registered for this advisor",
+                    "decision": "review_queue",
+                }
+            )
             empty_res.append(row_dict)
         return empty_res, 0
 
@@ -353,7 +375,9 @@ def match_clients_batch(
         runner_up = scored_candidates[1] if len(scored_candidates) > 1 else None
 
         is_middle_band = 70.0 <= top_score < 92.0
-        is_close_contest = runner_up and (top_score - runner_up[0] < 8.0) and top_score >= 65.0
+        is_close_contest = (
+            runner_up and (top_score - runner_up[0] < 8.0) and top_score >= 65.0
+        )
 
         row_dict = dict(r)
         row_dict["_top_candidate"] = top_candidate
@@ -369,7 +393,9 @@ def match_clients_batch(
             queue_reason: Optional[str] = row_dict.get("_queue_reason")
             if final_confidence >= 92.0 and final_client_id:
                 decision = "auto_apply"
-                reason = f"Heuristic multi-signal match confidence: {final_confidence:.2f}%"
+                reason = (
+                    f"Heuristic multi-signal match confidence: {final_confidence:.2f}%"
+                )
             else:
                 decision = "review_queue"
                 if queue_reason:
@@ -379,12 +405,14 @@ def match_clients_batch(
                 else:
                     reason = "No matching client could be identified with sufficient certainty."
 
-            row_dict.update({
-                "matched_client_id": final_client_id,
-                "confidence": final_confidence,
-                "reason": reason,
-                "decision": decision,
-            })
+            row_dict.update(
+                {
+                    "matched_client_id": final_client_id,
+                    "confidence": final_confidence,
+                    "reason": reason,
+                    "decision": decision,
+                }
+            )
         intermediate_rows.append(row_dict)
 
     # Step 2: Handle uncertain rows using cache, capping, and batching
@@ -420,9 +448,14 @@ def match_clients_batch(
         disambiguation_cache[_make_row_cache_key(r)] = res
 
     # Chunk eligible rows into batches of up to batch_size
-    batches = [eligible_to_call[i:i + batch_size] for i in range(0, len(eligible_to_call), batch_size)]
+    batches = [
+        eligible_to_call[i : i + batch_size]
+        for i in range(0, len(eligible_to_call), batch_size)
+    ]
 
-    def _execute_batch(batch: List[Tuple[int, Dict[str, Any]]]) -> List[Tuple[int, Dict[str, Any]]]:
+    def _execute_batch(
+        batch: List[Tuple[int, Dict[str, Any]]],
+    ) -> List[Tuple[int, Dict[str, Any]]]:
         results: List[Tuple[int, Dict[str, Any]]] = []
 
         # If batch is single-row, preserve DisambiguationResult schema for compatibility with existing mocks
@@ -444,9 +477,13 @@ def match_clients_batch(
 
             try:
                 dis_res = generate_json(prompt, DisambiguationResult)
-                final_cid = dis_res.chosen_client_id or row_data["_top_candidate"].client_id
+                final_cid = (
+                    dis_res.chosen_client_id or row_data["_top_candidate"].client_id
+                )
                 final_conf = round(dis_res.confidence, 2)
-                dec = "auto_apply" if final_conf >= 92.0 and final_cid else "review_queue"
+                dec = (
+                    "auto_apply" if final_conf >= 92.0 and final_cid else "review_queue"
+                )
                 res_dict = {
                     "matched_client_id": final_cid,
                     "confidence": final_conf,
@@ -488,15 +525,17 @@ def match_clients_batch(
                 }
                 for s, cand, sig in candidates_to_present
             ]
-            batch_prompt_items.append({
-                "item_index": i,
-                "investor_name": row_data.get("investor_name"),
-                "folio_number": row_data.get("folio_number"),
-                "isin": row_data.get("isin"),
-                "scheme_name": row_data.get("scheme_name"),
-                "amount": row_data.get("amount"),
-                "candidates": prompt_candidates,
-            })
+            batch_prompt_items.append(
+                {
+                    "item_index": i,
+                    "investor_name": row_data.get("investor_name"),
+                    "folio_number": row_data.get("folio_number"),
+                    "isin": row_data.get("isin"),
+                    "scheme_name": row_data.get("scheme_name"),
+                    "amount": row_data.get("amount"),
+                    "candidates": prompt_candidates,
+                }
+            )
 
         batch_prompt = (
             "You are a mutual fund client identification specialist for an Indian distributor CRM. "
@@ -511,9 +550,15 @@ def match_clients_batch(
             for i, (row_idx, row_data) in enumerate(batch):
                 item = res_by_index.get(i)
                 if item:
-                    final_cid = item.chosen_client_id or row_data["_top_candidate"].client_id
+                    final_cid = (
+                        item.chosen_client_id or row_data["_top_candidate"].client_id
+                    )
                     final_conf = round(item.confidence, 2)
-                    dec = "auto_apply" if final_conf >= 92.0 and final_cid else "review_queue"
+                    dec = (
+                        "auto_apply"
+                        if final_conf >= 92.0 and final_cid
+                        else "review_queue"
+                    )
                     res_dict = {
                         "matched_client_id": final_cid,
                         "confidence": final_conf,
@@ -532,29 +577,33 @@ def match_clients_batch(
                 results.append((row_idx, res_dict))
         except AIUnavailableError:
             for row_idx, _ in batch:
-                results.append((
-                    row_idx,
-                    {
-                        "matched_client_id": None,
-                        "confidence": 0.0,
-                        "reason": "AI unavailable",
-                        "decision": "review_queue",
-                        "ai_unavailable": True,
-                    },
-                ))
+                results.append(
+                    (
+                        row_idx,
+                        {
+                            "matched_client_id": None,
+                            "confidence": 0.0,
+                            "reason": "AI unavailable",
+                            "decision": "review_queue",
+                            "ai_unavailable": True,
+                        },
+                    )
+                )
         except Exception as exc:
             for row_idx, row_data in batch:
                 top_cand = row_data["_top_candidate"]
                 top_sc = row_data["_top_score"]
-                results.append((
-                    row_idx,
-                    {
-                        "matched_client_id": top_cand.client_id,
-                        "confidence": top_sc,
-                        "reason": f"Disambiguation error: {exc}",
-                        "decision": "review_queue",
-                    },
-                ))
+                results.append(
+                    (
+                        row_idx,
+                        {
+                            "matched_client_id": top_cand.client_id,
+                            "confidence": top_sc,
+                            "reason": f"Disambiguation error: {exc}",
+                            "decision": "review_queue",
+                        },
+                    )
+                )
 
         return results
 

@@ -48,11 +48,15 @@ def calculate_commissions_for_txns(
         period = txn_date.strftime("%Y-%m")
 
         # Resolve commission rule for this AMC
-        rule = rules_by_amc.get(amc_code) or rules_by_amc.get("DEFAULT") or {
-            "upfront_pct": 0.50,
-            "trail_pct_annual": 0.75,
-            "clawback_window_days": 365,
-        }
+        rule = (
+            rules_by_amc.get(amc_code)
+            or rules_by_amc.get("DEFAULT")
+            or {
+                "upfront_pct": 0.50,
+                "trail_pct_annual": 0.75,
+                "clawback_window_days": 365,
+            }
+        )
 
         upfront_pct = float(rule.get("upfront_pct", 0.0))
         trail_pct_annual = float(rule.get("trail_pct_annual", 0.0))
@@ -107,7 +111,9 @@ def calculate_commissions_for_txns(
                 ):
                     p_date_str = p.get("txn_date", "")
                     try:
-                        p_date = datetime.fromisoformat(p_date_str.replace("Z", "+00:00"))
+                        p_date = datetime.fromisoformat(
+                            p_date_str.replace("Z", "+00:00")
+                        )
                         delta_days = (txn_date - p_date).days
                         if 0 <= delta_days <= clawback_days:
                             prior_within_window = True

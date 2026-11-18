@@ -23,7 +23,9 @@ async def list_pending_review_queue(
     try:
         response = (
             supabase.table("review_queue")
-            .select("id, source_table, source_id, reason, confidence, status, advisor_id, suggested_client_id, payload, created_at, updated_at")
+            .select(
+                "id, source_table, source_id, reason, confidence, status, advisor_id, suggested_client_id, payload, created_at, updated_at"
+            )
             .eq("advisor_id", advisor_id)
             .eq("status", "pending")
             .order("created_at", desc=True)
@@ -72,7 +74,9 @@ async def resolve_review_item(
 
     # Handle Rejection
     if payload_req.action == "reject":
-        supabase.table("review_queue").update({"status": "rejected"}).eq("id", str(item_id)).execute()
+        supabase.table("review_queue").update({"status": "rejected"}).eq(
+            "id", str(item_id)
+        ).execute()
         return {"status": "rejected", "item_id": str(item_id)}
 
     # Handle Approval
@@ -154,7 +158,9 @@ async def resolve_review_item(
             supabase.table("mutual_fund_holdings").update(
                 {
                     "total_units": new_units,
-                    "current_nav": nav if nav > 0 else existing_holding.get("current_nav", 0.0),
+                    "current_nav": (
+                        nav if nav > 0 else existing_holding.get("current_nav", 0.0)
+                    ),
                     "valuation_timestamp": datetime.now(timezone.utc).isoformat(),
                 }
             ).eq("holding_id", existing_holding["holding_id"]).execute()
@@ -180,7 +186,9 @@ async def resolve_review_item(
     try:
         rules_res = (
             supabase.table("commission_rules")
-            .select("amc_code, upfront_pct, trail_pct_annual, clawback_window_days, advisor_id, is_active")
+            .select(
+                "amc_code, upfront_pct, trail_pct_annual, clawback_window_days, advisor_id, is_active"
+            )
             .eq("is_active", True)
             .or_(f"advisor_id.eq.{advisor_id},advisor_id.is.null")
             .execute()
@@ -209,7 +217,9 @@ async def resolve_review_item(
             pass
 
     # 4. Mark review item as approved
-    supabase.table("review_queue").update({"status": "approved"}).eq("id", str(item_id)).execute()
+    supabase.table("review_queue").update({"status": "approved"}).eq(
+        "id", str(item_id)
+    ).execute()
 
     return {
         "status": "approved",

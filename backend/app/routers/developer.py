@@ -50,7 +50,9 @@ def verify_developer_role(advisor_id: str) -> None:
 
 
 class CodeChangeRequest(BaseModel):
-    request_text: str = Field(..., min_length=1, description="Plain-language description of requested changes")
+    request_text: str = Field(
+        ..., min_length=1, description="Plain-language description of requested changes"
+    )
 
 
 class ProposalSummaryResponse(BaseModel):
@@ -75,12 +77,14 @@ async def create_developer_request(
     try:
         insert_resp = (
             supabase.table("code_proposals")
-            .insert({
-                "advisor_id": advisor_id,
-                "request_text": payload.request_text,
-                "status": "generating",
-                "attempts": 0,
-            })
+            .insert(
+                {
+                    "advisor_id": advisor_id,
+                    "request_text": payload.request_text,
+                    "status": "generating",
+                    "attempts": 0,
+                }
+            )
             .execute()
         )
     except Exception as exc:
@@ -121,7 +125,9 @@ async def list_developer_proposals(
 
     resp = (
         supabase.table("code_proposals")
-        .select("id, request_text, status, attempts, created_at, updated_at, branch_name, pr_url")
+        .select(
+            "id, request_text, status, attempts, created_at, updated_at, branch_name, pr_url"
+        )
         .eq("advisor_id", advisor_id)
         .order("created_at", desc=True)
         .execute()
@@ -197,7 +203,9 @@ async def approve_developer_proposal(
     if pr_url:
         update_payload["pr_url"] = pr_url
 
-    supabase.table("code_proposals").update(update_payload).eq("id", proposal_id).execute()
+    supabase.table("code_proposals").update(update_payload).eq(
+        "id", proposal_id
+    ).execute()
 
     return {
         "status": new_status,
@@ -229,7 +237,9 @@ async def reject_developer_proposal(
             detail="Proposal not found or access denied.",
         )
 
-    supabase.table("code_proposals").update({"status": "rejected"}).eq("id", proposal_id).execute()
+    supabase.table("code_proposals").update({"status": "rejected"}).eq(
+        "id", proposal_id
+    ).execute()
 
     return {
         "status": "rejected",

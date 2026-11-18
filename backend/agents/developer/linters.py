@@ -36,7 +36,9 @@ def run_linters(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         tmp_path = Path(tmp_dir)
 
         # Write files into temporary directory matching structure
-        path_mapping: Dict[str, str] = {}  # absolute temp path -> original relative path
+        path_mapping: Dict[str, str] = (
+            {}
+        )  # absolute temp path -> original relative path
         for file_info in py_files:
             orig_path = file_info.get("path", "")
             content = file_info.get("content", "")
@@ -101,7 +103,12 @@ def run_linters(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 for line in flake8_res.stdout.splitlines():
                     parts = line.split(":", 3)
                     if len(parts) >= 4:
-                        f_path, line_no, _, issue_desc = parts[0], parts[1], parts[2], parts[3]
+                        f_path, line_no, _, issue_desc = (
+                            parts[0],
+                            parts[1],
+                            parts[2],
+                            parts[3],
+                        )
                         try:
                             l_num = int(line_no.strip())
                         except ValueError:

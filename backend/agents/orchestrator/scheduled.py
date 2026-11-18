@@ -27,7 +27,11 @@ STALE_REVIEW_QUEUE_DAYS = 7
 def _job_backfill_embeddings(advisor_id: str, batch_size: int = 10) -> Dict[str, Any]:
     """Backfill null embeddings for the advisor's client interactions."""
     if not is_embedding_healthy():
-        return {"status": "skipped", "reason": "embedding_service_unhealthy", "backfilled": 0}
+        return {
+            "status": "skipped",
+            "reason": "embedding_service_unhealthy",
+            "backfilled": 0,
+        }
 
     clients_res = (
         supabase.table("client_profiles")
@@ -49,13 +53,23 @@ def _job_backfill_embeddings(advisor_id: str, batch_size: int = 10) -> Dict[str,
     )
     rows = int_res.data or []
     if not rows:
-        return {"status": "completed", "backfilled": 0, "message": "nothing to backfill"}
+        return {
+            "status": "completed",
+            "backfilled": 0,
+            "message": "nothing to backfill",
+        }
 
     backfilled = 0
     for row in rows:
-        summary = (row.get("summary_json") or {}).get("summary", "") if isinstance(row.get("summary_json"), dict) else ""
+        summary = (
+            (row.get("summary_json") or {}).get("summary", "")
+            if isinstance(row.get("summary_json"), dict)
+            else ""
+        )
         raw = (row.get("raw_content_text") or "")[:800]
-        text_input = f"Summary: {summary}\nContent: {raw}".strip() or "Client interaction"
+        text_input = (
+            f"Summary: {summary}\nContent: {raw}".strip() or "Client interaction"
+        )
         try:
             vec = embed_text(text_input)
             if len(vec) == 1536:
@@ -89,7 +103,9 @@ def _job_scan_opportunities(advisor_id: str) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 def _job_expire_pending_actions(advisor_id: str) -> Dict[str, Any]:
     """Close pending_actions past their expires_at or older than TTL."""
-    cutoff = (datetime.now(timezone.utc) - timedelta(hours=PENDING_ACTION_TTL_HOURS)).isoformat()
+    cutoff = (
+        datetime.now(timezone.utc) - timedelta(hours=PENDING_ACTION_TTL_HOURS)
+    ).isoformat()
 
     res = (
         supabase.table("pending_actions")
@@ -118,7 +134,9 @@ def _job_expire_pending_actions(advisor_id: str) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 def _job_stale_review_summary(advisor_id: str) -> Dict[str, Any]:
     """Return a short count+digest of review-queue items pending > N days."""
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=STALE_REVIEW_QUEUE_DAYS)).isoformat()
+    cutoff = (
+        datetime.now(timezone.utc) - timedelta(days=STALE_REVIEW_QUEUE_DAYS)
+    ).isoformat()
 
     res = (
         supabase.table("review_queue")
@@ -131,7 +149,11 @@ def _job_stale_review_summary(advisor_id: str) -> Dict[str, Any]:
     stale = [r for r in all_pending if (r.get("created_at") or "") <= cutoff]
 
     items_summary = [
-        {"id": r["id"], "reason": r.get("reason", ""), "confidence": r.get("confidence")}
+        {
+            "id": r["id"],
+            "reason": r.get("reason", ""),
+            "confidence": r.get("confidence"),
+        }
         for r in stale[:10]  # cap the summary
     ]
 
@@ -172,16 +194,18 @@ def run_scheduled_jobs(advisor_id: str) -> Dict[str, Any]:
 
     # Persist to agent_runs
     try:
-        supabase.table("agent_runs").insert({
-            "id": run_id,
-            "advisor_id": advisor_id,
-            "agent_name": "scheduled_jobs",
-            "status": "completed",
-            "input_summary": {"trigger": "scheduled", "jobs": list(jobs.keys())},
-            "result_summary": results,
-            "started_at": started_at,
-            "finished_at": finished_at,
-        }).execute()
+        supabase.table("agent_runs").insert(
+            {
+                "id": run_id,
+                "advisor_id": advisor_id,
+                "agent_name": "scheduled_jobs",
+                "status": "completed",
+                "input_summary": {"trigger": "scheduled", "jobs": list(jobs.keys())},
+                "result_summary": results,
+                "started_at": started_at,
+                "finished_at": finished_at,
+            }
+        ).execute()
     except Exception as exc:
         logger.warning("Failed to log scheduled run to agent_runs: %s", exc)
 

@@ -18,15 +18,21 @@ router = APIRouter(prefix="/opportunities", tags=["Opportunities"])
 
 @router.get("", response_model=List[OpportunityResponse])
 async def list_opportunities(
-    status: Optional[Literal["new", "dismissed", "done"]] = Query(None, description="Filter by status"),
-    client_id: Optional[UUID] = Query(None, description="Filter by client profile UUID"),
+    status: Optional[Literal["new", "dismissed", "done"]] = Query(
+        None, description="Filter by status"
+    ),
+    client_id: Optional[UUID] = Query(
+        None, description="Filter by client profile UUID"
+    ),
     advisor_id: str = Depends(verify_api_key),
 ):
     """List opportunities surfaced for the authenticated advisor with optional filtering."""
     try:
         query = (
             supabase.table("opportunities")
-            .select("id, advisor_id, client_id, opportunity_type, reason, suggested_message, status, created_at, updated_at")
+            .select(
+                "id, advisor_id, client_id, opportunity_type, reason, suggested_message, status, created_at, updated_at"
+            )
             .eq("advisor_id", advisor_id)
         )
         if status:
@@ -58,7 +64,7 @@ async def list_opportunities(
                 .in_("client_id", client_ids)
                 .execute()
             )
-            for c in (c_res.data or []):
+            for c in c_res.data or []:
                 client_names[str(c["client_id"])] = c.get("full_name", "")
         except Exception as exc:
             logger.warning("Could not enrich client names for opportunities: %s", exc)
@@ -97,7 +103,9 @@ async def update_opportunity_status(
     try:
         check = (
             supabase.table("opportunities")
-            .select("id, advisor_id, client_id, opportunity_type, reason, suggested_message, created_at")
+            .select(
+                "id, advisor_id, client_id, opportunity_type, reason, suggested_message, created_at"
+            )
             .eq("id", opp_id_str)
             .eq("advisor_id", advisor_id)
             .limit(1)

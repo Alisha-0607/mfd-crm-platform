@@ -72,7 +72,9 @@ async def _verify_client_ownership(client_id: UUID, advisor_id: str) -> None:
 
 @router.post("/auditor/run", response_model=AuditorRunResponse)
 async def run_auditor_agent(
-    file: UploadFile = File(..., description="RTA transaction feed file (CSV, TXT, XLSX, DBF)"),
+    file: UploadFile = File(
+        ..., description="RTA transaction feed file (CSV, TXT, XLSX, DBF)"
+    ),
     advisor_id: str = Depends(verify_api_key),
 ):
     """
@@ -82,7 +84,9 @@ async def run_auditor_agent(
     try:
         file_bytes = await file.read()
         file_name = file.filename or "uploaded_rta_feed.csv"
-        summary = run_auditor(advisor_id=advisor_id, file_name=file_name, file_bytes=file_bytes)
+        summary = run_auditor(
+            advisor_id=advisor_id, file_name=file_name, file_bytes=file_bytes
+        )
         return summary
     except Exception as exc:
         raise HTTPException(
@@ -94,9 +98,15 @@ async def run_auditor_agent(
 @router.post("/crm/run", response_model=CRMRunResponse)
 async def run_crm_agent_endpoint(
     client_id: UUID = Form(..., description="Target client profile UUID"),
-    channel: Literal["WhatsApp", "VoiceCall", "Email"] = Form(..., description="Communication channel"),
-    text: Optional[str] = Form(None, description="Raw textual conversation or email transcript"),
-    file: Optional[UploadFile] = File(None, description="Audio file (mp3, wav, m4a, ogg; max 20MB)"),
+    channel: Literal["WhatsApp", "VoiceCall", "Email"] = Form(
+        ..., description="Communication channel"
+    ),
+    text: Optional[str] = Form(
+        None, description="Raw textual conversation or email transcript"
+    ),
+    file: Optional[UploadFile] = File(
+        None, description="Audio file (mp3, wav, m4a, ogg; max 20MB)"
+    ),
     advisor_id: str = Depends(verify_api_key),
 ):
     """
@@ -160,10 +170,18 @@ async def run_crm_agent_endpoint(
         ) from exc
 
     embedding_stored = final_state.get("embedding_vector") is not None
-    warning = None if embedding_stored else "Embedding generation failed; interaction stored with null embedding"
+    warning = (
+        None
+        if embedding_stored
+        else "Embedding generation failed; interaction stored with null embedding"
+    )
 
     return CRMRunResponse(
-        interaction_id=UUID(final_state["interaction_id"]) if final_state.get("interaction_id") else None,
+        interaction_id=(
+            UUID(final_state["interaction_id"])
+            if final_state.get("interaction_id")
+            else None
+        ),
         client_id=client_id,
         channel=channel,
         transcript=final_state.get("transcript"),
@@ -254,11 +272,17 @@ async def backfill_crm_embeddings(
         for row in records:
             # Stop the batch early if embeddings are unhealthy
             if not is_embedding_healthy():
-                logger.warning("Embeddings became unhealthy during backfill batch. Stopping early.")
+                logger.warning(
+                    "Embeddings became unhealthy during backfill batch. Stopping early."
+                )
                 break
 
             summary_data = row.get("summary_json") or {}
-            summary = summary_data.get("summary", "") if isinstance(summary_data, dict) else ""
+            summary = (
+                summary_data.get("summary", "")
+                if isinstance(summary_data, dict)
+                else ""
+            )
             raw_text = (row.get("raw_content_text") or "")[:800]
             embed_text_input = f"Summary: {summary}\nContent: {raw_text}".strip()
             if not embed_text_input:
@@ -275,17 +299,21 @@ async def backfill_crm_embeddings(
                 else:
                     failed_count += 1
                     all_failed_unreachable = False
-                    per_item_reasons.append({
-                        "interaction_id": str(row["interaction_id"]),
-                        "reason": f"Embedding dimension {len(vec)} != 1536",
-                    })
+                    per_item_reasons.append(
+                        {
+                            "interaction_id": str(row["interaction_id"]),
+                            "reason": f"Embedding dimension {len(vec)} != 1536",
+                        }
+                    )
             except Exception as exc:
                 failed_count += 1
                 sanitized_reason = _sanitize_error_message(exc)
-                per_item_reasons.append({
-                    "interaction_id": str(row["interaction_id"]),
-                    "reason": sanitized_reason,
-                })
+                per_item_reasons.append(
+                    {
+                        "interaction_id": str(row["interaction_id"]),
+                        "reason": sanitized_reason,
+                    }
+                )
                 logger.warning(
                     "Backfill embedding failed for interaction %s: %s",
                     row.get("interaction_id"),
@@ -293,7 +321,10 @@ async def backfill_crm_embeddings(
                 )
                 # If circuit breaker tripped, stop the batch early
                 if not is_embedding_healthy():
-                    logger.warning("Embeddings became unhealthy after failure on interaction %s. Stopping early.", row.get("interaction_id"))
+                    logger.warning(
+                        "Embeddings became unhealthy after failure on interaction %s. Stopping early.",
+                        row.get("interaction_id"),
+                    )
                     break
 
             if delay_seconds > 0:
@@ -310,7 +341,9 @@ async def backfill_crm_embeddings(
 
         if backfilled_count == total_processed and total_processed > 0:
             status_val = "completed"
-            message_val = f"Backfilled {backfilled_count} interaction embeddings successfully"
+            message_val = (
+                f"Backfilled {backfilled_count} interaction embeddings successfully"
+            )
         elif backfilled_count > 0:
             status_val = "partial"
             message_val = f"Backfilled {backfilled_count} interaction embeddings with {failed_count} failures"
@@ -379,12 +412,18 @@ async def scan_opportunities_for_advisor(
                 f"- {h['scheme_name']} ({h['amc_code']}): {h['total_units']} units @ ₹{h['current_nav']}"
                 for h in holdings
             ]
-            holdings_text = "\n".join(holdings_lines) if holdings_lines else "No mutual fund holdings currently recorded."
+            holdings_text = (
+                "\n".join(holdings_lines)
+                if holdings_lines
+                else "No mutual fund holdings currently recorded."
+            )
 
             # Fetch recent interactions
             int_res = (
                 supabase.table("crm_interaction_vectors")
-                .select("channel_source, logged_timestamp, summary_json, raw_content_text")
+                .select(
+                    "channel_source, logged_timestamp, summary_json, raw_content_text"
+                )
                 .eq("client_id", c_id)
                 .order("logged_timestamp", desc=True)
                 .limit(3)
@@ -394,9 +433,17 @@ async def scan_opportunities_for_advisor(
             interaction_lines = []
             for item in interactions:
                 s_dict = item.get("summary_json") or {}
-                summary_text = s_dict.get("summary") or item.get("raw_content_text", "")[:200]
-                interaction_lines.append(f"[{item.get('channel_source')}] {summary_text}")
-            interaction_text = "\n".join(interaction_lines) if interaction_lines else "No recent interactions on record."
+                summary_text = (
+                    s_dict.get("summary") or item.get("raw_content_text", "")[:200]
+                )
+                interaction_lines.append(
+                    f"[{item.get('channel_source')}] {summary_text}"
+                )
+            interaction_text = (
+                "\n".join(interaction_lines)
+                if interaction_lines
+                else "No recent interactions on record."
+            )
 
             # Analyze opportunities for this client
             prompt = (
@@ -430,7 +477,9 @@ async def scan_opportunities_for_advisor(
                     else:
                         total_created.append(opp_record)
             except Exception as client_err:
-                logger.warning("Opportunity analysis skipped for client %s: %s", c_id, client_err)
+                logger.warning(
+                    "Opportunity analysis skipped for client %s: %s", c_id, client_err
+                )
                 continue
 
         return OpportunityScanResponse(
@@ -619,10 +668,15 @@ async def run_whatsapp_agent_endpoint(
 # Orchestrator Agent Endpoints
 # ============================================================================
 
+
 @router.post("/orchestrator/run", response_model=OrchestratorRunResponse)
 async def run_orchestrator_agent(
-    text: Optional[str] = Form(None, description="Advisor plain-language instruction or query"),
-    file: Optional[UploadFile] = File(None, description="Optional uploaded file (RTA feed, statement, audio)"),
+    text: Optional[str] = Form(
+        None, description="Advisor plain-language instruction or query"
+    ),
+    file: Optional[UploadFile] = File(
+        None, description="Optional uploaded file (RTA feed, statement, audio)"
+    ),
     advisor_id: str = Depends(verify_api_key),
 ):
     """
@@ -689,7 +743,9 @@ async def run_orchestrator_agent(
         ) from exc
 
 
-@router.post("/orchestrator/confirm/{action_id}", response_model=ConfirmationExecutionResponse)
+@router.post(
+    "/orchestrator/confirm/{action_id}", response_model=ConfirmationExecutionResponse
+)
 async def confirm_orchestrator_action(
     action_id: UUID,
     advisor_id: str = Depends(verify_api_key),
@@ -709,7 +765,9 @@ async def confirm_orchestrator_action(
     elif res_status == "forbidden":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=result.get("error", "Access denied: action belongs to a different advisor"),
+            detail=result.get(
+                "error", "Access denied: action belongs to a different advisor"
+            ),
         )
     elif res_status == "invalid_state":
         raise HTTPException(
@@ -763,7 +821,9 @@ async def list_agent_runs(
     try:
         res = (
             supabase.table("agent_runs")
-            .select("id, advisor_id, agent_name, status, input_summary, result_summary, started_at, finished_at, created_at")
+            .select(
+                "id, advisor_id, agent_name, status, input_summary, result_summary, started_at, finished_at, created_at"
+            )
             .eq("advisor_id", advisor_id)
             .order("started_at", desc=True)
             .limit(limit)
@@ -776,5 +836,3 @@ async def list_agent_runs(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to query agent runs: {str(exc)}",
         ) from exc
-
-

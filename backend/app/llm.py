@@ -15,6 +15,7 @@ T = TypeVar("T", bound=BaseModel)
 
 class AIUnavailableError(RuntimeError):
     """Raised when all available AI/LLM providers fail or are unhealthy."""
+
     pass
 
 
@@ -94,13 +95,23 @@ def is_provider_healthy(provider: str) -> bool:
 def mark_provider_unhealthy(provider: str, reason: str) -> None:
     """Marks a provider unhealthy for 60 seconds and logs one warning line."""
     _unhealthy_until[provider] = time.time() + 60.0
-    logger.warning("LLM provider '%s' marked unhealthy for 60s due to %s", provider, reason)
+    logger.warning(
+        "LLM provider '%s' marked unhealthy for 60s due to %s", provider, reason
+    )
 
 
 def _is_transient_error(exc: Exception) -> bool:
     """Determines whether an exception is a 503, 429, or timeout error."""
     msg = str(exc).lower()
-    transient_indicators = ("503", "429", "unavailable", "resource_exhausted", "rate limit", "timed out", "timeout")
+    transient_indicators = (
+        "503",
+        "429",
+        "unavailable",
+        "resource_exhausted",
+        "rate limit",
+        "timed out",
+        "timeout",
+    )
     if any(ind in msg for ind in transient_indicators):
         return True
     if isinstance(exc, (TimeoutError,)):
@@ -133,12 +144,18 @@ def _call_gemini(
             response_schema=schema,
         ),
     )
-    prompt_tokens = getattr(getattr(response, "usage_metadata", None), "prompt_token_count", None)
-    completion_tokens = getattr(getattr(response, "usage_metadata", None), "candidates_token_count", None)
+    prompt_tokens = getattr(
+        getattr(response, "usage_metadata", None), "prompt_token_count", None
+    )
+    completion_tokens = getattr(
+        getattr(response, "usage_metadata", None), "candidates_token_count", None
+    )
     return response.text, prompt_tokens, completion_tokens
 
 
-def _call_groq(prompt: str, schema: Type[T]) -> tuple[str, Optional[int], Optional[int]]:
+def _call_groq(
+    prompt: str, schema: Type[T]
+) -> tuple[str, Optional[int], Optional[int]]:
     """Calls Groq with the given prompt, schema instructions, 20s timeout, and capped tokens."""
     if not settings.GROQ_API_KEY:
         raise ValueError("GROQ_API_KEY is not set")
@@ -149,9 +166,7 @@ def _call_groq(prompt: str, schema: Type[T]) -> tuple[str, Optional[int], Option
 
     client = Groq(api_key=settings.GROQ_API_KEY, timeout=20.0)
     json_schema_str = json.dumps(schema.model_json_schema())
-    groq_prompt = (
-        f"{prompt}\n\nRespond with strict JSON adhering to the following JSON schema:\n{json_schema_str}"
-    )
+    groq_prompt = f"{prompt}\n\nRespond with strict JSON adhering to the following JSON schema:\n{json_schema_str}"
 
     groq_kwargs: Dict[str, Any] = {
         "model": settings.GROQ_MODEL,
@@ -162,13 +177,17 @@ def _call_groq(prompt: str, schema: Type[T]) -> tuple[str, Optional[int], Option
 
     # Verify if model supports reasoning_effort parameter (gpt-oss, qwen, deepseek, r1 models)
     model_lower = settings.GROQ_MODEL.lower()
-    if any(r in model_lower for r in ("gpt-oss", "qwen", "r1", "reasoning", "deepseek")):
+    if any(
+        r in model_lower for r in ("gpt-oss", "qwen", "r1", "reasoning", "deepseek")
+    ):
         groq_kwargs["reasoning_effort"] = "low"
 
     response = client.chat.completions.create(**groq_kwargs)
     raw_text = response.choices[0].message.content or "{}"
     prompt_tokens = getattr(getattr(response, "usage", None), "prompt_tokens", None)
-    completion_tokens = getattr(getattr(response, "usage", None), "completion_tokens", None)
+    completion_tokens = getattr(
+        getattr(response, "usage", None), "completion_tokens", None
+    )
     return raw_text, prompt_tokens, completion_tokens
 
 
@@ -200,7 +219,7 @@ def generate_json(prompt: str, schema: Type[T], model: Optional[str] = None) -> 
     errors: List[str] = []
 
     for provider in providers_to_try:
-        fallback_flag = (provider != primary)
+        fallback_flag = provider != primary
         retries = 0
 
         # At most ONE retry (total up to 2 attempts per provider)
@@ -215,13 +234,21 @@ def generate_json(prompt: str, schema: Type[T], model: Optional[str] = None) -> 
                 if provider == "gemini":
                     if model:
                         try:
-                            raw_text, prompt_tokens, completion_tokens = _call_gemini(prompt, schema, model=model)
+                            raw_text, prompt_tokens, completion_tokens = _call_gemini(
+                                prompt, schema, model=model
+                            )
                         except TypeError:
-                            raw_text, prompt_tokens, completion_tokens = _call_gemini(prompt, schema)
+                            raw_text, prompt_tokens, completion_tokens = _call_gemini(
+                                prompt, schema
+                            )
                     else:
-                        raw_text, prompt_tokens, completion_tokens = _call_gemini(prompt, schema)
+                        raw_text, prompt_tokens, completion_tokens = _call_gemini(
+                            prompt, schema
+                        )
                 else:
-                    raw_text, prompt_tokens, completion_tokens = _call_groq(prompt, schema)
+                    raw_text, prompt_tokens, completion_tokens = _call_groq(
+                        prompt, schema
+                    )
 
                 validated = schema.model_validate_json(raw_text)
                 duration_ms = (time.perf_counter() - start_time) * 1000.0
@@ -285,12 +312,14 @@ def _is_embedding_retryable(exc: Exception) -> bool:
         return True
     try:
         import ssl
+
         if isinstance(exc, ssl.SSLError):
             return True
     except ImportError:
         pass
     try:
         import httpx
+
         if isinstance(exc, (httpx.TimeoutException, httpx.ConnectError)):
             return True
     except ImportError:
@@ -316,7 +345,9 @@ def embed_text(text: str) -> List[float]:
 
     # Fail fast if circuit breaker is open
     if not is_embedding_healthy():
-        raise AIUnavailableError("Embedding service is currently unhealthy (circuit breaker open)")
+        raise AIUnavailableError(
+            "Embedding service is currently unhealthy (circuit breaker open)"
+        )
 
     import httpx
     from google import genai
@@ -363,13 +394,17 @@ def embed_text(text: str) -> List[float]:
                 )
 
             duration = time.perf_counter() - start_time
-            logger.info("provider=%s, attempt=%d, duration=%.4fs", provider, attempt, duration)
+            logger.info(
+                "provider=%s, attempt=%d, duration=%.4fs", provider, attempt, duration
+            )
             _embedding_failures = 0
             return vector
 
         except Exception as exc:
             duration = time.perf_counter() - start_time
-            logger.warning("provider=%s, attempt=%d, duration=%.4fs", provider, attempt, duration)
+            logger.warning(
+                "provider=%s, attempt=%d, duration=%.4fs", provider, attempt, duration
+            )
             last_exc = exc
 
             if isinstance(exc, ValueError) and "dimension" in str(exc):

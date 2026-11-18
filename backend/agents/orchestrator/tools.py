@@ -29,7 +29,9 @@ def tool_list_clients(
     try:
         query = (
             supabase.table("client_profiles")
-            .select("client_id, full_name, email, mobile_number, risk_profile, kyc_status")
+            .select(
+                "client_id, full_name, email, mobile_number, risk_profile, kyc_status"
+            )
             .eq("advisor_id", advisor_id)
             .order("full_name")
             .limit(limit)
@@ -40,7 +42,8 @@ def tool_list_clients(
         if search:
             search_lower = search.strip().lower()
             clients = [
-                c for c in clients
+                c
+                for c in clients
                 if search_lower in (c.get("full_name") or "").lower()
                 or search_lower in (c.get("email") or "").lower()
             ]
@@ -52,7 +55,11 @@ def tool_list_clients(
         }
     except Exception as exc:
         logger.error("tool_list_clients error: %s", exc)
-        return {"status": "error", "error": f"Failed to list clients: {str(exc)}", "clients": []}
+        return {
+            "status": "error",
+            "error": f"Failed to list clients: {str(exc)}",
+            "clients": [],
+        }
 
 
 def tool_get_portfolio(
@@ -84,7 +91,9 @@ def tool_get_portfolio(
         # Retrieve direct holdings
         h_res = (
             supabase.table("mutual_fund_holdings")
-            .select("holding_id, folio_number, isin, amc_code, scheme_name, total_units, current_nav, valuation_timestamp")
+            .select(
+                "holding_id, folio_number, isin, amc_code, scheme_name, total_units, current_nav, valuation_timestamp"
+            )
             .eq("client_id", client_id)
             .execute()
         )
@@ -100,12 +109,12 @@ def tool_get_portfolio(
         external_holdings = ext_res.data or []
 
         total_value = sum(
-            float(h.get("total_units", 0.0) or 0.0) * float(h.get("current_nav", 0.0) or 0.0)
+            float(h.get("total_units", 0.0) or 0.0)
+            * float(h.get("current_nav", 0.0) or 0.0)
             for h in holdings
         )
         total_external_value = sum(
-            float(eh.get("value", 0.0) or 0.0)
-            for eh in external_holdings
+            float(eh.get("value", 0.0) or 0.0) for eh in external_holdings
         )
 
         return {
@@ -143,15 +152,24 @@ def tool_search_interactions(
         )
         client_rows = c_res.data or []
         client_ids = [str(c["client_id"]) for c in client_rows]
-        client_map = {str(c["client_id"]): c.get("full_name", "Unknown") for c in client_rows}
+        client_map = {
+            str(c["client_id"]): c.get("full_name", "Unknown") for c in client_rows
+        }
 
         if not client_ids:
-            return {"status": "success", "count": 0, "matches": [], "answer": "No clients on record."}
+            return {
+                "status": "success",
+                "count": 0,
+                "matches": [],
+                "answer": "No clients on record.",
+            }
 
         # Query interactions
         int_res = (
             supabase.table("crm_interaction_vectors")
-            .select("interaction_id, client_id, channel_source, raw_content_text, summary_json, logged_timestamp")
+            .select(
+                "interaction_id, client_id, channel_source, raw_content_text, summary_json, logged_timestamp"
+            )
             .in_("client_id", client_ids)
             .order("logged_timestamp", desc=True)
             .limit(limit * 3)
@@ -165,16 +183,21 @@ def tool_search_interactions(
         for item in all_interactions:
             raw = (item.get("raw_content_text") or "").lower()
             summ = json.dumps(item.get("summary_json") or {}).lower()
-            if not query_terms or any(term in raw or term in summ for term in query_terms):
+            if not query_terms or any(
+                term in raw or term in summ for term in query_terms
+            ):
                 c_name = client_map.get(str(item.get("client_id")), "Unknown Client")
-                matches.append({
-                    "interaction_id": str(item.get("interaction_id")),
-                    "client_id": str(item.get("client_id")),
-                    "client_name": c_name,
-                    "channel": item.get("channel_source"),
-                    "date": item.get("logged_timestamp"),
-                    "summary": item.get("summary_json") or item.get("raw_content_text", "")[:200],
-                })
+                matches.append(
+                    {
+                        "interaction_id": str(item.get("interaction_id")),
+                        "client_id": str(item.get("client_id")),
+                        "client_name": c_name,
+                        "channel": item.get("channel_source"),
+                        "date": item.get("logged_timestamp"),
+                        "summary": item.get("summary_json")
+                        or item.get("raw_content_text", "")[:200],
+                    }
+                )
                 if len(matches) >= limit:
                     break
 
@@ -230,7 +253,10 @@ def tool_run_auditor(
         }
     except Exception as exc:
         logger.error("tool_run_auditor error: %s", exc)
-        return {"status": "error", "error": f"AgentAuditor execution failed: {str(exc)}"}
+        return {
+            "status": "error",
+            "error": f"AgentAuditor execution failed: {str(exc)}",
+        }
 
 
 def tool_list_review_queue(
@@ -243,7 +269,9 @@ def tool_list_review_queue(
     try:
         res = (
             supabase.table("review_queue")
-            .select("id, source_table, source_id, reason, confidence, status, suggested_client_id, payload, created_at")
+            .select(
+                "id, source_table, source_id, reason, confidence, status, suggested_client_id, payload, created_at"
+            )
             .eq("advisor_id", advisor_id)
             .eq("status", status)
             .order("created_at", desc=True)
@@ -258,7 +286,11 @@ def tool_list_review_queue(
         }
     except Exception as exc:
         logger.error("tool_list_review_queue error: %s", exc)
-        return {"status": "error", "error": f"Failed to list review queue: {str(exc)}", "items": []}
+        return {
+            "status": "error",
+            "error": f"Failed to list review queue: {str(exc)}",
+            "items": [],
+        }
 
 
 def tool_resolve_review_item(
@@ -308,7 +340,9 @@ def tool_resolve_review_item(
         payload = {
             "item_id": str(item_id),
             "action": action,
-            "client_id": str(client_id) if client_id else item.get("suggested_client_id"),
+            "client_id": (
+                str(client_id) if client_id else item.get("suggested_client_id")
+            ),
         }
 
         pending_record = {
@@ -335,7 +369,10 @@ def tool_resolve_review_item(
         }
     except Exception as exc:
         logger.error("tool_resolve_review_item staging error: %s", exc)
-        return {"status": "error", "error": f"Failed to stage review item resolution: {str(exc)}"}
+        return {
+            "status": "error",
+            "error": f"Failed to stage review item resolution: {str(exc)}",
+        }
 
 
 def execute_confirmed_action(advisor_id: str, action_id: str) -> Dict[str, Any]:
@@ -381,7 +418,9 @@ def execute_confirmed_action(advisor_id: str, action_id: str) -> Dict[str, Any]:
             target_client_id = payload.get("client_id")
 
             if action == "reject":
-                supabase.table("review_queue").update({"status": "rejected"}).eq("id", str(item_id)).execute()
+                supabase.table("review_queue").update({"status": "rejected"}).eq(
+                    "id", str(item_id)
+                ).execute()
                 executed_result = {"item_id": item_id, "resolution": "rejected"}
             elif action == "approve":
                 # Fetch review item payload
@@ -393,7 +432,11 @@ def execute_confirmed_action(advisor_id: str, action_id: str) -> Dict[str, Any]:
                 )
                 item_data = item_res.data[0] if item_res.data else {}
                 item_payload = item_data.get("payload") or {}
-                final_client_id = target_client_id or item_data.get("suggested_client_id") or item_payload.get("matched_client_id")
+                final_client_id = (
+                    target_client_id
+                    or item_data.get("suggested_client_id")
+                    or item_payload.get("matched_client_id")
+                )
 
                 # Insert transaction
                 txn_data = {
@@ -405,25 +448,40 @@ def execute_confirmed_action(advisor_id: str, action_id: str) -> Dict[str, Any]:
                     "units": float(item_payload.get("units", 0.0) or 0.0),
                     "amount": float(item_payload.get("amount", 0.0) or 0.0),
                     "nav": float(item_payload.get("nav", 0.0) or 0.0),
-                    "txn_date": item_payload.get("txn_date", datetime.now(timezone.utc).isoformat()),
+                    "txn_date": item_payload.get(
+                        "txn_date", datetime.now(timezone.utc).isoformat()
+                    ),
                     "match_confidence": 1.0,
                 }
                 supabase.table("transactions").insert(txn_data).execute()
 
                 # Mark review queue approved
-                supabase.table("review_queue").update({"status": "approved"}).eq("id", str(item_id)).execute()
-                executed_result = {"item_id": item_id, "resolution": "approved", "txn_id": txn_data["txn_id"]}
+                supabase.table("review_queue").update({"status": "approved"}).eq(
+                    "id", str(item_id)
+                ).execute()
+                executed_result = {
+                    "item_id": item_id,
+                    "resolution": "approved",
+                    "txn_id": txn_data["txn_id"],
+                }
             else:
-                return {"status": "error", "error": f"Unsupported resolution action: {action}"}
+                return {
+                    "status": "error",
+                    "error": f"Unsupported resolution action: {action}",
+                }
         else:
-            executed_result = {"message": f"Action type '{action_type}' executed successfully"}
+            executed_result = {
+                "message": f"Action type '{action_type}' executed successfully"
+            }
 
         # Mark pending action confirmed
         now_iso = datetime.now(timezone.utc).isoformat()
-        supabase.table("pending_actions").update({
-            "status": "confirmed",
-            "resolved_at": now_iso,
-        }).eq("id", str(action_id)).execute()
+        supabase.table("pending_actions").update(
+            {
+                "status": "confirmed",
+                "resolved_at": now_iso,
+            }
+        ).eq("id", str(action_id)).execute()
 
         return {
             "status": "confirmed",
@@ -433,7 +491,10 @@ def execute_confirmed_action(advisor_id: str, action_id: str) -> Dict[str, Any]:
         }
     except Exception as exc:
         logger.error("execute_confirmed_action error: %s", exc)
-        return {"status": "error", "error": f"Failed to execute confirmed action: {str(exc)}"}
+        return {
+            "status": "error",
+            "error": f"Failed to execute confirmed action: {str(exc)}",
+        }
 
 
 def tool_list_opportunities(
@@ -447,7 +508,9 @@ def tool_list_opportunities(
     try:
         query = (
             supabase.table("opportunities")
-            .select("id, client_id, opportunity_type, reason, suggested_message, status, created_at")
+            .select(
+                "id, client_id, opportunity_type, reason, suggested_message, status, created_at"
+            )
             .eq("advisor_id", advisor_id)
         )
         if status:
@@ -464,7 +527,11 @@ def tool_list_opportunities(
         }
     except Exception as exc:
         logger.error("tool_list_opportunities error: %s", exc)
-        return {"status": "error", "error": f"Failed to list opportunities: {str(exc)}", "opportunities": []}
+        return {
+            "status": "error",
+            "error": f"Failed to list opportunities: {str(exc)}",
+            "opportunities": [],
+        }
 
 
 def tool_scan_opportunities(advisor_id: str) -> Dict[str, Any]:
@@ -480,7 +547,12 @@ def tool_scan_opportunities(advisor_id: str) -> Dict[str, Any]:
         )
         clients = c_res.data or []
         if not clients:
-            return {"status": "success", "clients_scanned": 0, "opportunities_created": 0, "opportunities": []}
+            return {
+                "status": "success",
+                "clients_scanned": 0,
+                "opportunities_created": 0,
+                "opportunities": [],
+            }
 
         created_opps = []
         for client in clients:
@@ -495,7 +567,11 @@ def tool_scan_opportunities(advisor_id: str) -> Dict[str, Any]:
                 .execute()
             )
             holdings = h_res.data or []
-            h_text = ", ".join([h["scheme_name"] for h in holdings]) if holdings else "No current holdings"
+            h_text = (
+                ", ".join([h["scheme_name"] for h in holdings])
+                if holdings
+                else "No current holdings"
+            )
 
             prompt = (
                 "You are an investment advisory intelligence assistant for an Indian MFD.\n"
@@ -554,7 +630,10 @@ def tool_draft_whatsapp_message(
             .execute()
         )
         if not c_res.data:
-            return {"status": "error", "error": f"Client '{client_id}' not found for authenticated advisor"}
+            return {
+                "status": "error",
+                "error": f"Client '{client_id}' not found for authenticated advisor",
+            }
 
         client_name = c_res.data[0].get("full_name", "Client")
 
@@ -589,7 +668,9 @@ def tool_request_code_change(
     Submits a code change request to AgentDeveloper and returns the proposal ID.
     """
     advisor_id = advisor_id or kwargs.get("advisor_id", "")
-    request_text = request_text or kwargs.get("request_text") or kwargs.get("prompt", "")
+    request_text = (
+        request_text or kwargs.get("request_text") or kwargs.get("prompt", "")
+    )
 
     if not advisor_id:
         return {"status": "error", "error": "advisor_id is required"}
@@ -602,12 +683,14 @@ def tool_request_code_change(
         # Insert initial proposal record
         insert_resp = (
             supabase.table("code_proposals")
-            .insert({
-                "advisor_id": advisor_id,
-                "request_text": request_text,
-                "status": "generating",
-                "attempts": 0,
-            })
+            .insert(
+                {
+                    "advisor_id": advisor_id,
+                    "request_text": request_text,
+                    "status": "generating",
+                    "attempts": 0,
+                }
+            )
             .execute()
         )
         if not insert_resp.data:
@@ -630,7 +713,9 @@ def tool_request_code_change(
                     run_developer_pipeline(proposal_id, advisor_id, request_text),
                 ).result()
         else:
-            res = asyncio.run(run_developer_pipeline(proposal_id, advisor_id, request_text))
+            res = asyncio.run(
+                run_developer_pipeline(proposal_id, advisor_id, request_text)
+            )
 
         return {
             "status": "proposal_created",
@@ -639,4 +724,7 @@ def tool_request_code_change(
         }
     except Exception as exc:
         logger.error("tool_request_code_change error: %s", exc)
-        return {"status": "error", "error": f"Failed to request code change: {str(exc)}"}
+        return {
+            "status": "error",
+            "error": f"Failed to request code change: {str(exc)}",
+        }

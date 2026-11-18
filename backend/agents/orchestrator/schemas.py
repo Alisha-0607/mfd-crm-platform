@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 class AllowedToolName(str, Enum):
     """FIXED allow-list of tools available to the Orchestrator."""
+
     LIST_CLIENTS = "list_clients"
     GET_PORTFOLIO = "get_portfolio"
     SEARCH_INTERACTIONS = "search_interactions"
@@ -26,45 +27,36 @@ class ToolSelection(BaseModel):
     CRITICAL: advisor_id is NOT included in this schema.
     advisor_id is ALWAYS injected by backend authentication code and never model output.
     """
+
     tool_name: AllowedToolName = Field(
         ...,
-        description="The fixed allow-listed tool to execute, or 'finish' if the goal is complete."
+        description="The fixed allow-listed tool to execute, or 'finish' if the goal is complete.",
     )
     reasoning: str = Field(
-        ...,
-        description="Short, grounded rationale for selecting this tool."
+        ..., description="Short, grounded rationale for selecting this tool."
     )
     client_id: Optional[str] = Field(
-        None,
-        description="Client UUID if relevant to the tool."
+        None, description="Client UUID if relevant to the tool."
     )
     search_query: Optional[str] = Field(
-        None,
-        description="Query string for searching interactions or clients."
+        None, description="Query string for searching interactions or clients."
     )
-    limit: Optional[int] = Field(
-        None,
-        description="Optional limit for list queries."
-    )
+    limit: Optional[int] = Field(None, description="Optional limit for list queries.")
     status_filter: Optional[str] = Field(
-        None,
-        description="Filter status (e.g., 'pending', 'new', 'done')."
+        None, description="Filter status (e.g., 'pending', 'new', 'done')."
     )
     item_id: Optional[str] = Field(
-        None,
-        description="Review queue item UUID to resolve."
+        None, description="Review queue item UUID to resolve."
     )
     action: Optional[str] = Field(
-        None,
-        description="'approve' or 'reject' when resolving review items."
+        None, description="'approve' or 'reject' when resolving review items."
     )
     message_topic_or_intent: Optional[str] = Field(
-        None,
-        description="Topic or context when drafting a WhatsApp message."
+        None, description="Topic or context when drafting a WhatsApp message."
     )
     final_answer: Optional[str] = Field(
         None,
-        description="Final concise answer to provide to the advisor when finishing."
+        description="Final concise answer to provide to the advisor when finishing.",
     )
 
     model_config = {
@@ -74,6 +66,7 @@ class ToolSelection(BaseModel):
 
 class StepTrace(BaseModel):
     """Audit trace for each tool step executed in a run."""
+
     step: int
     tool: str
     input_summary: str
@@ -83,6 +76,7 @@ class StepTrace(BaseModel):
 
 class PendingConfirmationObject(BaseModel):
     """Object returned by state-changing tools before user confirmation."""
+
     action_id: str
     action_type: str
     status: str = "awaiting_confirmation"
@@ -93,6 +87,7 @@ class PendingConfirmationObject(BaseModel):
 
 class OrchestratorRunResponse(BaseModel):
     """Response returned by the Orchestrator run API."""
+
     run_id: str
     advisor_id: str
     status: str
@@ -104,6 +99,7 @@ class OrchestratorRunResponse(BaseModel):
 
 class ConfirmationExecutionResponse(BaseModel):
     """Response returned upon confirming a pending action."""
+
     status: str
     action_id: str
     action_type: str
@@ -112,6 +108,7 @@ class ConfirmationExecutionResponse(BaseModel):
 
 class ScheduledJobsResponse(BaseModel):
     """Response returned by the scheduled maintenance jobs endpoint."""
+
     run_id: str
     advisor_id: str
     status: str

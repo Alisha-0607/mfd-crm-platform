@@ -10,17 +10,40 @@ from app.llm import generate_json
 class ColumnMapping(BaseModel):
     """Mapping from canonical fields to source column names."""
 
-    investor_name: Optional[str] = Field(None, description="Source column name for investor / client name")
-    folio_number: Optional[str] = Field(None, description="Source column name for folio / account number")
-    isin: Optional[str] = Field(None, description="Source column name for security ISIN (e.g., INF...)")
-    scheme_name: Optional[str] = Field(None, description="Source column name for fund/scheme description")
-    amc_code: Optional[str] = Field(None, description="Source column name for AMC / fund company")
-    txn_type: Optional[str] = Field(None, description="Source column name for transaction type (Purchase, SIP, Redemption, etc.)")
-    units: Optional[str] = Field(None, description="Source column name for transaction units")
-    amount: Optional[str] = Field(None, description="Source column name for transaction monetary amount")
-    nav: Optional[str] = Field(None, description="Source column name for Net Asset Value / unit price")
-    txn_date: Optional[str] = Field(None, description="Source column name for transaction date")
-    brokerage_amount: Optional[str] = Field(None, description="Source column name for brokerage / commission amount")
+    investor_name: Optional[str] = Field(
+        None, description="Source column name for investor / client name"
+    )
+    folio_number: Optional[str] = Field(
+        None, description="Source column name for folio / account number"
+    )
+    isin: Optional[str] = Field(
+        None, description="Source column name for security ISIN (e.g., INF...)"
+    )
+    scheme_name: Optional[str] = Field(
+        None, description="Source column name for fund/scheme description"
+    )
+    amc_code: Optional[str] = Field(
+        None, description="Source column name for AMC / fund company"
+    )
+    txn_type: Optional[str] = Field(
+        None,
+        description="Source column name for transaction type (Purchase, SIP, Redemption, etc.)",
+    )
+    units: Optional[str] = Field(
+        None, description="Source column name for transaction units"
+    )
+    amount: Optional[str] = Field(
+        None, description="Source column name for transaction monetary amount"
+    )
+    nav: Optional[str] = Field(
+        None, description="Source column name for Net Asset Value / unit price"
+    )
+    txn_date: Optional[str] = Field(
+        None, description="Source column name for transaction date"
+    )
+    brokerage_amount: Optional[str] = Field(
+        None, description="Source column name for brokerage / commission amount"
+    )
 
 
 CANONICAL_FIELDS = [
@@ -40,39 +63,89 @@ CANONICAL_FIELDS = [
 # Known aliases per canonical field (case-insensitive, ignoring spaces, hyphens, and underscores)
 CANONICAL_ALIASES: Dict[str, List[str]] = {
     "investor_name": [
-        "investorname", "investor", "clientname", "client", "name",
-        "customername", "applicantname", "investorfullname", "holdername", "invname"
+        "investorname",
+        "investor",
+        "clientname",
+        "client",
+        "name",
+        "customername",
+        "applicantname",
+        "investorfullname",
+        "holdername",
+        "invname",
     ],
     "folio_number": [
-        "folionumber", "folio", "foliono", "accountnumber", "accountno", "folioacno", "folionum"
+        "folionumber",
+        "folio",
+        "foliono",
+        "accountnumber",
+        "accountno",
+        "folioacno",
+        "folionum",
     ],
-    "isin": [
-        "isin", "isincode", "securityisin", "isinno"
-    ],
+    "isin": ["isin", "isincode", "securityisin", "isinno"],
     "scheme_name": [
-        "schemename", "scheme", "fundname", "funddescription", "schemedescription", "description", "fundtitle"
+        "schemename",
+        "scheme",
+        "fundname",
+        "funddescription",
+        "schemedescription",
+        "description",
+        "fundtitle",
     ],
     "amc_code": [
-        "amccode", "amc", "fundhouse", "mutualfundcompany", "amcname", "fundco"
+        "amccode",
+        "amc",
+        "fundhouse",
+        "mutualfundcompany",
+        "amcname",
+        "fundco",
     ],
     "txn_type": [
-        "txntype", "transactiontype", "transactiondescription", "txndescription",
-        "trantype", "type", "transdescription", "natureoftransaction", "trantypecode"
+        "txntype",
+        "transactiontype",
+        "transactiondescription",
+        "txndescription",
+        "trantype",
+        "type",
+        "transdescription",
+        "natureoftransaction",
+        "trantypecode",
     ],
     "units": [
-        "units", "unit", "qty", "quantity", "txnunits", "shares", "numberofunits"
+        "units",
+        "unit",
+        "qty",
+        "quantity",
+        "txnunits",
+        "shares",
+        "numberofunits",
     ],
     "amount": [
-        "amount", "totalamount", "totalvalue", "txnamount", "value", "netamount", "grossamount"
+        "amount",
+        "totalamount",
+        "totalvalue",
+        "txnamount",
+        "value",
+        "netamount",
+        "grossamount",
     ],
-    "nav": [
-        "nav", "unitprice", "price", "navprice", "netassetvalue", "rate"
-    ],
+    "nav": ["nav", "unitprice", "price", "navprice", "netassetvalue", "rate"],
     "txn_date": [
-        "txndate", "transactiondate", "dateoftxn", "date", "tradedate", "transdate"
+        "txndate",
+        "transactiondate",
+        "dateoftxn",
+        "date",
+        "tradedate",
+        "transdate",
     ],
     "brokerage_amount": [
-        "brokerageamount", "brokeragepaid", "brokerage", "commission", "commissionamount", "brokeragecomm"
+        "brokerageamount",
+        "brokeragepaid",
+        "brokerage",
+        "commission",
+        "commissionamount",
+        "brokeragecomm",
     ],
 }
 

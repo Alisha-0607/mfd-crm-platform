@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 class PasswordProtectedPDFError(Exception):
     """Raised when an uploaded CAS PDF requires a password to decrypt."""
+
     pass
 
 
@@ -48,13 +49,33 @@ def parse_cas_pdf_bytes(pdf_bytes: bytes) -> List[StatementEntry]:
         folios = cas_data.get("folios", [])
 
     for folio in folios:
-        folio_num = folio.get("folio") if isinstance(folio, dict) else getattr(folio, "folio", "")
-        schemes = folio.get("schemes", []) if isinstance(folio, dict) else getattr(folio, "schemes", [])
+        folio_num = (
+            folio.get("folio")
+            if isinstance(folio, dict)
+            else getattr(folio, "folio", "")
+        )
+        schemes = (
+            folio.get("schemes", [])
+            if isinstance(folio, dict)
+            else getattr(folio, "schemes", [])
+        )
         for s in schemes:
-            scheme_name = s.get("scheme", "") if isinstance(s, dict) else getattr(s, "scheme", "")
-            isin = s.get("isin", None) if isinstance(s, dict) else getattr(s, "isin", None)
-            units = float(s.get("close", 0.0) if isinstance(s, dict) else getattr(s, "close", 0.0) or 0.0)
-            val = float(s.get("valuation", {}).get("value", 0.0) if isinstance(s, dict) else getattr(getattr(s, "valuation", None), "value", 0.0) or 0.0)
+            scheme_name = (
+                s.get("scheme", "") if isinstance(s, dict) else getattr(s, "scheme", "")
+            )
+            isin = (
+                s.get("isin", None) if isinstance(s, dict) else getattr(s, "isin", None)
+            )
+            units = float(
+                s.get("close", 0.0)
+                if isinstance(s, dict)
+                else getattr(s, "close", 0.0) or 0.0
+            )
+            val = float(
+                s.get("valuation", {}).get("value", 0.0)
+                if isinstance(s, dict)
+                else getattr(getattr(s, "valuation", None), "value", 0.0) or 0.0
+            )
             date_val = None
             if isinstance(s, dict) and "valuation" in s:
                 date_val = s["valuation"].get("date")
@@ -76,7 +97,9 @@ def parse_cas_pdf_bytes(pdf_bytes: bytes) -> List[StatementEntry]:
     return holdings
 
 
-def parse_statement_image_gemini(image_bytes: bytes, mime_type: str = "image/jpeg") -> List[StatementEntry]:
+def parse_statement_image_gemini(
+    image_bytes: bytes, mime_type: str = "image/jpeg"
+) -> List[StatementEntry]:
     """
     Parses mutual fund holdings from statement images using vision-capable Gemini.
     Returns structured StatementEntry items.
@@ -147,6 +170,8 @@ def store_external_holdings(
             if res.data:
                 stored_count += 1
         except Exception as exc:
-            logger.warning("Failed to insert external holding for client %s: %s", client_id, exc)
+            logger.warning(
+                "Failed to insert external holding for client %s: %s", client_id, exc
+            )
 
     return stored_count

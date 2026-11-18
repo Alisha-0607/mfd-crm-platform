@@ -6,6 +6,7 @@ from typing_extensions import TypedDict
 
 class OrchestratorState(TypedDict):
     """Execution state for the Orchestrator agent graph."""
+
     advisor_id: str
     user_text: Optional[str]
     file_bytes: Optional[bytes]

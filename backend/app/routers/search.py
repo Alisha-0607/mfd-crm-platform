@@ -25,7 +25,9 @@ def _synthesize_answer(query: str, matches: List[SearchMatch]) -> str:
 
     context_blocks = []
     for idx, match in enumerate(matches, 1):
-        summary_val = match.summary_json if match.summary_json else match.raw_content_text[:300]
+        summary_val = (
+            match.summary_json if match.summary_json else match.raw_content_text[:300]
+        )
         context_blocks.append(
             f"Record {idx} (Client: {match.client_name or match.client_id}, Channel: {match.channel_source}, Similarity: {match.similarity:.2f}):\n{summary_val}"
         )
@@ -64,11 +66,17 @@ def _keyword_search_fallback(query: str, limit: int, advisor_id: str) -> SearchR
         )
         clients = clients_res.data or []
     except Exception as exc:
-        logger.error("Failed to fetch client profiles in keyword fallback search: %s", exc)
+        logger.error(
+            "Failed to fetch client profiles in keyword fallback search: %s", exc
+        )
         clients = []
 
     client_id_set = {str(c["client_id"]) for c in clients if c.get("client_id")}
-    client_names = {str(c["client_id"]): c.get("full_name", "") for c in clients if c.get("client_id")}
+    client_names = {
+        str(c["client_id"]): c.get("full_name", "")
+        for c in clients
+        if c.get("client_id")
+    }
 
     if not client_id_set:
         return SearchResponse(
@@ -83,7 +91,9 @@ def _keyword_search_fallback(query: str, limit: int, advisor_id: str) -> SearchR
     try:
         int_res = (
             supabase.table("crm_interaction_vectors")
-            .select("interaction_id, client_id, channel_source, raw_content_text, summary_json, interaction_sentiment, logged_timestamp")
+            .select(
+                "interaction_id, client_id, channel_source, raw_content_text, summary_json, interaction_sentiment, logged_timestamp"
+            )
             .in_("client_id", list(client_id_set))
             .order("logged_timestamp", desc=True)
             .execute()
@@ -169,7 +179,10 @@ async def semantic_search(
         try:
             query_vector = embed_text(query)
         except Exception as exc:
-            logger.warning("Query embedding generation failed, falling back to keyword search: %s", exc)
+            logger.warning(
+                "Query embedding generation failed, falling back to keyword search: %s",
+                exc,
+            )
             use_fallback = True
 
     if use_fallback or query_vector is None:
@@ -214,7 +227,7 @@ async def semantic_search(
                 .in_("client_id", client_ids)
                 .execute()
             )
-            for c in (c_res.data or []):
+            for c in c_res.data or []:
                 client_names[str(c["client_id"])] = c.get("full_name", "")
         except Exception as exc:
             logger.warning("Could not enrich client names for search matches: %s", exc)

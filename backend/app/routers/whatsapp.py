@@ -39,7 +39,9 @@ async def _verify_client_ownership(client_id: UUID, advisor_id: str) -> None:
 
 @router.get("/conversations", response_model=List[Dict[str, Any]])
 async def get_whatsapp_conversations(
-    client_id: Optional[UUID] = Query(None, description="Optional target client profile UUID"),
+    client_id: Optional[UUID] = Query(
+        None, description="Optional target client profile UUID"
+    ),
     limit: int = Query(50, ge=1, le=200, description="Maximum messages to retrieve"),
     advisor_id: str = Depends(verify_api_key),
 ):
@@ -53,7 +55,9 @@ async def get_whatsapp_conversations(
     try:
         query = (
             supabase.table("whatsapp_messages")
-            .select("id, wa_message_id, advisor_id, client_id, direction, msg_type, body_text, media_id, intent, status, error, created_at")
+            .select(
+                "id, wa_message_id, advisor_id, client_id, direction, msg_type, body_text, media_id, intent, status, error, created_at"
+            )
             .eq("advisor_id", advisor_id)
         )
 
@@ -73,7 +77,9 @@ async def get_whatsapp_conversations(
 
 @router.get("/handoffs", response_model=List[Dict[str, Any]])
 async def get_whatsapp_handoffs(
-    limit: int = Query(50, ge=1, le=200, description="Maximum pending handoffs to retrieve"),
+    limit: int = Query(
+        50, ge=1, le=200, description="Maximum pending handoffs to retrieve"
+    ),
     advisor_id: str = Depends(verify_api_key),
 ):
     """
@@ -83,7 +89,9 @@ async def get_whatsapp_handoffs(
     try:
         res = (
             supabase.table("whatsapp_messages")
-            .select("id, wa_message_id, advisor_id, client_id, direction, msg_type, body_text, media_id, intent, status, error, created_at")
+            .select(
+                "id, wa_message_id, advisor_id, client_id, direction, msg_type, body_text, media_id, intent, status, error, created_at"
+            )
             .eq("advisor_id", advisor_id)
             .eq("status", "needs_human")
             .order("created_at", desc=True)

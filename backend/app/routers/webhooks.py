@@ -5,7 +5,15 @@ import hmac
 import json
 import logging
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 
 from app.config import settings
 from app.db import supabase
@@ -46,7 +54,10 @@ def process_whatsapp_webhook_payload(payload: Dict[str, Any]) -> None:
                         .execute()
                     )
                     if existing.data:
-                        logger.info("Duplicate WhatsApp message '%s' detected; ignoring", wa_msg_id)
+                        logger.info(
+                            "Duplicate WhatsApp message '%s' detected; ignoring",
+                            wa_msg_id,
+                        )
                         continue
                 except Exception as exc:
                     logger.warning("Error checking duplicate wa_message_id: %s", exc)
@@ -67,11 +78,17 @@ def process_whatsapp_webhook_payload(payload: Dict[str, Any]) -> None:
                 elif msg_type == "image":
                     media_id = msg.get("image", {}).get("id")
                     raw_text = msg.get("image", {}).get("caption")
-                    media_mime_type = msg.get("image", {}).get("mime_type", "image/jpeg")
+                    media_mime_type = msg.get("image", {}).get(
+                        "mime_type", "image/jpeg"
+                    )
                 elif msg_type == "document":
                     media_id = msg.get("document", {}).get("id")
-                    media_filename = msg.get("document", {}).get("filename", "statement.pdf")
-                    media_mime_type = msg.get("document", {}).get("mime_type", "application/pdf")
+                    media_filename = msg.get("document", {}).get(
+                        "filename", "statement.pdf"
+                    )
+                    media_mime_type = msg.get("document", {}).get(
+                        "mime_type", "application/pdf"
+                    )
                 elif msg_type == "interactive":
                     interactive = msg.get("interactive", {})
                     btn = interactive.get("button_reply", {})
@@ -92,7 +109,11 @@ def process_whatsapp_webhook_payload(payload: Dict[str, Any]) -> None:
                         is_simulation=False,
                     )
                 except Exception as exc:
-                    logger.error("Error executing AgentWhatsApp via Orchestrator for message %s: %s", wa_msg_id, exc)
+                    logger.error(
+                        "Error executing AgentWhatsApp via Orchestrator for message %s: %s",
+                        wa_msg_id,
+                        exc,
+                    )
 
 
 @router.get("/whatsapp")

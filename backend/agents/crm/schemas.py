@@ -3,14 +3,17 @@
 from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
-
 # =============================================================================
 # Speaker Diarization Schemas (LLM-based linguistic tagging)
 # =============================================================================
 
+
 class SpeakerTurn(BaseModel):
     """Single conversational turn tagged by speaker role."""
-    speaker: Literal["RM", "Client"] = Field(..., description="Role of the speaker: RM (advisor) or Client")
+
+    speaker: Literal["RM", "Client"] = Field(
+        ..., description="Role of the speaker: RM (advisor) or Client"
+    )
     text: str = Field(..., description="Content spoken during this conversational turn")
 
 
@@ -20,7 +23,10 @@ class SpeakerDiarizationResult(BaseModel):
     NOTE: This is semantic/linguistic turn labeling performed by the LLM,
     not acoustic voiceprint diarization.
     """
-    turns: List[SpeakerTurn] = Field(default_factory=list, description="Ordered conversational turns")
+
+    turns: List[SpeakerTurn] = Field(
+        default_factory=list, description="Ordered conversational turns"
+    )
     formatted_transcript: str = Field(
         ...,
         description="Full dialogue text formatted with [RM]: ... and [Client]: ... prefixes",
@@ -31,8 +37,10 @@ class SpeakerDiarizationResult(BaseModel):
 # Structured Information Extraction Schemas
 # =============================================================================
 
+
 class CRMExtractionResult(BaseModel):
     """Structured memory extracted from client communication."""
+
     summary: str = Field(
         ...,
         description="Concise multi-sentence summary of the conversation and client intent",
@@ -71,8 +79,10 @@ class CRMExtractionResult(BaseModel):
 # Sales & Advisory Opportunities Schemas
 # =============================================================================
 
+
 class OpportunityCandidate(BaseModel):
     """Advisory or sales opportunity identified by AgentCRM."""
+
     opportunity_type: str = Field(
         ...,
         description="Category: e.g. tax_saving, fd_reinvestment, portfolio_rebalancing, sip_topup, retirement_planning",
@@ -89,6 +99,7 @@ class OpportunityCandidate(BaseModel):
 
 class OpportunitiesResult(BaseModel):
     """Collection of detected advisor opportunities."""
+
     opportunities: List[OpportunityCandidate] = Field(
         default_factory=list,
         description="List of actionable advisory opportunities surfaced for advisor review",
@@ -99,8 +110,10 @@ class OpportunitiesResult(BaseModel):
 # Semantic Search Synthesis Schemas
 # =============================================================================
 
+
 class SearchAnswerResult(BaseModel):
     """Concise answer synthesized from matched CRM interactions."""
+
     short_answer: str = Field(
         ...,
         description="Short direct answer strictly derived from matched interactions. States 'No relevant interactions found.' when absent.",
