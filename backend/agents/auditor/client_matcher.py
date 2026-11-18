@@ -263,10 +263,19 @@ def match_single_row(
             final_confidence = round(disambiguation.confidence, 2)
             reason = disambiguation.reasoning
         except AIUnavailableError:
+            # Keep the deterministic reason already computed; never overwrite it.
+            final_client_id = top_candidate.client_id
+            final_confidence = top_score
+            _base_reason = (
+                new_folio_reason or f"Heuristic match score: {top_score:.2f}%"
+            )
+            reason = f"{_base_reason} (AI unavailable)"
             return {
-                "matched_client_id": None,
-                "confidence": 0.0,
-                "reason": "AI unavailable",
+                "matched_client_id": (
+                    final_client_id if final_confidence > 30.0 else None
+                ),
+                "confidence": final_confidence,
+                "reason": reason,
                 "decision": "review_queue",
                 "ai_unavailable": True,
             }
@@ -491,10 +500,16 @@ def match_clients_batch(
                     "decision": dec,
                 }
             except AIUnavailableError:
+                top_cand = row_data["_top_candidate"]
+                top_sc = row_data["_top_score"]
+                _det_reason = (
+                    row_data.get("_queue_reason")
+                    or f"Heuristic match score: {top_sc:.2f}%"
+                )
                 res_dict = {
-                    "matched_client_id": None,
-                    "confidence": 0.0,
-                    "reason": "AI unavailable",
+                    "matched_client_id": top_cand.client_id if top_sc > 30.0 else None,
+                    "confidence": top_sc,
+                    "reason": f"{_det_reason} (AI unavailable)",
                     "decision": "review_queue",
                     "ai_unavailable": True,
                 }
@@ -576,14 +591,22 @@ def match_clients_batch(
                     }
                 results.append((row_idx, res_dict))
         except AIUnavailableError:
-            for row_idx, _ in batch:
+            for row_idx, row_data in batch:
+                top_cand = row_data["_top_candidate"]
+                top_sc = row_data["_top_score"]
+                _det_reason = (
+                    row_data.get("_queue_reason")
+                    or f"Heuristic match score: {top_sc:.2f}%"
+                )
                 results.append(
                     (
                         row_idx,
                         {
-                            "matched_client_id": None,
-                            "confidence": 0.0,
-                            "reason": "AI unavailable",
+                            "matched_client_id": (
+                                top_cand.client_id if top_sc > 30.0 else None
+                            ),
+                            "confidence": top_sc,
+                            "reason": f"{_det_reason} (AI unavailable)",
                             "decision": "review_queue",
                             "ai_unavailable": True,
                         },

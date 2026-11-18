@@ -2,7 +2,7 @@
 
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,6 +13,39 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.main import app  # noqa: E402
 from app.config import settings  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def block_real_llm_calls():
+    """Block every real LLM network call in every test by default.
+
+    Patches the two provider-level helpers (_call_gemini, _call_groq) so that
+    any test that does *not* explicitly mock them will fail fast with a clear
+    error rather than making a real network call.
+
+    Tests that need LLM behaviour should mock either:
+    - ``agents.auditor.client_matcher.generate_json`` / ``agents.auditor.column_mapper.generate_json``
+      (most common – patching the imported name in the consuming module), OR
+    - ``app.llm._call_gemini`` / ``app.llm._call_groq`` (for circuit-breaker tests).
+
+    Both approaches are unaffected by this autouse fixture because those
+    patches override the low-level call sites.
+    """
+    from app.llm import AIUnavailableError
+
+    def _blocked_gemini(prompt, schema, model=None):
+        raise AIUnavailableError(
+            "Real Gemini call blocked in tests – mock _call_gemini explicitly."
+        )
+
+    def _blocked_groq(prompt, schema):
+        raise AIUnavailableError(
+            "Real Groq call blocked in tests – mock _call_groq explicitly."
+        )
+
+    with patch("app.llm._call_gemini", side_effect=_blocked_gemini), \
+         patch("app.llm._call_groq", side_effect=_blocked_groq):
+        yield
 
 
 @pytest.fixture
