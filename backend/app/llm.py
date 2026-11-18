@@ -4,9 +4,13 @@ import json
 import logging
 import time
 from typing import Any, Dict, List, Optional, Type, TypeVar
+
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
+
+# Outbound-only: forces IPv4 for client connections, not a server bind.
+IPV4_ANY = "0.0.0.0"  # nosec B104
 
 logger = logging.getLogger(__name__)
 
@@ -15,8 +19,6 @@ T = TypeVar("T", bound=BaseModel)
 
 class AIUnavailableError(RuntimeError):
     """Raised when all available AI/LLM providers fail or are unhealthy."""
-
-    pass
 
 
 # Circuit breaker in-memory state: provider -> timestamp until which it is unhealthy
@@ -72,7 +74,6 @@ def reset_ai_calls_count() -> None:
 
 def reset_provider_health() -> None:
     """Resets circuit breaker health tracking for all providers and embeddings."""
-    global _unhealthy_until
     _unhealthy_until.clear()
     reset_embedding_health()
 
@@ -357,7 +358,7 @@ def embed_text(text: str) -> List[float]:
         "timeout": httpx.Timeout(30.0, connect=20.0, read=30.0),
     }
     if getattr(settings, "EMBED_FORCE_IPV4", False):
-        client_args["transport"] = httpx.HTTPTransport(local_address="0.0.0.0")
+        client_args["transport"] = httpx.HTTPTransport(local_address="IPV4_ANY")
 
     http_options = types.HttpOptions(
         timeout=30000,

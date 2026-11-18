@@ -1,7 +1,6 @@
 """Automatic file type and content detector for Orchestrator Agent routing."""
 
 from enum import Enum
-import io
 import logging
 from pathlib import Path
 from typing import Optional

@@ -7,7 +7,7 @@ Called by POST /v1/agents/orchestrator/scheduled (API-key auth).
 from datetime import datetime, timedelta, timezone
 import logging
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict
 from uuid import uuid4
 
 from app.db import supabase

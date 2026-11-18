@@ -3,7 +3,6 @@
 from collections import deque
 import logging
 from typing import Any, Dict, List, Tuple
-from uuid import UUID
 
 from app.db import supabase
 
@@ -140,7 +139,7 @@ def format_capital_gains_response_text(
         f"• *Historical Redemptions Evaluated:* {redemptions_count} transaction(s)",
         "",
         "⚠️ *Important Regulatory & Tax Notice:*",
-        "This figure is purely an *indicative calculation* based on FIFO purchase matching. It *does not constitute tax computation or tax advice*, and does not account for indexation, grandfathering (LTCG under Section 112A), or applicable surcharges.",
+        "This figure is purely an *indicative calculation* based on FIFO purchase matching. It *does not constitute tax computation or tax advice*, and does not account for indexation, grandfathering (LTCG under Section 112A), or applicable surcharges.",  # noqa: E501
         "",
         "📌 *Next Step:*",
         "We have flagged this request for your advisor, who will review your portfolio and share your *official CAMS/KFintech Capital Gains Statement* directly with you.",

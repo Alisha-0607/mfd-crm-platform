@@ -11,7 +11,6 @@ Extracts findings with file and line only, never code content.
 
 import json
 import logging
-import os
 from pathlib import Path
 import subprocess
 import sys

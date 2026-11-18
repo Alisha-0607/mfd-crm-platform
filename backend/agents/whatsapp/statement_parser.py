@@ -2,9 +2,8 @@
 
 from datetime import datetime, timezone
 import io
-import json
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List
 
 from app.config import settings
 from app.db import supabase
@@ -15,8 +14,6 @@ logger = logging.getLogger(__name__)
 
 class PasswordProtectedPDFError(Exception):
     """Raised when an uploaded CAS PDF requires a password to decrypt."""
-
-    pass
 
 
 def parse_cas_pdf_bytes(pdf_bytes: bytes) -> List[StatementEntry]:

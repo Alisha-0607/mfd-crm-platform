@@ -6,11 +6,10 @@ from typing import Any, Dict, List, Optional
 from langgraph.graph import END, StateGraph
 
 from app.db import supabase
-from app.llm import AIUnavailableError, embed_text, generate_json, is_embedding_healthy
+from app.llm import embed_text, generate_json, is_embedding_healthy
 from agents.crm.schemas import (
     CRMExtractionResult,
     OpportunitiesResult,
-    OpportunityCandidate,
     SpeakerDiarizationResult,
 )
 from agents.crm.state import CRMState

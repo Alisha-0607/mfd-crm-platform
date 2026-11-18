@@ -818,7 +818,7 @@ def node_statement_upload(state: WhatsAppState) -> Dict[str, Any]:
                         "client_id": str(client_id),
                         "opportunity_type": "password_protected_statement_received",
                         "reason": f"Client {client_name} uploaded a password-protected CAS statement PDF on WhatsApp. Coordinate directly with the client to obtain authorization/passcode.",
-                        "suggested_message": f"Hello {client_name}, I saw that you uploaded your CAS statement. To keep your information secure, please give me a quick call so I can help unlock and import your holdings.",
+                        "suggested_message": f"Hello {client_name}, I saw that you uploaded your CAS statement. To keep your information secure, please give me a quick call so I can help unlock and import your holdings.",  # noqa: E501
                         "status": "new",
                     }
                 ).execute()

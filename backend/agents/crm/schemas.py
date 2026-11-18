@@ -1,6 +1,6 @@
 """Pydantic schemas used for AgentCRM LLM structured extraction, diarization, and opportunities."""
 
-from typing import Any, Dict, List, Literal, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
 # =============================================================================

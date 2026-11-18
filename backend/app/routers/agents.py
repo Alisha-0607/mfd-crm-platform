@@ -33,7 +33,6 @@ from app.db import supabase
 from app.llm import embed_text, generate_json, is_embedding_healthy
 from app.schemas import (
     AgentRunRecordResponse,
-    AgentRunRequest,
     AuditorRunResponse,
     BackfillEmbeddingsResponse,
     CRMRunResponse,

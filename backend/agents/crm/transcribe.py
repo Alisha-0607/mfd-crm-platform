@@ -3,7 +3,6 @@
 import io
 import logging
 from pathlib import Path
-from typing import Optional
 
 from app.config import settings
 
@@ -16,8 +15,6 @@ MAX_AUDIO_BYTES = 20 * 1024 * 1024  # 20 MB
 
 class AudioValidationError(ValueError):
     """Raised when uploaded audio file exceeds size limits or has an invalid extension."""
-
-    pass
 
 
 def validate_audio_file(filename: str, file_bytes: bytes) -> None:

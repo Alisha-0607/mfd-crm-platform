@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import json
 import logging
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 from uuid import uuid4
 
 from langgraph.graph import END, StateGraph
@@ -19,7 +19,7 @@ from agents.whatsapp.statement_parser import (
 from app.db import supabase
 from app.llm import generate_json
 from agents.orchestrator.file_detector import FileType, detect_file_type
-from agents.orchestrator.schemas import AllowedToolName, StepTrace, ToolSelection
+from agents.orchestrator.schemas import AllowedToolName, ToolSelection
 from agents.orchestrator.state import OrchestratorState
 from agents.orchestrator.tools import (
     tool_draft_whatsapp_message,

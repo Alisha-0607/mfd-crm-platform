@@ -1,7 +1,7 @@
 """Commission calculation engine for upfront, trail, clawback, and commission leakage."""
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 
 def calculate_commissions_for_txns(

@@ -25,7 +25,6 @@ class ExecutionAdapter(ABC):
         metadata: Dict[str, Any] = None,
     ) -> OrderExecutionResult:
         """Executes mutual fund order and returns order reference."""
-        pass
 
 
 class MockExchangeAdapter(ExecutionAdapter):

@@ -18,7 +18,7 @@ from fastapi import (
 from app.config import settings
 from app.db import supabase
 from agents.orchestrator.graph import route_inbound_whatsapp_event
-from agents.whatsapp.graph import run_whatsapp_agent
+from agents.whatsapp.graph import run_whatsapp_agent  # noqa: F401
 
 logger = logging.getLogger(__name__)
 

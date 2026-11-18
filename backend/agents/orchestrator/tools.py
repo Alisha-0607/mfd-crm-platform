@@ -1,13 +1,11 @@
 """Fixed allow-list of tools wrapping existing services with authentication injection."""
 
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
 import json
 import logging
-from typing import Any, Dict, List, Optional
-from uuid import UUID, uuid4
+from typing import Any, Dict, Optional
+from uuid import uuid4
 
-from agents.auditor.commissions import calculate_commissions_for_txns
 from agents.auditor.graph import run_auditor
 from agents.crm.schemas import OpportunitiesResult, SearchAnswerResult
 from app.db import supabase
@@ -356,7 +354,7 @@ def tool_resolve_review_item(
             "expires_at": expires_at,
         }
 
-        res = supabase.table("pending_actions").insert(pending_record).execute()
+        supabase.table("pending_actions").insert(pending_record).execute()
 
         return {
             "is_pending_confirmation": True,
