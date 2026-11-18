@@ -101,6 +101,21 @@ def mark_provider_unhealthy(provider: str, reason: str) -> None:
     )
 
 
+def _is_timeout_error(exc: Exception) -> bool:
+    """Determines whether an exception is a connection or read timeout."""
+    if isinstance(exc, (TimeoutError,)):
+        return True
+    try:
+        import httpx
+
+        if isinstance(exc, (httpx.TimeoutException,)):
+            return True
+    except ImportError:
+        pass
+    msg = str(exc).lower()
+    return "timed out" in msg or "timeout" in msg
+
+
 def _is_transient_error(exc: Exception) -> bool:
     """Determines whether an exception is a 503, 429, or timeout error."""
     msg = str(exc).lower()
@@ -288,6 +303,144 @@ def generate_json(prompt: str, schema: Type[T], model: Optional[str] = None) -> 
                     break
 
     raise AIUnavailableError(f"All LLM providers failed: {'; '.join(errors)}")
+
+
+def _call_gemini_developer(
+    prompt: str, model: Optional[str] = None
+) -> tuple[str, Optional[int], Optional[int]]:
+    """Calls Gemini for developer code generation with >= 120s timeout and >= 4096 tokens."""
+    if not settings.GEMINI_API_KEY:
+        raise ValueError("GEMINI_API_KEY is not set")
+    target_model = (
+        model
+        or getattr(settings, "GEMINI_CODEGEN_MODEL", None)
+        or getattr(settings, "gemini_codegen_model", None)
+        or settings.GEMINI_MODEL
+    )
+    if not target_model:
+        raise ValueError("GEMINI_MODEL is not configured in settings")
+
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(
+        api_key=settings.GEMINI_API_KEY,
+        http_options=types.HttpOptions(timeout=120.0),
+    )
+    response = client.models.generate_content(
+        model=target_model,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            max_output_tokens=4096,
+        ),
+    )
+    prompt_tokens = getattr(
+        getattr(response, "usage_metadata", None), "prompt_token_count", None
+    )
+    completion_tokens = getattr(
+        getattr(response, "usage_metadata", None), "candidates_token_count", None
+    )
+    return response.text or "", prompt_tokens, completion_tokens
+
+
+def _call_groq_developer(
+    prompt: str,
+) -> tuple[str, Optional[int], Optional[int]]:
+    """Calls Groq for developer code generation with >= 120s timeout and >= 4096 tokens."""
+    if not settings.GROQ_API_KEY:
+        raise ValueError("GROQ_API_KEY is not set")
+    if not settings.GROQ_MODEL:
+        raise ValueError("GROQ_MODEL is not configured in settings")
+
+    from groq import Groq
+
+    client = Groq(api_key=settings.GROQ_API_KEY, timeout=120.0)
+
+    groq_kwargs: Dict[str, Any] = {
+        "model": settings.GROQ_MODEL,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": 4096,
+    }
+
+    model_lower = settings.GROQ_MODEL.lower()
+    if any(
+        r in model_lower for r in ("gpt-oss", "qwen", "r1", "reasoning", "deepseek")
+    ):
+        groq_kwargs["reasoning_effort"] = "low"
+
+    response = client.chat.completions.create(**groq_kwargs)
+    raw_text = response.choices[0].message.content or ""
+    prompt_tokens = getattr(getattr(response, "usage", None), "prompt_tokens", None)
+    completion_tokens = getattr(
+        getattr(response, "usage", None), "completion_tokens", None
+    )
+    return raw_text, prompt_tokens, completion_tokens
+
+
+def generate_developer_code(prompt: str, model: Optional[str] = None) -> str:
+    """
+    Generates plain-text code for the developer agent only.
+    Configured with read timeout >= 120s and max output tokens >= 4096.
+    On provider timeout, skips the 60s cooldown and falls through to the next provider.
+    """
+    global _ai_calls_total
+
+    primary = (settings.LLM_PRIMARY_PROVIDER or "gemini").strip().lower()
+    secondary = "groq" if primary == "gemini" else "gemini"
+
+    providers_to_try: List[str] = []
+    if is_provider_healthy(primary):
+        providers_to_try.append(primary)
+        if is_provider_healthy(secondary):
+            providers_to_try.append(secondary)
+    else:
+        if is_provider_healthy(secondary):
+            providers_to_try.append(secondary)
+        else:
+            providers_to_try.extend([primary, secondary])
+
+    errors: List[str] = []
+
+    for provider in providers_to_try:
+        fallback_flag = provider != primary
+        _ai_calls_total += 1
+        start_time = time.perf_counter()
+
+        try:
+            if provider == "gemini":
+                raw_text, _, _ = _call_gemini_developer(prompt, model=model)
+            else:
+                raw_text, _, _ = _call_groq_developer(prompt)
+
+            duration_ms = (time.perf_counter() - start_time) * 1000.0
+            logger.info(
+                "Developer LLM call completed: provider=%s, duration_ms=%.2f, fallback=%s",
+                provider,
+                duration_ms,
+                fallback_flag,
+            )
+            return raw_text
+
+        except Exception as err:
+            errors.append(f"{provider} error: {err}")
+            if _is_timeout_error(err):
+                logger.warning(
+                    "Developer LLM provider '%s' timed out; skipping 60s cooldown and falling through: %s",
+                    provider,
+                    err,
+                )
+                continue
+
+            if _is_transient_error(err):
+                mark_provider_unhealthy(provider, str(err))
+            continue
+
+    raise AIUnavailableError(
+        f"All LLM providers failed for developer: {'; '.join(errors)}"
+    )
+
+
+generate_for_developer = generate_developer_code
 
 
 def _is_embedding_retryable(exc: Exception) -> bool:

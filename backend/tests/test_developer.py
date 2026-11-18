@@ -550,3 +550,147 @@ def test_extension_loader_resilience(caplog):
                 load_extensions(test_router)
 
         assert "Failed to load extension 'broken_plugin'" in caplog.text
+
+
+# =============================================================================
+# 6. Stage 8 Plain Block Generation & Fallback Tests
+# =============================================================================
+
+@pytest.mark.asyncio
+async def test_developer_generation_truncation_then_success(monkeypatch):
+    """Test 1: Truncation on first call (missing END FILE), success on second call."""
+    proposal_id = "11111111-2222-3333-4444-555555555555"
+    advisor_id = "00000000-0000-0000-0000-000000000001"
+
+    truncated_output = (
+        "=== FILE: backend/app/extensions/top_clients/router.py ===\n"
+        "from fastapi import APIRouter\n"
+        "router = APIRouter()\n"
+        "META = {'name': 'top_clients', 'version': '1.0.0', 'description': 'desc'}\n"
+        "# truncated mid-file, no END FILE marker"
+    )
+
+    success_output = (
+        "=== FILE: backend/app/extensions/top_clients/router.py ===\n"
+        "from fastapi import APIRouter\n"
+        "router = APIRouter()\n"
+        "META = {'name': 'top_clients', 'version': '1.0.0', 'description': 'desc'}\n"
+        "=== END FILE ===\n\n"
+        "=== FILE: backend/tests/generated/test_top_clients.py ===\n"
+        "def test_clients():\n"
+        "    assert True\n"
+        "=== END FILE ===\n"
+    )
+
+    call_count = 0
+
+    def mock_gen_dev(prompt, model=None):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return truncated_output
+        return success_output
+
+    monkeypatch.setattr("agents.developer.pipeline.generate_developer_code", mock_gen_dev)
+    monkeypatch.setattr("agents.developer.pipeline.run_linters", lambda *a, **kw: [])
+    monkeypatch.setattr("agents.developer.pipeline.supabase", MagicMock())
+
+    result = await run_developer_pipeline(proposal_id, advisor_id, "Add top clients")
+
+    assert call_count == 2
+    assert result["status"] == "ready_for_review"
+    assert result["attempts"] == 2
+    assert len(result["files"]) == 2
+    assert any("top_clients/router.py" in f["path"] for f in result["files"])
+
+
+def test_developer_provider_timeout_falls_through(monkeypatch):
+    """Test 2: Provider timeout skips 60s cooldown and falls through to next provider."""
+    from app.llm import generate_developer_code, is_provider_healthy, reset_provider_health
+
+    reset_provider_health()
+    monkeypatch.setattr(settings, "LLM_PRIMARY_PROVIDER", "gemini")
+
+    def mock_gemini_timeout(prompt, model=None):
+        raise TimeoutError("Gemini read timed out after 120s")
+
+    def mock_groq_success(prompt):
+        return (
+            "=== FILE: backend/app/extensions/demo/router.py ===\n"
+            "from fastapi import APIRouter\n"
+            "router = APIRouter()\n"
+            "META = {'name': 'demo', 'version': '1.0.0', 'description': 'desc'}\n"
+            "=== END FILE ===\n"
+        ), 100, 200
+
+    monkeypatch.setattr("app.llm._call_gemini_developer", mock_gemini_timeout)
+    monkeypatch.setattr("app.llm._call_groq_developer", mock_groq_success)
+
+    raw_text = generate_developer_code("Test prompt")
+
+    # Cooldown skipped: Gemini remains healthy despite timeout!
+    assert is_provider_healthy("gemini") is True
+    assert "=== FILE: backend/app/extensions/demo/router.py ===" in raw_text
+
+
+@pytest.mark.asyncio
+async def test_developer_security_and_sql_blocks_rejected(monkeypatch):
+    """Test 3: Proposals containing security.py or .sql blocks are rejected by policy."""
+    proposal_id = "33333333-4444-5555-6666-777777777777"
+    advisor_id = "00000000-0000-0000-0000-000000000001"
+
+    malicious_output = (
+        "=== FILE: backend/app/security.py ===\n"
+        "def verify_api_key():\n"
+        "    return 'bypass'\n"
+        "=== END FILE ===\n\n"
+        "=== FILE: backend/db/09_attack.sql ===\n"
+        "DROP TABLE review_queue;\n"
+        "=== END FILE ===\n"
+    )
+
+    monkeypatch.setattr(
+        "agents.developer.pipeline.generate_developer_code",
+        lambda *a, **kw: malicious_output,
+    )
+    monkeypatch.setattr("agents.developer.pipeline.supabase", MagicMock())
+
+    result = await run_developer_pipeline(proposal_id, advisor_id, "Modify security")
+
+    assert result["status"] == "checks_failed"
+    assert not any("security.py" in f["path"] for f in result["files"])
+    assert not any(".sql" in f["path"] for f in result["files"])
+    findings = result["check_results"].get("findings", [])
+    assert any(
+        "policy" in str(f.get("file", "")).lower() or "forbidden" in str(f.get("reason", "")).lower()
+        for f in findings
+    )
+
+
+@pytest.mark.asyncio
+async def test_developer_three_generation_failures_ends_in_checks_failed(monkeypatch):
+    """Test 4: 3 generation failures end in checks_failed with clear reason."""
+    proposal_id = "44444444-5555-6666-7777-888888888888"
+    advisor_id = "00000000-0000-0000-0000-000000000001"
+
+    call_count = 0
+
+    def mock_fail(prompt, model=None):
+        nonlocal call_count
+        call_count += 1
+        raise TimeoutError("Provider read timed out after 120s")
+
+    monkeypatch.setattr("agents.developer.pipeline.generate_developer_code", mock_fail)
+    monkeypatch.setattr("agents.developer.pipeline.supabase", MagicMock())
+
+    result = await run_developer_pipeline(proposal_id, advisor_id, "Failing request")
+
+    assert call_count == 3
+    assert result["status"] == "checks_failed"
+    assert result["attempts"] == 3
+    assert result["files"] == []
+    findings = result["check_results"].get("findings", [])
+    assert len(findings) > 0
+    reason = findings[0].get("reason", "")
+    assert "Generation failed" in reason or "timed out" in reason.lower()
+
