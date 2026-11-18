@@ -267,9 +267,10 @@ def node_execute_tool(state: OrchestratorState) -> Dict[str, Any]:
             outcome_str = "success: draft created (not sent)"
 
         elif tool_name == AllowedToolName.REQUEST_CODE_CHANGE.value:
-            input_summary_str = "request_code_change"
-            tool_result = tool_request_code_change()
-            outcome_str = "not available yet"
+            req_text = state.get("user_query") or state.get("raw_input") or "Requested code change"
+            input_summary_str = f"request_code_change: {req_text}"
+            tool_result = tool_request_code_change(advisor_id=advisor_id, request_text=req_text)
+            outcome_str = f"proposal created: {tool_result.get('proposal_id')}"
 
         elif tool_name == "process_statement":
             # Direct statement processing

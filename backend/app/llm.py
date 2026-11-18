@@ -108,11 +108,14 @@ def _is_transient_error(exc: Exception) -> bool:
     return False
 
 
-def _call_gemini(prompt: str, schema: Type[T]) -> tuple[str, Optional[int], Optional[int]]:
+def _call_gemini(
+    prompt: str, schema: Type[T], model: Optional[str] = None
+) -> tuple[str, Optional[int], Optional[int]]:
     """Calls Gemini with the given prompt, schema, and 20s timeout."""
     if not settings.GEMINI_API_KEY:
         raise ValueError("GEMINI_API_KEY is not set")
-    if not settings.GEMINI_MODEL:
+    target_model = model or settings.GEMINI_MODEL
+    if not target_model:
         raise ValueError("GEMINI_MODEL is not configured in settings")
 
     from google import genai
@@ -123,7 +126,7 @@ def _call_gemini(prompt: str, schema: Type[T]) -> tuple[str, Optional[int], Opti
         http_options=types.HttpOptions(timeout=20.0),
     )
     response = client.models.generate_content(
-        model=settings.GEMINI_MODEL,
+        model=target_model,
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
@@ -169,7 +172,7 @@ def _call_groq(prompt: str, schema: Type[T]) -> tuple[str, Optional[int], Option
     return raw_text, prompt_tokens, completion_tokens
 
 
-def generate_json(prompt: str, schema: Type[T]) -> T:
+def generate_json(prompt: str, schema: Type[T], model: Optional[str] = None) -> T:
     """
     Generates structured JSON adhering to the provided Pydantic schema.
     Uses circuit breaker, 20s timeouts, primary provider configuration,
@@ -210,7 +213,13 @@ def generate_json(prompt: str, schema: Type[T]) -> T:
 
             try:
                 if provider == "gemini":
-                    raw_text, prompt_tokens, completion_tokens = _call_gemini(prompt, schema)
+                    if model:
+                        try:
+                            raw_text, prompt_tokens, completion_tokens = _call_gemini(prompt, schema, model=model)
+                        except TypeError:
+                            raw_text, prompt_tokens, completion_tokens = _call_gemini(prompt, schema)
+                    else:
+                        raw_text, prompt_tokens, completion_tokens = _call_gemini(prompt, schema)
                 else:
                     raw_text, prompt_tokens, completion_tokens = _call_groq(prompt, schema)
 

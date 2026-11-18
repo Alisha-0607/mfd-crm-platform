@@ -397,11 +397,18 @@ def test_tool_allow_list_rejected_by_pydantic():
         )
 
 
-def test_request_code_change_placeholder():
-    """request_code_change tool returns 'not available yet'."""
-    res = tool_request_code_change()
-    assert res["status"] == "not_available"
-    assert res["message"] == "not available yet"
+def test_request_code_change_creates_proposal(advisor_1, monkeypatch):
+    """request_code_change tool calls developer logic and returns proposal ID."""
+    from unittest.mock import AsyncMock, MagicMock
+    mock_run = AsyncMock(return_value={"status": "ready_for_review", "id": "prop-123"})
+    monkeypatch.setattr("agents.developer.pipeline.run_developer_pipeline", mock_run)
+    mock_sb = MagicMock()
+    mock_sb.table.return_value.insert.return_value.execute.return_value.data = [{"id": "prop-123"}]
+    monkeypatch.setattr("agents.orchestrator.tools.supabase", mock_sb)
+
+    res = tool_request_code_change(advisor_id=advisor_1, request_text="Create new extension")
+    assert res["status"] == "proposal_created"
+    assert res["proposal_id"] == "prop-123"
 
 
 def test_draft_whatsapp_message_never_sends(advisor_1, client_1, mock_db_orchestrator):

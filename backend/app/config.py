@@ -29,6 +29,16 @@ class Settings(BaseSettings):
     GROQ_WHISPER_MODEL: str = ""
     EMBED_FORCE_IPV4: bool = False
 
+    # Code generation and GitHub configuration
+    GEMINI_CODEGEN_MODEL: str = ""
+    GITHUB_TOKEN: str = ""
+    GITHUB_REPO: str = ""
+
+    @property
+    def gemini_codegen_model(self) -> str:
+        """Returns GEMINI_CODEGEN_MODEL if set, falling back to GEMINI_MODEL."""
+        return self.GEMINI_CODEGEN_MODEL or self.GEMINI_MODEL
+
     # WhatsApp Cloud API credentials
     WHATSAPP_VERIFY_TOKEN: str = ""
     WHATSAPP_APP_SECRET: str = ""

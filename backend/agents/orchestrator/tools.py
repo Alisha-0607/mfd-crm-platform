@@ -579,11 +579,64 @@ def tool_draft_whatsapp_message(
         return {"status": "error", "error": f"Failed to draft message: {str(exc)}"}
 
 
-def tool_request_code_change(*args: Any, **kwargs: Any) -> Dict[str, Any]:
+def tool_request_code_change(
+    advisor_id: str = "",
+    request_text: str = "",
+    *args: Any,
+    **kwargs: Any,
+) -> Dict[str, Any]:
     """
-    Placeholder tool returning 'not available yet'.
+    Submits a code change request to AgentDeveloper and returns the proposal ID.
     """
-    return {
-        "status": "not_available",
-        "message": "not available yet",
-    }
+    advisor_id = advisor_id or kwargs.get("advisor_id", "")
+    request_text = request_text or kwargs.get("request_text") or kwargs.get("prompt", "")
+
+    if not advisor_id:
+        return {"status": "error", "error": "advisor_id is required"}
+    if not request_text:
+        request_text = "Automated code change request"
+
+    try:
+        from agents.developer.pipeline import run_developer_pipeline
+
+        # Insert initial proposal record
+        insert_resp = (
+            supabase.table("code_proposals")
+            .insert({
+                "advisor_id": advisor_id,
+                "request_text": request_text,
+                "status": "generating",
+                "attempts": 0,
+            })
+            .execute()
+        )
+        if not insert_resp.data:
+            return {"status": "error", "error": "Failed to create code proposal"}
+
+        proposal_id = str(insert_resp.data[0]["id"])
+
+        import asyncio
+        import concurrent.futures
+
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+
+        if loop and loop.is_running():
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                res = executor.submit(
+                    asyncio.run,
+                    run_developer_pipeline(proposal_id, advisor_id, request_text),
+                ).result()
+        else:
+            res = asyncio.run(run_developer_pipeline(proposal_id, advisor_id, request_text))
+
+        return {
+            "status": "proposal_created",
+            "proposal_id": proposal_id,
+            "proposal_status": res.get("status", "ready_for_review"),
+        }
+    except Exception as exc:
+        logger.error("tool_request_code_change error: %s", exc)
+        return {"status": "error", "error": f"Failed to request code change: {str(exc)}"}

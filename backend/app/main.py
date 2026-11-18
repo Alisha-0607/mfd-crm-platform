@@ -1,9 +1,25 @@
 """Main FastAPI application gateway for MFD & Wealth CRM."""
 
+import importlib
+import logging
+from pathlib import Path
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.routers import agents, clients, holdings, interactions, opportunities, review_queue, search, webhooks, whatsapp
+from app.routers import (
+    agents,
+    clients,
+    developer,
+    holdings,
+    interactions,
+    opportunities,
+    review_queue,
+    search,
+    webhooks,
+    whatsapp,
+)
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="MFD & Wealth CRM API Gateway",
@@ -30,6 +46,39 @@ async def health():
     return {"status": "ok"}
 
 
+def load_extensions(app_router: APIRouter) -> None:
+    """
+    Dynamically loads extension routers found under backend/app/extensions/*/.
+    Only loads code that exists in the repository after human merge.
+    Each import is wrapped in try/except with a log line so broken extensions never crash the app.
+    """
+    extensions_dir = Path(__file__).resolve().parent / "extensions"
+    if not extensions_dir.exists() or not extensions_dir.is_dir():
+        return
+
+    for ext_path in extensions_dir.iterdir():
+        if ext_path.is_dir() and not ext_path.name.startswith((".", "_")):
+            ext_name = ext_path.name
+            try:
+                # Import extension module (e.g. app.extensions.<ext_name>)
+                mod = importlib.import_module(f"app.extensions.{ext_name}")
+                ext_router = getattr(mod, "router", None)
+                if not ext_router:
+                    try:
+                        submod = importlib.import_module(f"app.extensions.{ext_name}.router")
+                        ext_router = getattr(submod, "router", None)
+                    except ModuleNotFoundError:
+                        pass
+
+                if ext_router and isinstance(ext_router, APIRouter):
+                    app_router.include_router(ext_router, prefix=f"/extensions/{ext_name}")
+                    logger.info("Successfully loaded extension router: %s", ext_name)
+                else:
+                    logger.info("No APIRouter found in extension: %s", ext_name)
+            except Exception as exc:
+                logger.warning("Failed to load extension '%s': %s", ext_name, exc)
+
+
 # Group all v1 endpoints under /v1
 v1_router = APIRouter(prefix="/v1")
 v1_router.include_router(clients.router)
@@ -38,8 +87,12 @@ v1_router.include_router(interactions.router)
 v1_router.include_router(search.router)
 v1_router.include_router(opportunities.router)
 v1_router.include_router(agents.router)
+v1_router.include_router(developer.router)
 v1_router.include_router(review_queue.router)
 v1_router.include_router(webhooks.router)
 v1_router.include_router(whatsapp.router)
+
+# Dynamically load merged extensions
+load_extensions(v1_router)
 
 app.include_router(v1_router)
