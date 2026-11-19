@@ -11,6 +11,7 @@ Extracts findings with file and line only, never code content.
 
 import json
 import logging
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -18,6 +19,18 @@ import tempfile
 from typing import Any, Dict, List
 
 logger = logging.getLogger(__name__)
+
+# Matches flake8 output on any OS, including Windows drive letters:
+#   C:\path\to\file.py:12:5: F401 'x' imported but unused
+_FLAKE8_LINE = re.compile(r"^(.+?):(\d+):(\d+): (.*)$")
+
+# Schema-changing SQL that generated code must never contain
+_DDL_PATTERN = re.compile(
+    r"\b(DROP|ALTER|TRUNCATE)\s+(TABLE|COLUMN|SCHEMA|DATABASE)\b"
+    r"|\bCREATE\s+(TABLE|SCHEMA|DATABASE)\b"
+    r"|\bADD\s+COLUMN\b",
+    re.IGNORECASE,
+)
 
 
 def run_linters(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -47,6 +60,20 @@ def run_linters(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             target_file.parent.mkdir(parents=True, exist_ok=True)
             target_file.write_text(content, encoding="utf-8")
             path_mapping[str(target_file.resolve()).lower()] = orig_path
+
+        # 0. Block schema changes (DDL) in generated code. Reports file and line only.
+        for file_info in py_files:
+            for idx, code_line in enumerate(
+                file_info.get("content", "").splitlines(), start=1
+            ):
+                if _DDL_PATTERN.search(code_line):
+                    findings.append(
+                        {
+                            "file": file_info.get("path", ""),
+                            "line": idx,
+                            "reason": "Policy violation: schema change (DDL) is not allowed",
+                        }
+                    )
 
         def _map_file(file_str: str) -> str:
             resolved = str(Path(file_str).resolve()).lower()
@@ -100,26 +127,25 @@ def run_linters(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             )
             if flake8_res.returncode != 0:
                 for line in flake8_res.stdout.splitlines():
-                    parts = line.split(":", 3)
-                    if len(parts) >= 4:
-                        f_path, line_no, _, issue_desc = (
-                            parts[0],
-                            parts[1],
-                            parts[2],
-                            parts[3],
-                        )
-                        try:
-                            l_num = int(line_no.strip())
-                        except ValueError:
-                            l_num = 1
-                        orig_f = _map_file(f_path)
-                        findings.append(
-                            {
-                                "file": orig_f,
-                                "line": l_num,
-                                "reason": f"Flake8 violation: {issue_desc.strip()}",
-                            }
-                        )
+                    m = _FLAKE8_LINE.match(line.strip())
+                    if not m:
+                        continue
+                    f_path = m.group(1)
+                    l_num = int(m.group(2))
+                    issue_desc = m.group(4)
+                    orig_f = _map_file(f_path)
+
+                    # Unused imports are a style issue, not a bug or security risk
+                    if issue_desc.startswith("F401"):
+                        continue
+
+                    findings.append(
+                        {
+                            "file": orig_f,
+                            "line": l_num,
+                            "reason": f"Flake8 violation: {issue_desc.strip()}",
+                        }
+                    )
         except Exception as exc:
             logger.warning("Error running flake8 subprocess: %s", exc)
 
@@ -137,6 +163,13 @@ def run_linters(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     for issue in data.get("results", []):
                         f_path = issue.get("filename", "")
                         orig_f = _map_file(f_path)
+
+                        # assert is normal in pytest files; B101 only matters in app code
+                        if issue.get("test_id") == "B101" and orig_f.replace(
+                            "\\", "/"
+                        ).startswith("backend/tests/"):
+                            continue
+
                         findings.append(
                             {
                                 "file": orig_f,
