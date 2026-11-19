@@ -1,0 +1,129 @@
+@import "@fontsource-variable/inter-tight";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-ink: #190019;
+  --color-indigo: #2B124C;
+  --color-plum: #522B5B;
+  --color-mauve: #854F6C;
+  --color-rose: #DFB6B2;
+  --color-cream: #FBE4D8;
+  --color-cream-page: #FAF6F2;
+
+  --bg-page: #FAF6F2;
+  --bg-surface: #FFFFFF;
+  --bg-surface-elevated: #FFFFFF;
+  --bg-subtle: #F6EDE8;
+  --text-primary: #190019;
+  --text-secondary: #522B5B;
+  --text-muted: #854F6C;
+  --border-subtle: rgba(82, 43, 91, 0.12);
+  --border-focus: #522B5B;
+}
+
+.dark {
+  --bg-page: #190019;
+  --bg-surface: #240E40;
+  --bg-surface-elevated: #2B124C;
+  --bg-subtle: #3A1B5E;
+  --text-primary: #FBE4D8;
+  --text-secondary: #DFB6B2;
+  --text-muted: #C08A9E;
+  --border-subtle: rgba(223, 182, 178, 0.16);
+  --border-focus: #DFB6B2;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Inter Tight Variable', 'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  min-height: 100vh;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Tabular figures for crisp financial metrics */
+.tabular-nums, .num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Visible accessible focus ring */
+:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+/* Glassy gradient orb for dashboard header */
+.glossy-orb {
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  position: relative;
+  background: radial-gradient(circle at 35% 30%, #FBE4D8 0%, #DFB6B2 30%, #854F6C 65%, #2B124C 100%);
+  box-shadow:
+    inset -8px -10px 24px rgba(25, 0, 25, 0.6),
+    inset 8px 8px 16px rgba(251, 228, 216, 0.8),
+    0 16px 36px -6px rgba(43, 18, 76, 0.45);
+  animation: orbFloat 6s ease-in-out infinite alternate;
+}
+
+.glossy-orb::before {
+  content: '';
+  position: absolute;
+  top: 14%;
+  left: 20%;
+  width: 38%;
+  height: 24%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 75%);
+  transform: rotate(-25deg);
+  filter: blur(1px);
+}
+
+.glossy-orb::after {
+  content: '';
+  position: absolute;
+  bottom: 12%;
+  right: 18%;
+  width: 44%;
+  height: 28%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(223, 182, 178, 0.45) 0%, rgba(223, 182, 178, 0) 75%);
+  filter: blur(3px);
+}
+
+@keyframes orbFloat {
+  0% {
+    transform: translateY(0px) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translateY(-8px) rotate(3deg) scale(1.02);
+  }
+  100% {
+    transform: translateY(4px) rotate(-2deg) scale(0.99);
+  }
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(82, 43, 91, 0.2);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(82, 43, 91, 0.35);
+}

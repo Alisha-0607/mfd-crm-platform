@@ -75,6 +75,38 @@ async def get_whatsapp_conversations(
         ) from exc
 
 
+@router.get("/conversations/{client_id}/messages", response_model=List[Dict[str, Any]])
+async def get_client_whatsapp_messages(
+    client_id: UUID,
+    limit: int = Query(100, ge=1, le=500, description="Maximum messages to retrieve"),
+    advisor_id: str = Depends(verify_api_key),
+):
+    """
+    Retrieve message thread for a specific client profile.
+    Strictly verifies client ownership by the authenticated advisor.
+    """
+    await _verify_client_ownership(client_id, advisor_id)
+    try:
+        res = (
+            supabase.table("whatsapp_messages")
+            .select(
+                "id, wa_message_id, advisor_id, client_id, direction, msg_type, body_text, media_id, intent, status, error, created_at"
+            )
+            .eq("advisor_id", advisor_id)
+            .eq("client_id", str(client_id))
+            .order("created_at", desc=False)
+            .limit(limit)
+            .execute()
+        )
+        return res.data or []
+    except Exception as exc:
+        logger.error("Failed to retrieve client WhatsApp messages: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to retrieve messages: {str(exc)}",
+        ) from exc
+
+
 @router.get("/handoffs", response_model=List[Dict[str, Any]])
 async def get_whatsapp_handoffs(
     limit: int = Query(

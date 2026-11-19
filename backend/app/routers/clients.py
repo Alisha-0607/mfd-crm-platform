@@ -194,3 +194,47 @@ async def update_client(
         )
 
     return response.data[0]
+
+
+@router.get("/{client_id}/transactions")
+async def get_client_transactions(
+    client_id: UUID,
+    page: int = Query(1, ge=1, description="Page number"),
+    limit: int = Query(20, ge=1, le=100, description="Items per page"),
+    advisor_id: str = Depends(verify_api_key),
+):
+    """
+    Retrieve paginated transactions for a client profile.
+    Strictly enforces advisor ownership (returns 404 if client does not belong to advisor).
+    """
+    # Verify client ownership
+    await get_client(client_id=client_id, advisor_id=advisor_id)
+
+    offset = (page - 1) * limit
+    try:
+        response = (
+            supabase.table("transactions")
+            .select(
+                "txn_id, client_id, folio_number, isin, txn_type, units, amount, nav, txn_date, source_file, match_confidence, created_at, updated_at",
+                count="exact",
+            )
+            .eq("client_id", str(client_id))
+            .order("txn_date", desc=True)
+            .range(offset, offset + limit - 1)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to fetch client transactions: {str(exc)}",
+        ) from exc
+
+    items = response.data or []
+    total = response.count if response.count is not None else len(items)
+
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "limit": limit,
+    }

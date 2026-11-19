@@ -1,0 +1,41 @@
+{
+  "name": "mfd-desktop",
+  "version": "1.0.0",
+  "description": "AI-Native Desktop App for Mutual Fund Distributors",
+  "author": "Antigravity",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win nsis"
+  },
+  "dependencies": {
+    "electron-serve": "^1.3.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.mfd.crm.desktop",
+    "productName": "MFD CRM Platform",
+    "files": [
+      "main.js",
+      "preload.js",
+      {
+        "from": "../frontend/out",
+        "to": "out"
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false
+    }
+  }
+}

@@ -8,7 +8,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.routers import (
     agents,
+    api_keys,
     clients,
+    commissions,
+    dashboard,
     developer,
     holdings,
     interactions,
@@ -30,9 +33,16 @@ app = FastAPI(
 )
 
 # Enable Cross-Origin Resource Sharing (CORS)
+# Filter wildcard origins when allow_credentials is True
+cors_origins = [
+    o.strip() for o in settings.CORS_ORIGINS if o.strip() and o.strip() != "*"
+]
+if not cors_origins:
+    cors_origins = ["http://localhost:3000"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -85,7 +95,10 @@ def load_extensions(app_router: APIRouter) -> None:
 
 # Group all v1 endpoints under /v1
 v1_router = APIRouter(prefix="/v1")
+v1_router.include_router(api_keys.router)
 v1_router.include_router(clients.router)
+v1_router.include_router(commissions.router)
+v1_router.include_router(dashboard.router)
 v1_router.include_router(holdings.router)
 v1_router.include_router(interactions.router)
 v1_router.include_router(search.router)

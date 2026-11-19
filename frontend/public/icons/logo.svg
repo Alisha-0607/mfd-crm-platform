@@ -1,0 +1,19 @@
+<svg viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="bgGrad" cx="30%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#522B5B"/>
+      <stop offset="60%" stop-color="#2B124C"/>
+      <stop offset="100%" stop-color="#190019"/>
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FCEDE4"/>
+      <stop offset="50%" stop-color="#DFB6B2"/>
+      <stop offset="100%" stop-color="#854F6C"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="128" fill="url(#bgGrad)"/>
+  <circle cx="256" cy="256" r="180" stroke="url(#goldGrad)" stroke-width="12" fill="none" opacity="0.8"/>
+  <circle cx="256" cy="256" r="140" fill="#2B124C" opacity="0.6"/>
+  <!-- Stylized MFD monogram crest -->
+  <path d="M170 340 V180 L256 270 L342 180 V340" stroke="url(#goldGrad)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
