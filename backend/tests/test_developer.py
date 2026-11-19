@@ -748,7 +748,7 @@ async def test_pipeline_generated_code_with_testclient_passes_scanner_and_reache
         "from fastapi import FastAPI\n"
         "from fastapi.testclient import TestClient\n"
         "from app.security import verify_api_key\n"
-        "from backend.app.extensions.top_clients.router import router\n\n"
+        "from app.extensions.top_clients.router import router\n\n"
         "app = FastAPI()\n"
         "app.include_router(router)\n"
         "app.dependency_overrides[verify_api_key] = lambda: 'test-advisor'\n\n"
@@ -775,4 +775,38 @@ async def test_pipeline_generated_code_with_testclient_passes_scanner_and_reache
     assert result["attempts"] == 1
     assert len(result["files"]) == 2
     assert "diff_text" in result
+
+
+def test_scanner_allows_fixture_style_client_get_with_testclient_import():
+    """Verify fixture-style client.get() in generated tests passes when TestClient is imported."""
+    code = (
+        "from fastapi.testclient import TestClient\n"
+        "import pytest\n\n"
+        "@pytest.fixture\n"
+        "def client():\n"
+        "    return TestClient(app)\n\n"
+        "def test_clients_endpoint(client):\n"
+        "    response = client.get('/clients/top5')\n"
+        "    assert response.status_code == 200\n"
+    )
+    findings = scan_file("backend/tests/generated/test_fixture.py", code)
+    assert len(findings) == 0, f"Expected 0 findings for fixture client.get(), got: {findings}"
+
+
+def test_scanner_blocks_requests_get_even_with_testclient_import():
+    """Verify requests.get() fails scanner even if TestClient is also imported."""
+    code = (
+        "from fastapi.testclient import TestClient\n"
+        "import requests\n\n"
+        "def test_external_call():\n"
+        "    response = requests.get('https://example.com/api')\n"
+        "    assert response.status_code == 200\n"
+    )
+    findings = scan_file("backend/tests/generated/test_network.py", code)
+    assert len(findings) > 0, "Expected requests.get() to be blocked"
+    assert any(
+        "forbidden" in f.get("reason", "").lower() or "http" in f.get("reason", "").lower()
+        for f in findings
+    )
+
 

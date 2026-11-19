@@ -10,6 +10,7 @@ Flow:
 import difflib
 import hashlib
 import logging
+import re as _re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -164,35 +165,36 @@ def format_stored_files(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 SCHEMA_EXCERPT = (
-    "# Verified Database Schema Columns (from db/*.sql):\n"
-    "# Table 'client_profiles':\n"
-    "#   client_id uuid primary key default gen_random_uuid(),\n"
-    "#   advisor_id uuid not null references public.advisors(id) on delete cascade,\n"
-    "#   pan_hash varchar(64) not null unique,\n"
-    "#   full_name text not null,\n"
-    "#   email text,\n"
-    "#   mobile_number text,\n"
-    "#   risk_profile text not null default 'Unassigned' check (risk_profile in ('Aggressive', 'Moderate', 'Conservative', 'Unassigned')),\n"
-    "#   kyc_status text not null default 'Pending',\n"
-    "#   created_at timestamptz not null default now(),\n"
-    "#   updated_at timestamptz not null default now()\n"
-    "#\n"
-    "# Table 'mutual_fund_holdings':\n"
-    "#   holding_id uuid primary key default gen_random_uuid(),\n"
-    "#   client_id uuid not null references public.client_profiles(client_id) on delete cascade,\n"
-    "#   folio_number text not null,\n"
-    "#   isin varchar(12) not null,\n"
-    "#   amc_code text not null,\n"
-    "#   scheme_name text not null,\n"
-    "#   total_units numeric(16,4) not null default 0,\n"
-    "#   current_nav numeric(12,4) not null default 0,\n"
-    "#   valuation_timestamp timestamptz not null default now(),\n"
-    "#   created_at timestamptz not null default now(),\n"
-    "#   updated_at timestamptz not null default now()\n"
-    "#\n"
-    "# EXACT VALUE/AMOUNT CALCULATION IN app/routers/holdings.py:\n"
-    "# There is NO 'value' or 'amount' column in mutual_fund_holdings!\n"
-    "# Current holding value is computed in Python as: float(item.get('total_units', 0)) * float(item.get('current_nav', 0))\n"
+    "# Verified Database Schema Columns (from db/*.sql):\\n"
+    "# Table 'client_profiles' — exact column names:\\n"
+    "#   client_id, advisor_id, pan_hash, full_name, email, mobile_number,\\n"
+    "#   risk_profile, kyc_status, created_at, updated_at\\n"
+    "#   (NO total_value, NO portfolio_value, NO balance column)\\n"
+    "#\\n"
+    "# Table 'mutual_fund_holdings' — exact column names:\\n"
+    "#   holding_id, client_id, folio_number, isin, amc_code, scheme_name,\\n"
+    "#   total_units, current_nav, valuation_timestamp, created_at, updated_at\\n"
+    "#   (NO 'value', NO 'amount', NO 'holding_value' column)\\n"
+    "#\\n"
+    "# FETCH HOLDINGS FILTERED BY advisor_id AND SUM PER CLIENT IN PYTHON (no GROUP BY, no .error):\\n"
+    "# Step 1 — fetch the advisor's client IDs from client_profiles:\\n"
+    "#   cp_res = supabase.table('client_profiles').select('client_id')\\n"
+    "#            .eq('advisor_id', advisor_id).execute()\\n"
+    "#   if not cp_res.data: return []\\n"
+    "#   client_ids = [r['client_id'] for r in cp_res.data]\\n"
+    "# Step 2 — fetch holdings for those clients (mutual_fund_holdings has no advisor_id column):\\n"
+    "#   h_res = supabase.table('mutual_fund_holdings')\\n"
+    "#           .select('client_id,total_units,current_nav')\\n"
+    "#           .in_('client_id', client_ids).execute()\\n"
+    "#   holdings = h_res.data or []\\n"
+    "# Step 3 — sum per client in Python, sort descending, return top 5:\\n"
+    "#   from collections import defaultdict\\n"
+    "#   totals: dict = defaultdict(float)\\n"
+    "#   for item in holdings:\\n"
+    "#       totals[item['client_id']] += float(item.get('total_units', 0)) * float(item.get('current_nav', 0))\\n"
+    "#   top5 = sorted(totals.items(), key=lambda x: x[1], reverse=True)[:5]\\n"
+    "#   return [{'client_id': cid, 'total_value': val} for cid, val in top5]\\n"
+    "#   NEVER use .error — only check .data\\n"
 )
 
 HOLDINGS_EXCERPT = (
@@ -227,6 +229,239 @@ HOLDINGS_EXCERPT = (
     "#       for item in holdings\n"
     "#   )\n"
 )
+
+
+# ---------------------------------------------------------------------------
+# Exact column sets extracted from db/*.sql (used by the pre-linter checker)
+# ---------------------------------------------------------------------------
+_SCHEMA_COLUMNS: Dict[str, set] = {
+    "mutual_fund_holdings": {
+        "holding_id",
+        "client_id",
+        "folio_number",
+        "isin",
+        "amc_code",
+        "scheme_name",
+        "total_units",
+        "current_nav",
+        "valuation_timestamp",
+        "created_at",
+        "updated_at",
+    },
+    "client_profiles": {
+        "client_id",
+        "advisor_id",
+        "pan_hash",
+        "full_name",
+        "email",
+        "mobile_number",
+        "risk_profile",
+        "kyc_status",
+        "created_at",
+        "updated_at",
+    },
+}
+
+# All known columns across all tables (union)
+_ALL_KNOWN_COLUMNS: set = set().union(*_SCHEMA_COLUMNS.values()) | {
+    # Other tables — keep the checker conservative: only flag names that look
+    # like plausible column references but don't exist anywhere in the schema.
+    "id",
+    "advisor_id",
+    "action_type",
+    "actor",
+    "agent_name",
+    "amount",
+    "as_of_date",
+    "body_text",
+    "branch_name",
+    "channel_source",
+    "check_results",
+    "commission_type",
+    "confidence",
+    "diff_text",
+    "direction",
+    "embedding_vector",
+    "error",
+    "exchange_ref",
+    "expires_at",
+    "files",
+    "finished_at",
+    "input_summary",
+    "intent",
+    "interaction_id",
+    "interaction_sentiment",
+    "is_active",
+    "key_hash",
+    "kyc_status",
+    "last_used_at",
+    "logged_timestamp",
+    "match_confidence",
+    "media_id",
+    "mobile_number",
+    "msg_type",
+    "name",
+    "nav",
+    "opportunity_type",
+    "order_type",
+    "pan_hash",
+    "parent_advisor_id",
+    "payload",
+    "period",
+    "pr_url",
+    "query_embedding",
+    "raw",
+    "raw_content_text",
+    "raw_record",
+    "reason",
+    "request_text",
+    "resolved_at",
+    "result_summary",
+    "risk_profile",
+    "role",
+    "scheme_name",
+    "source",
+    "source_file",
+    "source_id",
+    "source_table",
+    "started_at",
+    "status",
+    "suggested_message",
+    "summary_json",
+    "trail_pct_annual",
+    "txn_date",
+    "txn_id",
+    "txn_type",
+    "units",
+    "updated_at",
+    "upfront_pct",
+    "valuation_timestamp",
+    "value",
+    "wa_message_id",
+}
+
+# Pattern: .select("col1, col2") or .select('col1') — but not .select("*")
+_SELECT_COL_RE = _re.compile(r'\.select\(\s*["\']([^"\']+)["\']')
+# Pattern: .eq("col", …) or .eq('col', …)
+_EQ_COL_RE = _re.compile(r'\.eq\(\s*["\']([^"\']+)["\']')
+# Pattern: item.get("col") — only plain identifiers (no slashes, spaces, commas, dots)
+_GET_COL_RE = _re.compile(r'\.get\(\s*["\']([A-Za-z_][A-Za-z0-9_]*)["\']')
+# Patterns for forbidden attribute access and imports in generated code
+# (b): app.security.X or app.db.X — requires a trailing dot (attribute chain), not bare import
+_APP_ATTR_RE = _re.compile(r"\bapp\.(security|db)\.")
+_BACKEND_APP_IMPORT_RE = _re.compile(r"from\s+backend\.app\b|import\s+backend\.app\b")
+_APP_MAIN_IMPORT_RE = _re.compile(r"from\s+app\.main\b|import\s+app\.main\b")
+
+
+def _check_generated_code(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Deterministic pre-linter check that rejects generated code with a clear repair message.
+
+    Flags (before linters run):
+      (a) References a column not in the db/*.sql schema — via .select(), .eq(), item.get()
+      (b) Uses ``app.security.`` or ``app.db.`` as attribute access on ``app``
+      (c) Imports from ``backend.app``
+      (d) Imports ``app.main`` (especially in a test file)
+    """
+    findings: List[Dict[str, Any]] = []
+    for file_info in files:
+        path = file_info.get("path", "")
+        content = file_info.get("content", "")
+        if not path.endswith(".py") or not content:
+            continue
+
+        lines = content.splitlines()
+        for lineno, line in enumerate(lines, start=1):
+            # (a) Unknown column references
+            for match in _SELECT_COL_RE.finditer(line):
+                for col in _re.split(r"[,\s]+", match.group(1)):
+                    col = col.strip()
+                    if col and col not in _ALL_KNOWN_COLUMNS:
+                        findings.append(
+                            {
+                                "file": path,
+                                "line": lineno,
+                                "reason": (
+                                    f"Schema error: column '{col}' does not exist in any db/*.sql table. "
+                                    f"Use only real column names. "
+                                    f"mutual_fund_holdings columns: holding_id, client_id, folio_number, "
+                                    f"isin, amc_code, scheme_name, total_units, current_nav, "
+                                    f"valuation_timestamp, created_at, updated_at. "
+                                    f"There is no 'value' or 'amount' column; compute value as "
+                                    f"float(item['total_units']) * float(item['current_nav'])."
+                                ),
+                            }
+                        )
+            for match in _EQ_COL_RE.finditer(line):
+                col = match.group(1).strip()
+                if col and col not in _ALL_KNOWN_COLUMNS:
+                    findings.append(
+                        {
+                            "file": path,
+                            "line": lineno,
+                            "reason": (
+                                f"Schema error: column '{col}' does not exist in any db/*.sql table. "
+                                f"Use only real column names."
+                            ),
+                        }
+                    )
+            for match in _GET_COL_RE.finditer(line):
+                col = match.group(1).strip()
+                if col and col not in _ALL_KNOWN_COLUMNS:
+                    findings.append(
+                        {
+                            "file": path,
+                            "line": lineno,
+                            "reason": (
+                                f"Schema error: column '{col}' referenced in item.get() does not "
+                                f"exist in any db/*.sql table."
+                            ),
+                        }
+                    )
+
+            # (b) app.security.X or app.db.X attribute access on app object
+            if _APP_ATTR_RE.search(line):
+                findings.append(
+                    {
+                        "file": path,
+                        "line": lineno,
+                        "reason": (
+                            "Forbidden attribute access: do not use app.security.X or app.db.X. "
+                            "Import verify_api_key with 'from app.security import verify_api_key' "
+                            "and supabase with 'from app.db import supabase'."
+                        ),
+                    }
+                )
+
+            # (c) import from backend.app
+            if _BACKEND_APP_IMPORT_RE.search(line):
+                findings.append(
+                    {
+                        "file": path,
+                        "line": lineno,
+                        "reason": (
+                            "Forbidden import: do not import from 'backend.app'. "
+                            "Use 'from app.X import Y' (e.g. 'from app.security import verify_api_key', "
+                            "'from app.extensions.top_clients.router import router')."
+                        ),
+                    }
+                )
+
+            # (d) import app.main in a test file
+            is_test = "test" in path.lower()
+            if is_test and _APP_MAIN_IMPORT_RE.search(line):
+                findings.append(
+                    {
+                        "file": path,
+                        "line": lineno,
+                        "reason": (
+                            "Forbidden import in test: do not import app.main. "
+                            "Build a standalone FastAPI() with only the new router and use "
+                            "app.dependency_overrides[verify_api_key] = lambda: 'test-advisor'."
+                        ),
+                    }
+                )
+
+    return findings
 
 
 def build_system_prompt() -> str:
@@ -388,32 +623,38 @@ async def run_developer_pipeline(
             ]
             last_files = []
         else:
-            # 3. AST Security Scanner
-            raw_scanner_findings = scan_proposal_files(last_files)
-            # Allow expected framework imports for extensions (app.db for supabase, app.security for verify_api_key)
-            scanner_findings = [
-                f
-                for f in raw_scanner_findings
-                if not (
-                    f.get("reason", "").startswith(
-                        "Forbidden import of framework module:"
-                    )
-                    and any(
-                        mod in f.get("reason", "") for mod in ("app.db", "app.security")
-                    )
-                )
-            ]
-            if scanner_findings:
-                last_findings = [dict(f) for f in scanner_findings]
+            # 2b. Deterministic pre-linter schema / import check
+            schema_findings = _check_generated_code(last_files)
+            if schema_findings:
+                last_findings = schema_findings
             else:
-                # 4. Linters (black, flake8, bandit)
-                linter_findings = run_linters(last_files)
-                if linter_findings:
-                    last_findings = linter_findings
+                # 3. AST Security Scanner
+                raw_scanner_findings = scan_proposal_files(last_files)
+                # Allow expected framework imports for extensions (app.db for supabase, app.security for verify_api_key)
+                scanner_findings = [
+                    f
+                    for f in raw_scanner_findings
+                    if not (
+                        f.get("reason", "").startswith(
+                            "Forbidden import of framework module:"
+                        )
+                        and any(
+                            mod in f.get("reason", "")
+                            for mod in ("app.db", "app.security")
+                        )
+                    )
+                ]
+                if scanner_findings:
+                    last_findings = [dict(f) for f in scanner_findings]
                 else:
-                    # All checks passed!
-                    last_findings = []
-                    break
+                    # 4. Linters (black, flake8, bandit)
+                    linter_findings = run_linters(last_files)
+                    if linter_findings:
+                        last_findings = linter_findings
+                    else:
+                        # All checks passed!
+                        last_findings = []
+                        break
 
         # Self-repair prompt construction (findings only, never code/secrets)
         if attempts < 4:

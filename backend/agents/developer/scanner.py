@@ -143,11 +143,13 @@ class CodeASTVisitor(ast.NodeVisitor):
         filename: str,
         allowed_hosts: Optional[List[str]] = None,
         testclient_vars: Optional[Set[str]] = None,
+        allow_generated_testclient: bool = False,
     ):
         self.filename = filename
         self.allowed_hosts = set(allowed_hosts or DEFAULT_ALLOWED_HOSTS)
         self.findings: List[Finding] = []
         self.testclient_vars: Set[str] = set(testclient_vars or [])
+        self.allow_generated_testclient = allow_generated_testclient
 
     def add_finding(self, line: int, reason: str) -> None:
         self.findings.append(Finding(file=self.filename, line=line, reason=reason))
@@ -346,6 +348,17 @@ class CodeASTVisitor(ast.NodeVisitor):
             node.func.value, "attr", None
         )
 
+        # In files under backend/tests/generated/, do not flag .get/.post/.put/.delete/.request
+        # if the file imports TestClient from fastapi.testclient AND imports none of
+        # requests, httpx, urllib, aiohttp, socket, http.client. Everything else stays blocked.
+        if (
+            self.allow_generated_testclient
+            and attr in {"get", "post", "put", "delete", "request"}
+            and value_name
+            not in {"requests", "httpx", "aiohttp", "urllib", "socket", "http"}
+        ):
+            return
+
         is_http_call = False
 
         http_receivers = {
@@ -463,10 +476,52 @@ def scan_file(
     collector = TestClientCollector()
     collector.visit(tree)
 
+    # Check if file is under backend/tests/generated/
+    norm_path = file_path.replace("\\", "/").strip()
+    is_generated_test = (
+        norm_path.startswith("backend/tests/generated/")
+        or "/backend/tests/generated/" in norm_path
+        or norm_path.startswith("tests/generated/")
+        or "/tests/generated/" in norm_path
+    )
+
+    has_testclient_import = False
+    has_forbidden_network_import = False
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                name = alias.name
+                root = name.split(".")[0]
+                if root in {"requests", "httpx", "urllib", "aiohttp", "socket"}:
+                    has_forbidden_network_import = True
+                elif name == "http.client" or name.startswith("http.client."):
+                    has_forbidden_network_import = True
+        elif isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            root = mod.split(".")[0] if mod else ""
+            if mod == "fastapi.testclient":
+                for alias in node.names:
+                    if alias.name == "TestClient":
+                        has_testclient_import = True
+            if root in {"requests", "httpx", "urllib", "aiohttp", "socket"}:
+                has_forbidden_network_import = True
+            elif mod == "http.client" or mod.startswith("http.client."):
+                has_forbidden_network_import = True
+            elif mod == "http":
+                for alias in node.names:
+                    if alias.name == "client":
+                        has_forbidden_network_import = True
+
+    allow_generated_testclient = (
+        is_generated_test and has_testclient_import and not has_forbidden_network_import
+    )
+
     visitor = CodeASTVisitor(
         filename=file_path,
         allowed_hosts=allowed_hosts,
         testclient_vars=collector.testclient_vars,
+        allow_generated_testclient=allow_generated_testclient,
     )
     visitor.visit(tree)
     return visitor.findings
