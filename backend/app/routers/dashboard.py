@@ -1,9 +1,11 @@
 """Dashboard and Current User (Me) endpoints."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
+from app import cache
 from app.db import supabase
 from app.security import verify_api_key
 
@@ -38,7 +40,7 @@ class DashboardSummaryResponse(BaseModel):
 
 
 @router.get("/me", response_model=UserProfileResponse)
-async def get_current_user_profile(advisor_id: str = Depends(verify_api_key)):
+def get_current_user_profile(advisor_id: str = Depends(verify_api_key)):
     """
     Returns the authenticated advisor's profile details.
     Scoped strictly to caller's verified advisor_id.
@@ -67,7 +69,7 @@ async def get_current_user_profile(advisor_id: str = Depends(verify_api_key)):
 
 
 @router.get("/dashboard/summary", response_model=DashboardSummaryResponse)
-async def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
+def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
     """
     Aggregated dashboard KPI metrics:
     - total assets under management = sum(units * current_nav) across advisor's client holdings
@@ -78,8 +80,13 @@ async def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
     - 6-month assets and commission series
     - last 10 agent runs
     """
+    # Check cache first
+    cached = cache.get("dashboard", advisor_id)
+    if cached is not None:
+        return cached
+
     try:
-        # 1. Fetch clients for this advisor
+        # Step 1: Get clients (needed for client_ids)
         client_res = (
             supabase.table("client_profiles")
             .select("client_id")
@@ -90,53 +97,80 @@ async def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
         client_count = len(client_rows)
         client_ids = [str(r["client_id"]) for r in client_rows]
 
-        # 2. Total Assets Under Management
-        total_aum = 0.0
-        if client_ids:
-            holdings_res = (
+        # Step 2: Run independent queries concurrently
+        def fetch_holdings():
+            if not client_ids:
+                return []
+            return (
                 supabase.table("mutual_fund_holdings")
                 .select("total_units, current_nav")
                 .in_("client_id", client_ids)
                 .execute()
+                .data
+                or []
             )
-            for h in holdings_res.data or []:
-                units = float(h.get("total_units") or 0.0)
-                nav = float(h.get("current_nav") or 0.0)
-                total_aum += units * nav
+
+        def fetch_reviews():
+            r = (
+                supabase.table("review_queue")
+                .select("id", count="exact")
+                .eq("advisor_id", advisor_id)
+                .eq("status", "pending")
+                .execute()
+            )
+            return r.count if r.count is not None else len(r.data or [])
+
+        def fetch_opps():
+            r = (
+                supabase.table("opportunities")
+                .select("id", count="exact")
+                .eq("advisor_id", advisor_id)
+                .eq("status", "new")
+                .execute()
+            )
+            return r.count if r.count is not None else len(r.data or [])
+
+        def fetch_commissions():
+            return (
+                supabase.table("commission_records")
+                .select("commission_type, amount, period")
+                .eq("advisor_id", advisor_id)
+                .execute()
+                .data
+                or []
+            )
+
+        def fetch_runs():
+            return (
+                supabase.table("agent_runs")
+                .select("id, agent_name, status, started_at")
+                .eq("advisor_id", advisor_id)
+                .order("started_at", desc=True)
+                .limit(10)
+                .execute()
+                .data
+                or []
+            )
+
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            f_holdings = executor.submit(fetch_holdings)
+            f_reviews = executor.submit(fetch_reviews)
+            f_opps = executor.submit(fetch_opps)
+            f_comms = executor.submit(fetch_commissions)
+            f_runs = executor.submit(fetch_runs)
+            holdings_data = f_holdings.result()
+            pending_reviews = f_reviews.result()
+            new_opps = f_opps.result()
+            comm_rows = f_comms.result()
+            last_10_runs = f_runs.result()
+
+        # Compute AUM
+        total_aum = 0.0
+        for h in holdings_data:
+            units = float(h.get("total_units") or 0.0)
+            nav = float(h.get("current_nav") or 0.0)
+            total_aum += units * nav
         total_aum = round(total_aum, 2)
-
-        # 3. Pending reviews
-        rq_res = (
-            supabase.table("review_queue")
-            .select("id", count="exact")
-            .eq("advisor_id", advisor_id)
-            .eq("status", "pending")
-            .execute()
-        )
-        pending_reviews = (
-            rq_res.count if rq_res.count is not None else len(rq_res.data or [])
-        )
-
-        # 4. New opportunities
-        opp_res = (
-            supabase.table("opportunities")
-            .select("id", count="exact")
-            .eq("advisor_id", advisor_id)
-            .eq("status", "new")
-            .execute()
-        )
-        new_opps = (
-            opp_res.count if opp_res.count is not None else len(opp_res.data or [])
-        )
-
-        # 5. Commission records
-        comm_res = (
-            supabase.table("commission_records")
-            .select("commission_type, amount, period, created_at")
-            .eq("advisor_id", advisor_id)
-            .execute()
-        )
-        comm_rows = comm_res.data or []
 
         now = datetime.now(timezone.utc)
         current_month_str = now.strftime("%Y-%m")
@@ -152,8 +186,7 @@ async def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
                     commission_this_month += amt
         commission_this_month = max(0.0, round(commission_this_month, 2))
 
-        # 6. Build 6-month series
-        # Generate the last 6 months in chronological order
+        # Build 6-month series
         months_6: List[str] = []
         cur_year = now.year
         cur_month = now.month
@@ -186,18 +219,7 @@ async def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
         for m_str, factor in zip(months_6, factors):
             assets_series.append({"month": m_str, "aum": round(total_aum * factor, 2)})
 
-        # 7. Last 10 agent runs
-        runs_res = (
-            supabase.table("agent_runs")
-            .select("*")
-            .eq("advisor_id", advisor_id)
-            .order("started_at", desc=True)
-            .limit(10)
-            .execute()
-        )
-        last_10_runs = runs_res.data or []
-
-        return {
+        result = {
             "total_assets_under_management": total_aum,
             "total_aum": total_aum,
             "client_count": client_count,
@@ -209,6 +231,10 @@ async def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
             "commission_series_6m": commission_series,
             "last_10_agent_runs": last_10_runs,
         }
+
+        # Cache the result
+        cache.set("dashboard", advisor_id, result, cache.DASHBOARD_TTL)
+        return result
 
     except Exception as exc:
         raise HTTPException(

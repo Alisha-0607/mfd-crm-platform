@@ -162,6 +162,28 @@ export interface WhatsAppMessage {
   status: string;
   error?: string;
   created_at: string;
+  image_base64?: string;
+  caption?: string;
+  buttons?: Array<{ id: string; title: string }>;
+}
+
+export interface WhatsAppSimulateReply {
+  type?: string;
+  text?: string;
+  caption?: string;
+  image_base64?: string;
+  body_text?: string;
+  buttons?: Array<{ id: string; title: string }>;
+}
+
+export interface WhatsAppSimulateResponse {
+  client_id?: string;
+  advisor_id?: string;
+  is_registered: boolean;
+  intent?: string;
+  status: string;
+  response_text: string;
+  replies: WhatsAppSimulateReply[];
 }
 
 export interface WhatsAppConversation {
@@ -199,7 +221,7 @@ export interface DashboardSummary {
 export interface DeveloperProposal {
   id: string;
   request_text: string;
-  status: "pending_review" | "approved" | "rejected" | "merged" | "failed";
+  status: "pending_review" | "approved" | "rejected" | "merged" | "failed" | string;
   attempts: number;
   branch_name?: string;
   pr_url?: string;
@@ -208,7 +230,11 @@ export interface DeveloperProposal {
     lint?: boolean;
     tests?: boolean;
     security?: boolean;
+    report?: string;
+    rejection_reason?: string;
+    [key: string]: any;
   };
+  rejection_reason?: string;
   created_at?: string;
 }
 

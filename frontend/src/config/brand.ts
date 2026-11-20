@@ -1,5 +1,5 @@
-export const APP_NAME = "Your App Name";
-export const TAGLINE = "The AI-Native Workspace for Modern Mutual Fund Distributors";
+export const APP_NAME = "Anvesh";
+export const TAGLINE = "AI-Native Wealth & Enterprise Support Hub";
 
 export const AGENT_NAMES = {
   auditor: "AgentAuditor",
@@ -10,10 +10,20 @@ export const AGENT_NAMES = {
 } as const;
 
 export const BRAND_COLORS = {
-  ink: "#190019",
-  indigo: "#2B124C",
-  plum: "#522B5B",
-  mauve: "#854F6C",
-  rose: "#DFB6B2",
-  cream: "#FBE4D8",
+  ink: "#111111",
+  page: "#EFEBFF",
+  surface: "#FFFFFF",
+  lime: "#D7F23C",
+  purple: "#7B5CFA",
+  lightPurple: "#E4DDFF",
+  yellow: "#FFE9A8",
+  peach: "#FFD9C7",
+  teal: "#2DD4BF",
+  muted: "#6B6B7B",
+  // Legacy aliases
+  indigo: "#7B5CFA",
+  plum: "#7B5CFA",
+  mauve: "#6B6B7B",
+  rose: "#FFD9C7",
+  cream: "#FFE9A8",
 } as const;

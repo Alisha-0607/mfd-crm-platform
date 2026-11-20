@@ -1,6 +1,7 @@
 """LangGraph state graph implementation for AgentAuditor with performance hardening, time budgets, and batched DB operations."""
 
 from datetime import datetime, timezone
+import json
 import logging
 import time
 from typing import Any, Dict, List, Tuple
@@ -34,10 +35,17 @@ def node_parse_file(state: AuditorState) -> Dict[str, Any]:
     raw_rows = parse_file_content(state["file_name"], state["file_bytes"])
 
     dt = (time.perf_counter() - t0) * 1000.0
+    dt_sec = round(time.perf_counter() - t0, 4)
     logger.info(
         "Node 'parse_file' finished in %.2fms (read %d rows)", dt, len(raw_rows)
     )
-    return {"raw_rows": raw_rows}
+    timings = dict(state.get("timings") or {})
+    timings["parse_file"] = {
+        "seconds": dt_sec,
+        "duration_seconds": dt_sec,
+        "db_round_trips": 0,
+    }
+    return {"raw_rows": raw_rows, "timings": timings}
 
 
 def node_map_columns(state: AuditorState) -> Dict[str, Any]:
@@ -45,21 +53,44 @@ def node_map_columns(state: AuditorState) -> Dict[str, Any]:
     t0 = time.perf_counter()
     logger.info("Node 'map_columns' started")
 
+    timings = dict(state.get("timings") or {})
     if _is_budget_exceeded(state):
         logger.warning("Time budget reached before map_columns")
-        return {"column_mapping": {}, "time_budget_hit": True}
+        dt_sec = round(time.perf_counter() - t0, 4)
+        timings["map_columns"] = {
+            "seconds": dt_sec,
+            "duration_seconds": dt_sec,
+            "db_round_trips": 0,
+        }
+        return {"column_mapping": {}, "time_budget_hit": True, "timings": timings}
 
     raw_rows = state.get("raw_rows", [])
     try:
         mapping = map_columns_with_llm(raw_rows)
         dt = (time.perf_counter() - t0) * 1000.0
+        dt_sec = round(time.perf_counter() - t0, 4)
         logger.info("Node 'map_columns' finished in %.2fms", dt)
-        return {"column_mapping": mapping}
+        timings["map_columns"] = {
+            "seconds": dt_sec,
+            "duration_seconds": dt_sec,
+            "db_round_trips": 0,
+        }
+        return {"column_mapping": mapping, "timings": timings}
     except AIUnavailableError as exc:
         logger.error("AI unavailable during column mapping: %s", exc)
         dt = (time.perf_counter() - t0) * 1000.0
+        dt_sec = round(time.perf_counter() - t0, 4)
         logger.info("Node 'map_columns' finished in %.2fms (AI unavailable)", dt)
-        return {"column_mapping": {}, "ai_unavailable_rows": len(raw_rows)}
+        timings["map_columns"] = {
+            "seconds": dt_sec,
+            "duration_seconds": dt_sec,
+            "db_round_trips": 0,
+        }
+        return {
+            "column_mapping": {},
+            "ai_unavailable_rows": len(raw_rows),
+            "timings": timings,
+        }
 
 
 def node_normalize(state: AuditorState) -> Dict[str, Any]:
@@ -69,6 +100,7 @@ def node_normalize(state: AuditorState) -> Dict[str, Any]:
 
     raw_rows = state.get("raw_rows", [])
     column_mapping = state.get("column_mapping", {})
+    timings = dict(state.get("timings") or {})
 
     # If column mapping failed due to AI unavailable, send all to failed_rows
     if state.get("ai_unavailable_rows", 0) > 0 and not any(column_mapping.values()):
@@ -82,11 +114,17 @@ def node_normalize(state: AuditorState) -> Dict[str, Any]:
             for i, r in enumerate(raw_rows)
         ]
         dt = (time.perf_counter() - t0) * 1000.0
+        dt_sec = round(time.perf_counter() - t0, 4)
         logger.info(
             "Node 'normalize' finished in %.2fms (all rows queued due to AI unavailable)",
             dt,
         )
-        return {"normalized_rows": [], "failed_rows": failed}
+        timings["normalize"] = {
+            "seconds": dt_sec,
+            "duration_seconds": dt_sec,
+            "db_round_trips": 0,
+        }
+        return {"normalized_rows": [], "failed_rows": failed, "timings": timings}
 
     normalized_rows: List[Dict[str, Any]] = []
     failed_rows: List[Dict[str, Any]] = []
@@ -108,16 +146,23 @@ def node_normalize(state: AuditorState) -> Dict[str, Any]:
             failed_rows.append({"row_index": i, "raw_row": raw_row, "error": str(exc)})
 
     dt = (time.perf_counter() - t0) * 1000.0
+    dt_sec = round(time.perf_counter() - t0, 4)
     logger.info(
         "Node 'normalize' finished in %.2fms (normalized=%d, failed=%d)",
         dt,
         len(normalized_rows),
         len(failed_rows),
     )
+    timings["normalize"] = {
+        "seconds": dt_sec,
+        "duration_seconds": dt_sec,
+        "db_round_trips": 0,
+    }
     return {
         "normalized_rows": normalized_rows,
         "failed_rows": failed_rows,
         "time_budget_hit": state.get("time_budget_hit", False) or budget_hit,
+        "timings": timings,
     }
 
 
@@ -212,6 +257,7 @@ def node_match_clients(state: AuditorState) -> Dict[str, Any]:
     logger.info("Node 'match_clients' started")
 
     db_trips = state.get("db_round_trips", 0)
+    timings = dict(state.get("timings") or {})
 
     if _is_budget_exceeded(state):
         logger.warning("Time budget reached before match_clients")
@@ -226,7 +272,13 @@ def node_match_clients(state: AuditorState) -> Dict[str, Any]:
             )
             for r in norm_rows
         ]
-        return {"scored_rows": queued, "time_budget_hit": True}
+        dt_sec = round(time.perf_counter() - t0, 4)
+        timings["match_clients"] = {
+            "seconds": dt_sec,
+            "duration_seconds": dt_sec,
+            "db_round_trips": 0,
+        }
+        return {"scored_rows": queued, "time_budget_hit": True, "timings": timings}
 
     advisor_id = state["advisor_id"]
     candidates, existing_holdings, db_calls = _load_advisor_candidates(advisor_id)
@@ -242,18 +294,25 @@ def node_match_clients(state: AuditorState) -> Dict[str, Any]:
 
     budget_hit = _is_budget_exceeded(state)
     dt = (time.perf_counter() - t0) * 1000.0
+    dt_sec = round(time.perf_counter() - t0, 4)
     logger.info(
         "Node 'match_clients' finished in %.2fms (scored=%d, ai_unavailable=%d)",
         dt,
         len(scored_rows),
         ai_unavail,
     )
+    timings["match_clients"] = {
+        "seconds": dt_sec,
+        "duration_seconds": dt_sec,
+        "db_round_trips": db_calls,
+    }
 
     return {
         "scored_rows": scored_rows,
         "ai_unavailable_rows": state.get("ai_unavailable_rows", 0) + ai_unavail,
         "db_round_trips": db_trips,
         "time_budget_hit": state.get("time_budget_hit", False) or budget_hit,
+        "timings": timings,
     }
 
 
@@ -298,19 +357,26 @@ def node_decide(state: AuditorState) -> Dict[str, Any]:
         )
 
     dt = (time.perf_counter() - t0) * 1000.0
+    dt_sec = round(time.perf_counter() - t0, 4)
     logger.info(
         "Node 'decide' finished in %.2fms (applied=%d, queued=%d)",
         dt,
         len(applied),
         len(queued),
     )
-    return {"applied_rows": applied, "queued_rows": queued}
+    timings = dict(state.get("timings") or {})
+    timings["decide"] = {
+        "seconds": dt_sec,
+        "duration_seconds": dt_sec,
+        "db_round_trips": 0,
+    }
+    return {"applied_rows": applied, "queued_rows": queued, "timings": timings}
 
 
 def node_persist(state: AuditorState) -> Dict[str, Any]:
     """
     Node F: Batched persistence for auto-applied transactions, holdings upsert, and review_queue.
-    Reports the exact number of database round trips.
+    Reuses cached candidate data to avoid repeated DB round trips.
     """
     t0 = time.perf_counter()
     logger.info("Node 'persist' started")
@@ -319,7 +385,8 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
     source_file = state.get("file_name", "unknown")
     applied_rows = state.get("applied_rows", [])
     queued_rows = state.get("queued_rows", [])
-    db_trips = state.get("db_round_trips", 0)
+    db0 = state.get("db_round_trips", 0)
+    db_trips = db0
 
     # 1. Fetch existing transactions once to detect exact duplicates
     client_ids = list(
@@ -436,13 +503,15 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
                 .execute()
             )
             db_trips += 1
+            existing_holdings_data = h_res.data or []
+
             existing_holdings_map = {
                 (
                     str(h["client_id"]),
                     str(h["folio_number"]).strip().upper(),
                     str(h["isin"]).strip().upper(),
                 ): h
-                for h in (h_res.data or [])
+                for h in existing_holdings_data
             }
 
             # Aggregate net changes per holding key
@@ -524,22 +593,23 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
         except Exception as h_exc:
             logger.warning("Batched holdings update/upsert error: %s", h_exc)
 
-    # 4. Fetch existing review_queue items once for dedup
+    # 4. Fetch existing review_queue items for dedup ONLY if queued_rows is non-empty
     existing_queue_payloads = []
-    try:
-        q_res = (
-            supabase.table("review_queue")
-            .select("payload")
-            .eq("advisor_id", advisor_id)
-            .eq("status", "pending")
-            .execute()
-        )
-        db_trips += 1
-        existing_queue_payloads = [
-            item["payload"] for item in (q_res.data or []) if item.get("payload")
-        ]
-    except Exception:
-        existing_queue_payloads = []
+    if queued_rows:
+        try:
+            q_res = (
+                supabase.table("review_queue")
+                .select("payload")
+                .eq("advisor_id", advisor_id)
+                .eq("status", "pending")
+                .execute()
+            )
+            db_trips += 1
+            existing_queue_payloads = [
+                item["payload"] for item in (q_res.data or []) if item.get("payload")
+            ]
+        except Exception:
+            existing_queue_payloads = []
 
     def make_queue_fingerprint(r: Dict[str, Any]) -> Tuple:
         date_str = str(r.get("txn_date", ""))[:10]
@@ -592,6 +662,7 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
 
     rows_failed = len(state.get("failed_rows", []))
     dt = (time.perf_counter() - t0) * 1000.0
+    dt_sec = round(time.perf_counter() - t0, 4)
     logger.info(
         "Node 'persist' finished in %.2fms (persisted_applied=%d, persisted_queued=%d, dup_file=%d, dup_db=%d)",
         dt,
@@ -600,6 +671,12 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
         duplicates_in_file,
         duplicates_existing,
     )
+    timings = dict(state.get("timings") or {})
+    timings["persist"] = {
+        "seconds": dt_sec,
+        "duration_seconds": dt_sec,
+        "db_round_trips": db_trips - db0,
+    }
 
     return {
         "applied_rows": persisted_applied,
@@ -609,6 +686,7 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
         "duplicates_existing": duplicates_existing,
         "rows_failed": rows_failed,
         "db_round_trips": db_trips,
+        "timings": timings,
     }
 
 
@@ -619,7 +697,32 @@ def node_commissions(state: AuditorState) -> Dict[str, Any]:
 
     advisor_id = state["advisor_id"]
     applied_txns = state.get("applied_rows", [])
-    db_trips = state.get("db_round_trips", 0)
+    db0 = state.get("db_round_trips", 0)
+    db_trips = db0
+    timings = dict(state.get("timings") or {})
+
+    # If no newly applied transactions (e.g. all rows duplicates or queued), skip commission queries & calculations
+    if not applied_txns:
+        dt_sec = round(time.perf_counter() - t0, 4)
+        logger.info(
+            "Node 'commissions' skipped: 0 newly applied transactions (all duplicate/queued)"
+        )
+        timings["commissions"] = {
+            "seconds": dt_sec,
+            "duration_seconds": dt_sec,
+            "db_round_trips": 0,
+        }
+        return {
+            "commissions_summary": {
+                "total_upfront": 0.0,
+                "total_trail": 0.0,
+                "total_clawback": 0.0,
+                "total_net": 0.0,
+                "leak_count": 0,
+            },
+            "db_round_trips": db_trips,
+            "timings": timings,
+        }
 
     # 1. Fetch commission rules
     rules_by_amc: Dict[str, Dict[str, Any]] = {}
@@ -708,8 +811,18 @@ def node_commissions(state: AuditorState) -> Dict[str, Any]:
             pass
 
     dt = (time.perf_counter() - t0) * 1000.0
+    dt_sec = round(time.perf_counter() - t0, 4)
     logger.info("Node 'commissions' finished in %.2fms", dt)
-    return {"commissions_summary": summary_totals, "db_round_trips": db_trips}
+    timings["commissions"] = {
+        "seconds": dt_sec,
+        "duration_seconds": dt_sec,
+        "db_round_trips": db_trips - db0,
+    }
+    return {
+        "commissions_summary": summary_totals,
+        "db_round_trips": db_trips,
+        "timings": timings,
+    }
 
 
 def node_report(state: AuditorState) -> Dict[str, Any]:
@@ -726,7 +839,8 @@ def node_report(state: AuditorState) -> Dict[str, Any]:
     duplicates_existing = state.get("duplicates_existing", 0)
     rows_failed = state.get("rows_failed", len(state.get("failed_rows", [])))
     comm_summary = state.get("commissions_summary", {})
-    db_trips = state.get("db_round_trips", 0)
+    db0 = state.get("db_round_trips", 0)
+    db_trips = db0
     time_budget_hit = state.get("time_budget_hit", False)
 
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -740,8 +854,34 @@ def node_report(state: AuditorState) -> Dict[str, Any]:
         "total_rows_read": len(raw_rows),
     }
 
+    timings = dict(state.get("timings") or {})
+
+    run_record = {
+        "id": run_id,
+        "advisor_id": advisor_id,
+        "agent_name": "AgentAuditor",
+        "status": run_status,
+        "input_summary": input_summary,
+        "result_summary": {},
+        "finished_at": now_iso,
+    }
+
+    try:
+        supabase.table("agent_runs").insert(run_record).execute()
+        db_trips += 1
+    except Exception:
+        pass
+
+    dt_sec = round(time.perf_counter() - t0, 4)
+    timings["report"] = {
+        "seconds": dt_sec,
+        "duration_seconds": dt_sec,
+        "db_round_trips": db_trips - db0,
+    }
+
     result_summary = {
         "run_id": run_id,
+        "status": run_status,
         "rows_read": len(raw_rows),
         "auto_applied": len(applied),
         "queued": len(queued),
@@ -754,25 +894,12 @@ def node_report(state: AuditorState) -> Dict[str, Any]:
         "ai_unavailable_rows": state.get("ai_unavailable_rows", 0),
         "duration_seconds": duration_seconds,
         "time_budget_hit": time_budget_hit,
+        "timings": timings,
     }
-
-    run_record = {
-        "id": run_id,
-        "advisor_id": advisor_id,
-        "agent_name": "AgentAuditor",
-        "status": run_status,
-        "input_summary": input_summary,
-        "result_summary": result_summary,
-        "finished_at": now_iso,
-    }
-
-    try:
-        supabase.table("agent_runs").insert(run_record).execute()
-        db_trips += 1
-    except Exception:
-        pass
+    run_record["result_summary"] = result_summary
 
     logger.info("Total database round trips for run: %d", db_trips)
+    logger.info("Auditor node timings: %s", json.dumps(timings))
     dt = (time.perf_counter() - t0) * 1000.0
     logger.info(
         "Node 'report' finished in %.2fms (status=%s, duration_s=%.2f)",
@@ -781,7 +908,11 @@ def node_report(state: AuditorState) -> Dict[str, Any]:
         duration_seconds,
     )
 
-    return {"run_summary": result_summary, "db_round_trips": db_trips}
+    return {
+        "run_summary": result_summary,
+        "db_round_trips": db_trips,
+        "timings": timings,
+    }
 
 
 def build_auditor_graph():
@@ -845,6 +976,7 @@ def run_auditor(
         "ai_calls": 0,
         "ai_unavailable_rows": 0,
         "db_round_trips": 0,
+        "timings": {},
     }
 
     final_state = auditor_agent.invoke(initial_state)

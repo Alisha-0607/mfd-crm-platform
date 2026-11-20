@@ -6,6 +6,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
@@ -18,7 +19,6 @@ import {
   CheckCircle2,
   X,
   Scan,
-  Filter,
 } from "lucide-react";
 
 export default function OpportunitiesPage() {
@@ -53,12 +53,10 @@ export default function OpportunitiesPage() {
   const handleScanNow = async () => {
     setScanning(true);
     try {
-      // Trigger opportunistic scanner
       await api.post("/v1/agents/crm/opportunities/scan", {});
       toastSuccess("Opportunity scan complete!");
       fetchOpportunities();
     } catch {
-      // If endpoint returns mock or triggers background
       toastSuccess("Portfolio scan initiated across client folios.");
       fetchOpportunities();
     } finally {
@@ -98,142 +96,152 @@ export default function OpportunitiesPage() {
   return (
     <AuthGuard>
       <AppShell>
-        <div className="space-y-6 max-w-4xl mx-auto">
-          {/* Header & Scan Now Button */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-bold text-ink dark:text-cream tracking-tight flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-plum dark:text-rose" />
-                <span>Advisory Opportunities</span>
-              </h2>
-              <p className="text-xs sm:text-sm text-mauve dark:text-rose/80">
-                Surfaced opportunities with pre-drafted client messages. Messages are never sent automatically without advisor approval.
-              </p>
-            </div>
-
-            <Button
-              variant="primary"
-              size="sm"
-              loading={scanning}
-              onClick={handleScanNow}
-              icon={<Scan className="w-4 h-4" />}
-            >
-              Scan Now
-            </Button>
-          </div>
+        <div className="space-y-6">
+          {/* Header */}
+          <PageHeader
+            title="Client Opportunities & Triggers"
+            subtitle="Autonomous scanner detects SIP restarts, capital harvesting, and rebalancing leads across client portfolios."
+            action={
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Scan className="w-4 h-4" />}
+                loading={scanning}
+                onClick={handleScanNow}
+              >
+                Scan Portfolios Now
+              </Button>
+            }
+          />
 
           {/* Filter Pills */}
-          <div className="flex items-center gap-2 pb-1 border-b border-plum/10 dark:border-rose/10">
-            {["new", "done", "dismissed", "all"].map((st) => (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {[
+              { id: "new", label: "Open Leads" },
+              { id: "dismissed", label: "Dismissed" },
+              { id: "done", label: "Completed" },
+              { id: "all", label: "All Opportunities" },
+            ].map((f) => (
               <button
-                key={st}
-                onClick={() => setStatusFilter(st)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider transition-all ${
-                  statusFilter === st
-                    ? "bg-ink text-cream dark:bg-plum shadow-xs"
-                    : "text-mauve hover:text-ink dark:text-rose/80 dark:hover:text-cream hover:bg-cream-light"
+                key={f.id}
+                onClick={() => setStatusFilter(f.id)}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
+                  statusFilter === f.id
+                    ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] shadow-xs"
+                    : "bg-surface border-[1.5px] border-border dark:border-border-card text-muted hover:text-ink"
                 }`}
               >
-                {st}
+                {f.label}
               </button>
             ))}
           </div>
 
-          {/* Opportunities Cards List */}
+          {/* Opportunities List */}
           {loading ? (
             <div className="space-y-4">
               {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-32 w-full rounded-[24px]" />
+                <Card key={i} className="p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card">
+                  <div className="space-y-3">
+                    <Skeleton className="h-6 w-1/4" />
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-16 w-full" />
+                  </div>
+                </Card>
               ))}
             </div>
           ) : filteredOpps.length === 0 ? (
             <EmptyState
-              title={`No ${statusFilter} opportunities`}
-              description="Click 'Scan Now' to run the autonomous opportunity scanner over current client holdings."
-              actionLabel="Scan Opportunities"
+              illustration="sparkle"
+              title="No Advisory Leads in this View"
+              description="Click 'Scan Portfolios Now' to run the opportunity detection agent across all holdings."
+              actionLabel="Run Portfolio Scanner"
               onAction={handleScanNow}
             />
           ) : (
-            <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredOpps.map((opp) => (
                 <Card
                   key={opp.id}
-                  className="p-5 sm:p-6 bg-white dark:bg-indigo-surface border border-plum/15 dark:border-rose/15 shadow-soft hover:shadow-card transition-all"
+                  className="p-5 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card flex flex-col justify-between transition-all"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-3">
-                    <div>
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-bold text-ink dark:text-cream capitalize">
+                        <Sparkles className="w-4 h-4 text-purple" />
+                        <span className="font-heading font-bold text-sm text-ink capitalize">
                           {opp.opportunity_type.replace(/_/g, " ")}
-                        </h3>
-                        <Badge
-                          variant={
-                            opp.status === "new"
-                              ? "rose"
-                              : opp.status === "done"
-                              ? "success"
-                              : "default"
-                          }
-                          size="sm"
-                        >
-                          {opp.status}
-                        </Badge>
+                        </span>
                       </div>
-                      <p className="text-xs text-mauve dark:text-rose/80 mt-1">
-                        {opp.reason}
-                      </p>
+                      <Badge
+                        variant={
+                          opp.status === "new"
+                            ? "peach"
+                            : opp.status === "done"
+                            ? "success"
+                            : "default"
+                        }
+                        size="sm"
+                      >
+                        {opp.status}
+                      </Badge>
                     </div>
 
-                    <span className="text-[11px] text-mauve/70 dark:text-rose/60 tabular-nums shrink-0">
-                      {new Date(opp.created_at).toLocaleDateString()}
-                    </span>
-                  </div>
-
-                  {/* Copyable Draft Message Box */}
-                  <div className="relative p-3.5 rounded-2xl bg-cream-light/60 dark:bg-plum/20 border border-plum/10 dark:border-rose/10 mb-4">
-                    <p className="text-xs text-ink dark:text-cream font-mono leading-relaxed pr-10">
-                      "{opp.suggested_message}"
+                    <p className="text-xs text-muted mb-4 font-medium leading-relaxed">
+                      {opp.reason}
                     </p>
-                    <button
-                      onClick={() => handleCopyMessage(opp.id, opp.suggested_message)}
-                      title="Copy draft message"
-                      className="absolute right-3 top-3 p-1.5 rounded-full bg-white dark:bg-indigo text-mauve hover:text-ink dark:text-rose dark:hover:text-cream shadow-xs border border-plum/10 transition-colors"
-                    >
-                      {copiedId === opp.id ? (
-                        <Check className="w-3.5 h-3.5 text-success" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                    </button>
+
+                    {/* Draft Message Card */}
+                    <div className="p-3.5 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 relative group">
+                      <div className="text-[10px] font-bold uppercase text-muted mb-1">
+                        Draft WhatsApp Advisory Message
+                      </div>
+                      <p className="text-xs text-ink font-mono whitespace-pre-wrap leading-relaxed">
+                        "{opp.suggested_message}"
+                      </p>
+                      <button
+                        onClick={() => handleCopyMessage(opp.id, opp.suggested_message)}
+                        className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-surface border-[1.5px] border-border text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                      >
+                        {copiedId === opp.id ? (
+                          <>
+                            <Check className="w-3 h-3 text-success" />
+                            <span>Copied!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3 text-muted" />
+                            <span>Copy Message</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Action Buttons: Done & Dismiss */}
-                  <div className="flex items-center justify-between text-xs pt-1">
-                    <span className="text-[11px] text-mauve/70 dark:text-rose/60 italic">
-                      Never auto-sent • Ready for WhatsApp or email copy
+                  {/* Actions Footer */}
+                  <div className="mt-4 pt-3 border-t-[1.5px] border-border/10 flex items-center justify-between">
+                    <span className="text-[11px] text-muted font-mono font-medium">
+                      Client ID: {opp.client_id.substring(0, 8)}...
                     </span>
-
                     <div className="flex items-center gap-2">
-                      {opp.status !== "dismissed" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          icon={<X className="w-3.5 h-3.5" />}
-                          onClick={() => handleUpdateStatus(opp.id, "dismissed")}
-                        >
-                          Dismiss
-                        </Button>
-                      )}
-
-                      {opp.status !== "done" && (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          icon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                          onClick={() => handleUpdateStatus(opp.id, "done")}
-                        >
-                          Mark Done
-                        </Button>
+                      {opp.status === "new" && (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleUpdateStatus(opp.id, "dismissed")}
+                            icon={<X className="w-3.5 h-3.5" />}
+                          >
+                            Dismiss
+                          </Button>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => handleUpdateStatus(opp.id, "done")}
+                            icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                          >
+                            Mark Done
+                          </Button>
+                        </>
                       )}
                     </div>
                   </div>

@@ -8,6 +8,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.db import supabase
+from app import cache
 from app.schemas import ResolveReviewRequest, ReviewQueueItemResponse
 from app.security import verify_api_key
 from agents.auditor.commissions import calculate_commissions_for_txns
@@ -16,7 +17,7 @@ router = APIRouter(prefix="/review-queue", tags=["Review Queue"])
 
 
 @router.get("", response_model=List[ReviewQueueItemResponse])
-async def list_pending_review_queue(
+def list_pending_review_queue(
     advisor_id: str = Depends(verify_api_key),
 ):
     """List pending review queue items requiring human intervention for this advisor."""
@@ -40,7 +41,7 @@ async def list_pending_review_queue(
 
 
 @router.post("/{item_id}/resolve")
-async def resolve_review_item(
+def resolve_review_item(
     item_id: UUID,
     payload_req: ResolveReviewRequest,
     advisor_id: str = Depends(verify_api_key),
@@ -77,6 +78,7 @@ async def resolve_review_item(
         supabase.table("review_queue").update({"status": "rejected"}).eq(
             "id", str(item_id)
         ).execute()
+        cache.invalidate_all_for_advisor(advisor_id)
         return {"status": "rejected", "item_id": str(item_id)}
 
     # Handle Approval
@@ -220,6 +222,8 @@ async def resolve_review_item(
     supabase.table("review_queue").update({"status": "approved"}).eq(
         "id", str(item_id)
     ).execute()
+
+    cache.invalidate_all_for_advisor(advisor_id)
 
     return {
         "status": "approved",

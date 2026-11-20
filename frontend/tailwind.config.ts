@@ -10,69 +10,118 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        page: "var(--page-bg)",
+        surface: {
+          DEFAULT: "var(--surface-bg)",
+          raised: "var(--surface-raised)",
+        },
         ink: {
-          DEFAULT: "#190019",
-          50: "#361236",
-          100: "#2B124C",
-          800: "#140014",
-          900: "#0D000D",
+          DEFAULT: "var(--ink)",
+          50: "var(--surface-raised)",
+          100: "var(--text-muted)",
+          800: "var(--ink)",
+          900: "var(--ink)",
         },
-        indigo: {
-          DEFAULT: "#2B124C",
-          surface: "#240E40",
-          card: "#34175B",
+        muted: {
+          DEFAULT: "var(--text-muted)",
         },
-        plum: {
-          DEFAULT: "#522B5B",
-          surface: "#44234C",
-          hover: "#62356D",
+        border: {
+          DEFAULT: "var(--border-color)",
+          card: "var(--border-card)",
+          muted: "var(--border-muted)",
         },
-        mauve: {
-          DEFAULT: "#854F6C",
-          light: "#A46687",
+        // Accents
+        lime: {
+          DEFAULT: "#D7F23C",
+          highlight: "#D7F23C",
         },
-        rose: {
-          DEFAULT: "#DFB6B2",
-          tint: "#EED5D2",
+        purple: {
+          DEFAULT: "#7B5CFA",
+          light: "#E4DDFF",
         },
-        cream: {
-          DEFAULT: "#FBE4D8",
-          light: "#FDF5F0",
-          page: "#FAF6F2",
+        yellow: {
+          DEFAULT: "#FFE9A8",
         },
-        // Semantic colours matching mood
+        peach: {
+          DEFAULT: "#FFD9C7",
+        },
+        teal: {
+          DEFAULT: "#2DD4BF",
+        },
+        // Semantic
         success: {
-          DEFAULT: "#2D6A4F",
-          light: "#E8F5E9",
-          dark: "#52B788",
+          DEFAULT: "#16A34A",
+          light: "var(--chip-success-bg)",
+          dark: "#16A34A",
         },
         warning: {
-          DEFAULT: "#B45309",
-          light: "#FEF3C7",
+          DEFAULT: "#F59E0B",
+          light: "var(--chip-warning-bg)",
           dark: "#F59E0B",
         },
         danger: {
-          DEFAULT: "#991B1B",
-          light: "#FEE2E2",
-          dark: "#EF4444",
+          DEFAULT: "#E5484D",
+          light: "var(--chip-danger-bg)",
+          dark: "#E5484D",
         },
         info: {
-          DEFAULT: "#1E40AF",
-          light: "#DBEAFE",
-          dark: "#60A5FA",
+          DEFAULT: "#7B5CFA",
+          light: "#E4DDFF",
+          dark: "#7B5CFA",
+        },
+        // Legacy color mappings for full backward compatibility
+        cream: {
+          DEFAULT: "#FFE9A8",
+          light: "#E4DDFF",
+          page: "var(--page-bg)",
+        },
+        indigo: {
+          DEFAULT: "#7B5CFA",
+          surface: "var(--surface-bg)",
+          card: "var(--surface-raised)",
+        },
+        plum: {
+          DEFAULT: "#7B5CFA",
+          surface: "var(--surface-raised)",
+          hover: "#6A4BE8",
+        },
+        mauve: {
+          DEFAULT: "var(--text-muted)",
+          light: "var(--text-muted)",
+        },
+        rose: {
+          DEFAULT: "#FFD9C7",
+          tint: "#E4DDFF",
         },
       },
       borderRadius: {
-        "24": "24px",
+        card: "20px",
+        chip: "14px",
+        pill: "999px",
+        full: "999px",
+        "24": "20px",
+      },
+      borderWidth: {
+        DEFAULT: "1.5px",
+        "1.5": "1.5px",
       },
       fontFamily: {
-        sans: ["'Inter Tight Variable'", "Inter Tight", "sans-serif"],
+        heading: ["'Bricolage Grotesque Variable'", "'Bricolage Grotesque'", "sans-serif"],
+        body: ["'DM Sans Variable'", "'DM Sans'", "sans-serif"],
+        sans: ["'DM Sans Variable'", "'DM Sans'", "sans-serif"],
+      },
+      fontSize: {
+        title: ["40px", { lineHeight: "1.15", fontWeight: "700" }],
+        section: ["20px", { lineHeight: "1.3", fontWeight: "700" }],
+        body: ["14px", { lineHeight: "1.5" }],
       },
       boxShadow: {
-        soft: "0 4px 20px -2px rgba(25, 0, 25, 0.05), 0 2px 6px -1px rgba(25, 0, 25, 0.03)",
-        card: "0 10px 30px -4px rgba(43, 18, 76, 0.06), 0 4px 12px -2px rgba(43, 18, 76, 0.03)",
-        glow: "0 0 35px rgba(223, 182, 178, 0.35)",
-        orb: "0 12px 40px rgba(82, 43, 91, 0.45), inset 0 2px 14px rgba(251, 228, 216, 0.6)",
+        none: "none",
+        soft: "none",
+        card: "none",
+        floating: "0 14px 34px -4px rgba(17, 17, 17, 0.12), 0 4px 12px -2px rgba(17, 17, 17, 0.08)",
+        dropdown: "0 8px 24px -2px rgba(17, 17, 17, 0.12)",
+        modal: "0 24px 48px -6px rgba(17, 17, 17, 0.2)",
       },
     },
   },

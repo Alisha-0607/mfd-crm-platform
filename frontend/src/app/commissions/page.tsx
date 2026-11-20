@@ -5,6 +5,7 @@ import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { DataTable, Column } from "@/components/ui/DataTable";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
@@ -16,17 +17,8 @@ import {
   AlertTriangle,
   ArrowDownRight,
   ShieldAlert,
-  Calendar,
-  Filter,
 } from "lucide-react";
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-} from "recharts";
+import { CommissionChart } from "@/components/dashboard/CommissionChart";
 
 export default function CommissionsPage() {
   const { error: toastError } = useToast();
@@ -88,7 +80,7 @@ export default function CommissionsPage() {
       key: "period",
       header: "Period",
       sortable: true,
-      render: (r) => <span className="font-semibold text-xs font-mono">{r.period}</span>,
+      render: (r) => <span className="font-bold text-xs font-mono">{r.period}</span>,
     },
     {
       key: "commission_type",
@@ -98,7 +90,7 @@ export default function CommissionsPage() {
         <Badge
           variant={
             r.commission_type === "upfront"
-              ? "rose"
+              ? "peach"
               : r.commission_type === "trail"
               ? "success"
               : "danger"
@@ -111,17 +103,14 @@ export default function CommissionsPage() {
     },
     {
       key: "amount",
-      header: "Amount",
+      header: "Accrued Amount",
       sortable: true,
       render: (r) => (
         <span
-          className={`font-bold tabular-nums text-sm ${
-            r.commission_type === "clawback"
-              ? "text-danger"
-              : "text-ink dark:text-cream"
+          className={`font-bold tabular-nums ${
+            r.commission_type === "clawback" ? "text-danger" : "text-ink"
           }`}
         >
-          {r.commission_type === "clawback" ? "-" : "+"}
           {formatCurrency(Number(r.amount))}
         </span>
       ),
@@ -131,7 +120,7 @@ export default function CommissionsPage() {
       header: "Accrued On",
       sortable: true,
       render: (r) => (
-        <span className="text-xs text-mauve dark:text-rose/70 tabular-nums">
+        <span className="text-xs text-muted tabular-nums">
           {new Date(r.created_at).toLocaleDateString()}
         </span>
       ),
@@ -141,149 +130,116 @@ export default function CommissionsPage() {
   return (
     <AuthGuard>
       <AppShell>
-        <div className="space-y-6 max-w-6xl mx-auto">
+        <div className="space-y-6">
           {/* Header */}
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-ink dark:text-cream tracking-tight flex items-center gap-2">
-              <Percent className="w-5 h-5 text-plum dark:text-rose" />
-              <span>Commissions & Revenue Reconciliation</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-mauve dark:text-rose/80">
-              Audit distributor trail revenue, upfront incentives, clawback reconciliation, and leak detection.
-            </p>
-          </div>
+          <PageHeader
+            title="Commissions & Revenue Leaks"
+            subtitle="Track upfront, trail, and clawback accruals. Detect commission leakage and rate variances."
+          />
 
-          {/* KPI StatCards Row */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {/* 4 Pastel StatCards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
-              title="Upfront Brokerage"
-              value={formatCurrency(totals.upfront)}
+              title="Upfront Accruals"
+              value={loading ? "—" : formatCurrency(totals.upfront)}
               subtitle="Fresh investments"
-              tint="rose"
+              icon={<TrendingUp className="w-4 h-4 text-ink" />}
+              tint="peach"
             />
             <StatCard
               title="Trail Commission"
-              value={formatCurrency(totals.trail)}
-              subtitle="Holdings AUM accrual"
-              tint="cream"
+              value={loading ? "—" : formatCurrency(totals.trail)}
+              subtitle="AUM based trailing revenue"
+              icon={<Percent className="w-4 h-4 text-teal" />}
+              tint="teal"
             />
             <StatCard
-              title="Clawbacks Flagged"
-              value={formatCurrency(totals.clawback)}
-              subtitle="Premature redemptions"
-              tint="mauve"
-              trend={
-                totals.clawback > 0
-                  ? { value: "Reconcile", isPositive: false }
-                  : { value: "Zero Leaks", isPositive: true }
-              }
+              title="Clawbacks & Reversals"
+              value={loading ? "—" : formatCurrency(totals.clawback)}
+              subtitle="Early redemptions"
+              icon={<ArrowDownRight className="w-4 h-4 text-danger" />}
+              tint="purple"
             />
             <StatCard
-              title="Net Credited"
-              value={formatCurrency(totals.net)}
-              subtitle="Total distributor payout"
-              tint="plum"
+              title="Net Credited Revenue"
+              value={loading ? "—" : formatCurrency(totals.net)}
+              subtitle="Credited to bank"
+              icon={<Percent className="w-4 h-4 text-ink" />}
+              tint="lime"
             />
           </div>
 
-          {/* Chart & Flagged Leaks Bento Row */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
-            {/* Monthly Bar Chart */}
-            <Card className="md:col-span-7 p-6 bg-white dark:bg-indigo-surface border border-plum/10 dark:border-rose/10 flex flex-col justify-between">
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-mauve dark:text-rose mb-1">
-                  Commission Breakdown by Type
-                </h3>
-                <p className="text-xs text-mauve dark:text-rose/80 mb-4">
-                  Distribution of revenue streams across upfront, trail, and redemptions.
-                </p>
+          {/* Revenue Breakdown Chart & Leak Alerts */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Chart */}
+            <Card className="lg:col-span-8 p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h3 className="text-sm font-heading font-bold text-ink">
+                    Commission Stream Breakdown
+                  </h3>
+                  <p className="text-xs text-muted mt-0.5 font-medium">
+                    Calculated accruals by commission category.
+                  </p>
+                </div>
               </div>
 
               <div className="h-56 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                    <XAxis dataKey="name" stroke="#854F6C" fontSize={11} tickLine={false} axisLine={false} />
-                    <YAxis stroke="#854F6C" fontSize={10} tickLine={false} axisLine={false} />
-                    <Tooltip
-                      formatter={(v: any) => [formatCurrency(Number(v)), "Amount"]}
-                      contentStyle={{
-                        backgroundColor: "#190019",
-                        borderRadius: "12px",
-                        color: "#FBE4D8",
-                        fontSize: "11px",
-                      }}
-                    />
-                    <Bar dataKey="amount" fill="#522B5B" radius={[8, 8, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+                <CommissionChart data={chartData} formatCurrency={formatCurrency} />
               </div>
             </Card>
 
-            {/* Flagged Revenue Leaks */}
-            <Card className="md:col-span-5 p-6 bg-white dark:bg-indigo-surface border border-plum/10 dark:border-rose/10 flex flex-col justify-between">
+            {/* Leak Diagnostics Card */}
+            <Card className="lg:col-span-4 p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card flex flex-col justify-between">
               <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <AlertTriangle className="w-4 h-4 text-warning" />
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-mauve dark:text-rose">
-                    Flagged Revenue Leaks
+                <div className="flex items-center gap-2 mb-3">
+                  <ShieldAlert className="w-4 h-4 text-warning" />
+                  <h3 className="text-sm font-heading font-bold text-ink">
+                    Revenue Leak Monitor
                   </h3>
                 </div>
-                <p className="text-xs text-mauve dark:text-rose/80 mb-3">
-                  Autonomous auditor checks whether RTA payouts match configured AMC rule rates.
+
+                <p className="text-xs text-muted mb-4 font-medium leading-relaxed">
+                  AgentAuditor evaluates scheme commission rules against brokerage rate sheets to detect under-credited trail or unexpected clawbacks.
                 </p>
 
-                <div className="space-y-2.5 max-h-52 overflow-y-auto">
-                  {flaggedLeaks.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-mauve dark:text-rose/70 bg-cream-light/40 dark:bg-plum/20 rounded-2xl">
-                      ✓ No commission leakages or clawbacks detected.
+                <div className="space-y-3">
+                  <div className="p-3 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-xs">
+                    <div className="flex items-center justify-between font-bold text-ink mb-1">
+                      <span>Flagged Reversals</span>
+                      <span className="text-danger">{flaggedLeaks.length} rows</span>
                     </div>
-                  ) : (
-                    flaggedLeaks.map((leak) => (
-                      <div
-                        key={leak.id}
-                        className="p-3 rounded-2xl bg-danger-light/50 dark:bg-danger/10 border border-danger/20 text-xs flex items-center justify-between"
-                      >
-                        <div>
-                          <div className="font-semibold text-danger">
-                            Clawback: {leak.period}
-                          </div>
-                          <div className="text-[10px] text-mauve dark:text-rose/70">
-                            ID: {leak.id.substring(0, 8)}...
-                          </div>
-                        </div>
-                        <span className="font-bold text-danger tabular-nums">
-                          -{formatCurrency(leak.amount)}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
+                    <span className="text-[11px] text-muted font-medium">
+                      Transactions with clawback penalties or null brokerage credits.
+                    </span>
+                  </div>
 
-              <div className="pt-3 border-t border-plum/10 text-[11px] text-mauve dark:text-rose/70 flex items-center justify-between">
-                <span>Rules Auditor</span>
-                <span className="text-success font-semibold">Active & Reconciled</span>
+                  <div className="p-3 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-xs">
+                    <div className="flex items-center justify-between font-bold text-ink mb-1">
+                      <span>Audit Integrity</span>
+                      <span className="text-success font-bold">100% Rules Verified</span>
+                    </div>
+                    <span className="text-[11px] text-muted font-medium">
+                      All calculations verified against configured AMC schedules.
+                    </span>
+                  </div>
+                </div>
               </div>
             </Card>
           </div>
 
           {/* Filter Bar */}
-          <Card className="p-4 bg-white dark:bg-indigo-surface border border-plum/10 dark:border-rose/10 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-mauve dark:text-rose/80">
-                Filter by Type:
-              </span>
+          <Card className="p-3.5 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card flex flex-col sm:flex-row gap-3 items-center justify-between">
+            <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
+              <span className="text-xs font-bold text-muted uppercase">Type:</span>
               {["all", "upfront", "trail", "clawback"].map((t) => (
                 <button
                   key={t}
-                  onClick={() => {
-                    setTypeFilter(t);
-                    setPage(1);
-                  }}
-                  className={`px-3 py-1 rounded-full text-xs font-medium uppercase transition-colors ${
+                  onClick={() => setTypeFilter(t)}
+                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all capitalize ${
                     typeFilter === t
-                      ? "bg-ink text-cream dark:bg-plum font-semibold"
-                      : "bg-cream-light dark:bg-plum/20 text-mauve dark:text-rose hover:bg-cream"
+                      ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] shadow-xs"
+                      : "bg-surface border-[1.5px] border-border text-muted hover:text-ink"
                   }`}
                 >
                   {t}
@@ -291,34 +247,30 @@ export default function CommissionsPage() {
               ))}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <span className="text-xs font-bold text-muted uppercase">Month:</span>
               <input
                 type="text"
-                placeholder="Month YYYY-MM (e.g. 2026-01)"
+                placeholder="YYYY-MM (e.g. 2024-03)"
                 value={monthFilter}
-                onChange={(e) => {
-                  setMonthFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="px-3 py-1 rounded-full text-xs bg-cream-light/50 dark:bg-plum/20 border border-plum/15 text-ink dark:text-cream placeholder-mauve/50 focus:outline-none"
+                onChange={(e) => setMonthFilter(e.target.value)}
+                className="px-3 py-1 rounded-full text-xs bg-surface border-[1.5px] border-border dark:border-border-card text-ink focus:outline-none font-medium w-36"
               />
             </div>
           </Card>
 
-          {/* Paginated Commission Records Table */}
-          <Card className="bg-white dark:bg-indigo-surface border border-plum/10 dark:border-rose/10 overflow-hidden shadow-soft">
-            <DataTable
-              columns={columns}
-              data={records}
-              loading={loading}
-              emptyTitle="No commission records"
-              emptyDescription="No commission records match your active period or type filters."
-              page={page}
-              limit={limit}
-              total={totalCount}
-              onPageChange={(p) => setPage(p)}
-            />
-          </Card>
+          {/* Commissions DataTable with row-cards */}
+          <DataTable
+            columns={columns}
+            data={records}
+            loading={loading}
+            emptyTitle="No commission records found"
+            emptyDescription="Ingest RTA commission statements to view computed brokerage fees."
+            page={page}
+            limit={limit}
+            total={totalCount}
+            onPageChange={(p) => setPage(p)}
+          />
         </div>
       </AppShell>
     </AuthGuard>

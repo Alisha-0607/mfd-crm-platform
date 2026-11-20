@@ -6,6 +6,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ConfidenceBar } from "@/components/ui/ConfidenceBar";
 import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -14,8 +15,6 @@ import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { ReviewQueueItem, ClientProfile, ClientListResponse } from "@/types";
 import {
-  CheckSquare,
-  AlertTriangle,
   Check,
   X,
   FileCode,
@@ -100,135 +99,182 @@ export default function ReviewQueuePage() {
     return found ? found.full_name : `Client (${clientId.substring(0, 6)}...)`;
   };
 
+  const formatCurrency = (val?: number) => {
+    if (val === undefined || val === null) return "—";
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 0,
+    }).format(val);
+  };
+
   return (
     <AuthGuard>
       <AppShell>
-        <div className="space-y-6 max-w-5xl mx-auto">
+        <div className="space-y-6">
           {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-bold text-ink dark:text-cream tracking-tight flex items-center gap-2">
-                <CheckSquare className="w-5 h-5 text-plum dark:text-rose" />
-                <span>Human-in-the-Loop Review Queue</span>
-              </h2>
-              <p className="text-xs sm:text-sm text-mauve dark:text-rose/80">
-                Transactions or client matches with confidence below 92% benchmark requiring human authorization.
-              </p>
-            </div>
-            <div className="text-xs font-semibold px-3 py-1.5 rounded-full bg-cream-light dark:bg-plum/30 text-ink dark:text-cream border border-plum/10 tabular-nums self-start sm:self-auto">
-              {items.length} Pending Actions
-            </div>
-          </div>
+          <PageHeader
+            title="Review Queue & Human-in-the-Loop"
+            subtitle="Resolve low-confidence matches, ambiguous client attributions, and outlier transaction events."
+            action={
+              items.length > 0 && (
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-lime text-[#111111] border-[1.5px] border-border">
+                  {items.length} Pending Actions
+                </span>
+              )
+            }
+          />
 
-          {/* List of Review Items */}
+          {/* Loading Skeleton */}
           {loading ? (
             <div className="space-y-4">
               {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-28 w-full rounded-[24px]" />
+                <Card key={i} className="p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card">
+                  <div className="space-y-3">
+                    <Skeleton className="h-6 w-1/3" />
+                    <Skeleton className="h-4 w-2/3" />
+                    <Skeleton className="h-10 w-full" />
+                  </div>
+                </Card>
               ))}
             </div>
           ) : items.length === 0 ? (
             <EmptyState
-              icon={<CheckSquare className="w-8 h-8 text-success" />}
+              illustration="clipboard"
               title="Review Queue is Clear"
-              description="No ambiguous transactions or client matches currently require manual intervention."
+              description="No low-confidence records require advisor approval. Ingest an RTA feed to process new transactions."
+              actionLabel="Import New Feed"
+              onAction={() => window.location.assign("/import")}
             />
           ) : (
             <div className="space-y-4">
               {items.map((item) => {
                 const suggestedName = getClientName(item.suggested_client_id);
-                const currentChosen =
-                  selectedClients[item.id] || item.suggested_client_id || "";
+                const isResolving = resolvingId === item.id;
 
                 return (
                   <Card
                     key={item.id}
-                    className="p-5 sm:p-6 bg-white dark:bg-indigo-surface border border-plum/15 dark:border-rose/15 shadow-soft hover:shadow-card transition-all"
+                    className="p-5 sm:p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card transition-all"
                   >
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                      {/* Left: Reason and Confidence Bar */}
+                      {/* Left: Summary Info */}
                       <div className="space-y-2 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-ink dark:text-cream">
-                            {item.reason}
-                          </span>
-                          <Badge variant="warning" size="sm">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="purple" size="sm">
                             {item.source_table}
                           </Badge>
-                        </div>
-
-                        <div className="max-w-xs">
-                          <ConfidenceBar
-                            confidence={item.confidence}
-                            threshold={92}
-                          />
-                        </div>
-
-                        {/* Suggested client / Client picker */}
-                        <div className="pt-1 flex flex-wrap items-center gap-2 text-xs">
-                          <span className="text-mauve dark:text-rose/80">
-                            Suggested Match:
+                          <span className="text-xs font-heading font-bold text-ink">
+                            ID: {item.id.substring(0, 8)}...
                           </span>
-                          {suggestedName ? (
-                            <span className="font-semibold text-ink dark:text-cream bg-cream-light dark:bg-plum/40 px-2 py-0.5 rounded-full border border-plum/10">
-                              {suggestedName}
-                            </span>
-                          ) : (
-                            <span className="text-danger font-medium">
-                              None automatically matched
+                          <span className="text-[11px] text-muted font-medium">
+                            Flagged: {new Date(item.created_at).toLocaleString()}
+                          </span>
+                        </div>
+
+                        {/* Reason / Ambiguity description */}
+                        <div className="flex items-start gap-2 text-xs text-ink font-medium">
+                          <Info className="w-4 h-4 text-purple shrink-0 mt-0.5" />
+                          <span>
+                            {item.reason || "Low matching confidence requiring human-in-the-loop review."}
+                          </span>
+                        </div>
+
+                        {/* Raw Record Metadata Preview */}
+                        <div className="flex flex-wrap items-center gap-4 text-xs text-muted pt-1 font-medium">
+                          {item.payload?.scheme_name && (
+                            <span>
+                              Scheme: <strong className="text-ink">{item.payload.scheme_name}</strong>
                             </span>
                           )}
+                          {item.payload?.folio_number && (
+                            <span>
+                              Folio: <strong className="font-mono text-ink">{item.payload.folio_number}</strong>
+                            </span>
+                          )}
+                          {item.payload?.amount && (
+                            <span>
+                              Amount: <strong className="text-ink">{formatCurrency(item.payload.amount)}</strong>
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-                          {/* Client override / picker */}
+                      {/* Middle: Confidence Bar */}
+                      <div className="w-full md:w-56 space-y-1.5 p-3 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-muted uppercase">Confidence</span>
+                          <span className="font-bold text-ink">{item.confidence}%</span>
+                        </div>
+                        <ConfidenceBar
+                          confidence={item.confidence}
+                          threshold={92}
+                          showLabel={false}
+                        />
+                        <span className="text-[10px] text-muted block text-right font-medium">
+                          Threshold: 92%
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Attribution & Actions Footer */}
+                    <div className="mt-4 pt-4 border-t-[1.5px] border-border/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      {/* Suggested Client attribution picker */}
+                      <div className="flex items-center gap-2 text-xs">
+                        <UserCheck className="w-4 h-4 text-muted" />
+                        <span className="font-bold text-muted">Attributed Client:</span>
+                        {suggestedName ? (
+                          <span className="font-bold text-ink px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/10 border-[1.5px] border-border/30">
+                            {suggestedName}
+                          </span>
+                        ) : (
                           <select
-                            value={currentChosen}
+                            value={selectedClients[item.id] || ""}
                             onChange={(e) =>
                               setSelectedClients((prev) => ({
                                 ...prev,
                                 [item.id]: e.target.value,
                               }))
                             }
-                            className="px-2.5 py-1 rounded-full text-xs bg-cream-light dark:bg-plum/30 border border-plum/15 text-ink dark:text-cream focus:outline-none"
+                            className="text-xs px-3 py-1 rounded-full bg-surface border-[1.5px] border-border dark:border-border-card text-ink focus:outline-none font-medium cursor-pointer"
                           >
-                            <option value="">Select Investor Profile...</option>
+                            <option value="">-- Choose Client Profile --</option>
                             {clients.map((c) => (
                               <option key={c.client_id} value={c.client_id}>
-                                {c.full_name} ({c.mobile_number || "No mobile"})
+                                {c.full_name} ({c.email || c.mobile_number || c.client_id.substring(0, 6)})
                               </option>
                             ))}
                           </select>
-                        </div>
+                        )}
                       </div>
 
-                      {/* Right: Inspect Raw & Action Buttons */}
-                      <div className="flex items-center gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-plum/10">
+                      {/* Action buttons */}
+                      <div className="flex items-center gap-2 self-end sm:self-auto">
                         <Button
                           variant="ghost"
                           size="sm"
                           icon={<FileCode className="w-3.5 h-3.5" />}
                           onClick={() => setInspectItem(item)}
                         >
-                          Raw Row
+                          Raw Record
                         </Button>
-
                         <Button
-                          variant="danger"
+                          variant="outline"
                           size="sm"
-                          icon={<X className="w-3.5 h-3.5" />}
-                          loading={resolvingId === item.id}
+                          loading={isResolving}
                           onClick={() => handleResolve(item, "reject")}
+                          icon={<X className="w-3.5 h-3.5" />}
                         >
                           Reject
                         </Button>
-
                         <Button
                           variant="primary"
                           size="sm"
-                          icon={<Check className="w-3.5 h-3.5" />}
-                          loading={resolvingId === item.id}
+                          loading={isResolving}
                           onClick={() => handleResolve(item, "approve")}
+                          icon={<Check className="w-3.5 h-3.5" />}
                         >
-                          Approve
+                          Approve & Post
                         </Button>
                       </div>
                     </div>
@@ -239,51 +285,55 @@ export default function ReviewQueuePage() {
           )}
         </div>
 
-        {/* Drawer: Inspect Raw Row */}
+        {/* Inspect Raw Record Drawer */}
         <Drawer
           open={!!inspectItem}
           onClose={() => setInspectItem(null)}
-          title="Inspect Raw Ingested Record"
-          description={`Record ID: ${inspectItem?.source_id || inspectItem?.id}`}
+          title="Raw Ingestion Record & Trace"
+          description="Payload received from RTA feed parser and AgentAuditor match trace."
           width="lg"
         >
           {inspectItem && (
-            <div className="space-y-4">
-              <div className="p-3 rounded-xl bg-cream-light/60 dark:bg-plum/20 text-xs space-y-1">
-                <div>
-                  <span className="font-semibold text-mauve">Reason:</span>{" "}
-                  <span className="text-ink dark:text-cream">{inspectItem.reason}</span>
-                </div>
-                <div>
-                  <span className="font-semibold text-mauve">Confidence:</span>{" "}
-                  <span className="text-ink dark:text-cream font-bold">
-                    {inspectItem.confidence}%
-                  </span>
-                </div>
-                <div>
-                  <span className="font-semibold text-mauve">Source Table:</span>{" "}
-                  <span className="text-ink dark:text-cream font-mono">
-                    {inspectItem.source_table}
-                  </span>
+            <div className="space-y-4 text-xs">
+              <div>
+                <h4 className="font-bold text-ink uppercase tracking-wider text-[11px] mb-1">
+                  Ambiguity Diagnostic
+                </h4>
+                <div className="p-3 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-ink font-medium">
+                  {inspectItem.reason}
                 </div>
               </div>
 
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-mauve dark:text-rose mb-2">
-                  Payload JSON
+                <h4 className="font-bold text-ink uppercase tracking-wider text-[11px] mb-1">
+                  Confidence Score: {inspectItem.confidence}%
                 </h4>
-                <pre className="p-4 rounded-2xl bg-ink text-cream text-xs font-mono overflow-x-auto max-h-96">
-                  {JSON.stringify(inspectItem.payload || inspectItem, null, 2)}
+                <ConfidenceBar confidence={inspectItem.confidence} threshold={92} />
+              </div>
+
+              <div>
+                <h4 className="font-bold text-ink uppercase tracking-wider text-[11px] mb-1">
+                  Full Ingestion Payload (JSON)
+                </h4>
+                <pre className="p-4 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-ink overflow-x-auto font-mono text-[11px] leading-relaxed">
+                  {JSON.stringify(inspectItem.payload || {}, null, 2)}
                 </pre>
               </div>
 
-              <div className="pt-4 flex items-center justify-end gap-2">
+              <div className="pt-4 border-t-[1.5px] border-border/10 flex justify-end gap-2">
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setInspectItem(null)}
+                  onClick={() => handleResolve(inspectItem, "reject")}
                 >
-                  Close
+                  Reject Item
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => handleResolve(inspectItem, "approve")}
+                >
+                  Approve Item
                 </Button>
               </div>
             </div>

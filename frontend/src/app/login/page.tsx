@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
+import { PiggyBankIllustration } from "@/components/ui/Illustrations";
 import { APP_NAME, TAGLINE } from "@/config/brand";
 import { Lock, Mail, ArrowRight, ShieldCheck } from "lucide-react";
 
@@ -58,30 +59,30 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-cream-page dark:bg-ink">
+    <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-page dark:bg-page transition-colors">
       {/* Brand header */}
-      <div className="text-center mb-8">
-        <div className="inline-flex w-12 h-12 rounded-full bg-gradient-to-tr from-indigo to-plum items-center justify-center text-cream font-black text-xl mb-3 shadow-md">
-          MF
+      <div className="text-center mb-6 flex flex-col items-center">
+        <div className="mb-2">
+          <PiggyBankIllustration size={68} />
         </div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink dark:text-cream">
+        <h1 className="text-2xl sm:text-3xl font-heading font-bold tracking-tight text-ink dark:text-ink">
           {APP_NAME}
         </h1>
-        <p className="text-xs text-mauve dark:text-rose/80 mt-1 max-w-sm">
+        <p className="text-xs text-muted dark:text-muted mt-1 max-w-sm font-medium">
           {TAGLINE}
         </p>
       </div>
 
-      {/* Auth Card */}
-      <Card className="w-full max-w-md p-7 sm:p-8 border border-plum/15 dark:border-rose/15 shadow-card bg-white dark:bg-indigo-surface">
-        <div className="flex rounded-full bg-cream-light/70 dark:bg-plum/30 p-1 mb-6 border border-plum/10 dark:border-rose/15">
+      {/* Auth Card: Centered outlined card with piggy bank */}
+      <Card className="w-full max-w-md p-7 sm:p-8 border-[1.5px] border-border dark:border-border-card shadow-sm bg-surface dark:bg-surface rounded-[20px]">
+        <div className="flex rounded-full bg-black/5 dark:bg-white/5 p-1 mb-6 border-[1.5px] border-border dark:border-border-card">
           <button
             type="button"
             onClick={() => setMode("signin")}
-            className={`flex-1 py-1.5 text-xs font-semibold rounded-full transition-all ${
+            className={`flex-1 py-1.5 text-xs font-bold rounded-full transition-all ${
               mode === "signin"
-                ? "bg-ink text-cream shadow-xs dark:bg-plum dark:text-cream"
-                : "text-mauve hover:text-ink dark:text-rose/80 dark:hover:text-cream"
+                ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] shadow-xs"
+                : "text-muted hover:text-ink"
             }`}
           >
             Sign In
@@ -89,10 +90,10 @@ export default function LoginPage() {
           <button
             type="button"
             onClick={() => setMode("signup")}
-            className={`flex-1 py-1.5 text-xs font-semibold rounded-full transition-all ${
+            className={`flex-1 py-1.5 text-xs font-bold rounded-full transition-all ${
               mode === "signup"
-                ? "bg-ink text-cream shadow-xs dark:bg-plum dark:text-cream"
-                : "text-mauve hover:text-ink dark:text-rose/80 dark:hover:text-cream"
+                ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] shadow-xs"
+                : "text-muted hover:text-ink"
             }`}
           >
             Create Account
@@ -102,7 +103,7 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === "signup" && (
             <div>
-              <label className="block text-xs font-semibold text-mauve dark:text-rose/80 mb-1.5">
+              <label className="block text-xs font-bold text-ink dark:text-ink mb-1.5">
                 Full Name
               </label>
               <div className="relative">
@@ -112,42 +113,42 @@ export default function LoginPage() {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="e.g. Ramesh Sharma"
-                  className="w-full px-4 py-2.5 rounded-xl text-sm bg-cream-light/40 dark:bg-plum/20 border border-plum/15 dark:border-rose/20 text-ink dark:text-cream placeholder-mauve/50 focus:outline-none focus:ring-2 focus:ring-plum dark:focus:ring-rose"
+                  className="w-full px-4 py-2.5 rounded-[14px] text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-purple font-medium"
                 />
               </div>
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-mauve dark:text-rose/80 mb-1.5">
+            <label className="block text-xs font-bold text-ink dark:text-ink mb-1.5">
               Email Address
             </label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-mauve/60 absolute left-3.5 top-3" />
+              <Mail className="w-4 h-4 text-muted absolute left-3.5 top-3" />
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="advisor@brokerage.com"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm bg-cream-light/40 dark:bg-plum/20 border border-plum/15 dark:border-rose/20 text-ink dark:text-cream placeholder-mauve/50 focus:outline-none focus:ring-2 focus:ring-plum dark:focus:ring-rose"
+                className="w-full pl-10 pr-4 py-2.5 rounded-[14px] text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-purple font-medium"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-mauve dark:text-rose/80 mb-1.5">
+            <label className="block text-xs font-bold text-ink dark:text-ink mb-1.5">
               Password
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-mauve/60 absolute left-3.5 top-3" />
+              <Lock className="w-4 h-4 text-muted absolute left-3.5 top-3" />
               <input
                 type="password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm bg-cream-light/40 dark:bg-plum/20 border border-plum/15 dark:border-rose/20 text-ink dark:text-cream placeholder-mauve/50 focus:outline-none focus:ring-2 focus:ring-plum dark:focus:ring-rose"
+                className="w-full pl-10 pr-4 py-2.5 rounded-[14px] text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-purple font-medium"
               />
             </div>
           </div>
@@ -167,7 +168,7 @@ export default function LoginPage() {
           </div>
         </form>
 
-        <div className="mt-6 pt-5 border-t border-plum/10 dark:border-rose/10 flex items-center justify-center gap-1.5 text-[11px] text-mauve dark:text-rose/70">
+        <div className="mt-6 pt-5 border-t-[1.5px] border-border dark:border-border-card flex items-center justify-center gap-1.5 text-[11px] text-muted font-medium">
           <ShieldCheck className="w-3.5 h-3.5 text-success" />
           <span>Role auto-assigned as Solo Advisor. Demo safe environment.</span>
         </div>
@@ -176,7 +177,7 @@ export default function LoginPage() {
       <div className="mt-6 text-center">
         <a
           href="/landing.html"
-          className="text-xs text-mauve hover:text-ink dark:text-rose/70 dark:hover:text-cream underline transition-colors"
+          className="text-xs text-muted hover:text-ink underline transition-colors font-medium"
         >
           ← Back to overview landing page
         </a>

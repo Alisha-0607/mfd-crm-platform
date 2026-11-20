@@ -26,7 +26,7 @@ export const Tabs: React.FC<TabsProps> = ({
   return (
     <div
       className={clsx(
-        "inline-flex p-1.5 rounded-full bg-cream-light/80 dark:bg-indigo-surface border border-plum/10 dark:border-rose/15 overflow-x-auto max-w-full",
+        "inline-flex p-1 rounded-full bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card overflow-x-auto max-w-full gap-1 shadow-xs",
         className
       )}
       role="tablist"
@@ -40,12 +40,12 @@ export const Tabs: React.FC<TabsProps> = ({
             aria-selected={isActive}
             onClick={() => onChange(tab.id)}
             className={clsx(
-              "flex items-center gap-2 rounded-full font-medium transition-all duration-150 select-none whitespace-nowrap",
+              "flex items-center gap-2 rounded-full font-bold transition-all duration-150 select-none whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none",
               size === "sm" && "px-3.5 py-1 text-xs",
               size === "md" && "px-4.5 py-1.5 text-sm",
               isActive
-                ? "bg-ink text-cream shadow-sm dark:bg-plum dark:text-cream font-semibold"
-                : "text-mauve hover:text-ink hover:bg-white/60 dark:text-rose/80 dark:hover:text-cream dark:hover:bg-plum/30"
+                ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] border-[1.5px] border-transparent shadow-xs"
+                : "text-muted hover:text-ink hover:bg-black/5 dark:text-muted dark:hover:text-ink dark:hover:bg-white/5 border-[1.5px] border-transparent"
             )}
           >
             {tab.icon && <span className="shrink-0">{tab.icon}</span>}
@@ -53,10 +53,10 @@ export const Tabs: React.FC<TabsProps> = ({
             {tab.count !== undefined && (
               <span
                 className={clsx(
-                  "text-[10px] px-1.5 py-0.5 rounded-full font-bold tabular-nums",
+                  "text-[10px] px-2 py-0.5 rounded-[14px] font-bold tabular-nums border-[1.5px]",
                   isActive
-                    ? "bg-plum text-rose dark:bg-rose dark:text-ink"
-                    : "bg-plum/10 text-mauve dark:bg-rose/15 dark:text-rose"
+                    ? "bg-lime text-[#111111] border-ink dark:border-transparent"
+                    : "bg-purple-light text-ink dark:bg-purple/20 dark:text-ink border-border dark:border-border-card"
                 )}
               >
                 {tab.count}

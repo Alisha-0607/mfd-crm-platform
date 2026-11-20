@@ -49,7 +49,7 @@ export const Dialog: React.FC<DialogProps> = ({
         role="dialog"
         aria-modal="true"
         className={clsx(
-          "relative w-full rounded-[24px] bg-white dark:bg-indigo-surface border border-plum/15 dark:border-rose/15 shadow-2xl p-6 sm:p-7 z-10 max-h-[90vh] overflow-y-auto transition-all animate-in fade-in zoom-in-95 duration-150",
+          "relative w-full rounded-[20px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-2xl p-6 sm:p-7 z-10 max-h-[90vh] overflow-y-auto transition-all animate-in fade-in zoom-in-95 duration-150",
           maxWidth === "sm" && "max-w-sm",
           maxWidth === "md" && "max-w-lg",
           maxWidth === "lg" && "max-w-2xl",
@@ -59,12 +59,12 @@ export const Dialog: React.FC<DialogProps> = ({
         <div className="flex items-start justify-between mb-4">
           <div>
             {title && (
-              <h2 className="text-lg font-bold text-ink dark:text-cream">
+              <h2 className="text-xl font-heading font-bold text-ink dark:text-ink">
                 {title}
               </h2>
             )}
             {description && (
-              <p className="text-xs text-mauve dark:text-rose/80 mt-1">
+              <p className="text-xs text-muted dark:text-muted mt-1 font-medium">
                 {description}
               </p>
             )}
@@ -72,9 +72,9 @@ export const Dialog: React.FC<DialogProps> = ({
           <button
             onClick={onClose}
             aria-label="Close dialog"
-            className="p-1.5 rounded-full text-mauve hover:text-ink hover:bg-cream/50 dark:text-rose/70 dark:hover:text-cream dark:hover:bg-plum/40 transition-colors"
+            className="p-1.5 rounded-full text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5 border-[1.5px] border-border dark:border-border-card transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 

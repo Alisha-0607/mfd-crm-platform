@@ -2,10 +2,14 @@
 
 import importlib
 import logging
+import time
 from pathlib import Path
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from app.config import settings
+from app.db import reset_query_count, get_query_count
 from app.routers import (
     agents,
     api_keys,
@@ -23,6 +27,28 @@ from app.routers import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class TimingMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        reset_query_count()
+        start = time.monotonic()
+        response = await call_next(request)
+        duration_ms = (time.monotonic() - start) * 1000
+        q_count = get_query_count()
+        response.headers["Server-Timing"] = (
+            f'total;dur={duration_ms:.1f}, db;desc="queries";cnt={q_count}'
+        )
+        response.headers["X-Process-Time"] = f"{duration_ms:.3f}ms"
+        if duration_ms > 500:
+            logger.warning(
+                "SLOW REQUEST route=%s duration_ms=%.1f db_requests=%d",
+                request.url.path,
+                duration_ms,
+                q_count,
+            )
+        return response
+
 
 app = FastAPI(
     title="MFD & Wealth CRM API Gateway",
@@ -47,6 +73,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(TimingMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 # Core health check endpoint

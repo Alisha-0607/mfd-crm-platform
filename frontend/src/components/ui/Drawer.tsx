@@ -49,22 +49,22 @@ export const Drawer: React.FC<DrawerProps> = ({
           role="dialog"
           aria-modal="true"
           className={clsx(
-            "pointer-events-auto w-screen bg-white dark:bg-indigo-surface border-l border-plum/15 dark:border-rose/15 shadow-2xl p-6 sm:p-7 flex flex-col justify-between overflow-y-auto animate-in slide-in-from-right duration-200",
+            "pointer-events-auto w-screen bg-surface dark:bg-surface border-l-[1.5px] border-border dark:border-border-card shadow-2xl p-6 sm:p-7 flex flex-col justify-between overflow-y-auto animate-in slide-in-from-right duration-200",
             width === "md" && "max-w-md",
             width === "lg" && "max-w-lg",
             width === "xl" && "max-w-2xl"
           )}
         >
           <div className="flex-1">
-            <div className="flex items-start justify-between pb-4 mb-4 border-b border-plum/10 dark:border-rose/10">
+            <div className="flex items-start justify-between pb-4 mb-4 border-b-[1.5px] border-border dark:border-border-card">
               <div>
                 {title && (
-                  <h3 className="text-base font-bold text-ink dark:text-cream">
+                  <h3 className="text-lg font-heading font-bold text-ink dark:text-ink">
                     {title}
                   </h3>
                 )}
                 {description && (
-                  <p className="text-xs text-mauve dark:text-rose/80 mt-0.5">
+                  <p className="text-xs text-muted dark:text-muted mt-0.5 font-medium">
                     {description}
                   </p>
                 )}
@@ -72,9 +72,9 @@ export const Drawer: React.FC<DrawerProps> = ({
               <button
                 onClick={onClose}
                 aria-label="Close drawer"
-                className="p-1.5 rounded-full text-mauve hover:text-ink hover:bg-cream/50 dark:text-rose/70 dark:hover:text-cream dark:hover:bg-plum/40 transition-colors"
+                className="p-1.5 rounded-full text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5 border-[1.5px] border-border dark:border-border-card transition-colors"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 

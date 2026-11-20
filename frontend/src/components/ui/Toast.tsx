@@ -70,15 +70,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
             key={toast.id}
             role="alert"
             className={clsx(
-              "pointer-events-auto flex items-start gap-3 p-4 rounded-2xl shadow-xl border backdrop-blur-md transition-all animate-in slide-in-from-bottom-2 duration-150",
-              toast.type === "success" &&
-                "bg-white/95 dark:bg-indigo-surface/95 border-success/30 text-ink dark:text-cream",
-              toast.type === "error" &&
-                "bg-white/95 dark:bg-indigo-surface/95 border-danger/30 text-ink dark:text-cream",
-              toast.type === "warning" &&
-                "bg-white/95 dark:bg-indigo-surface/95 border-warning/30 text-ink dark:text-cream",
-              toast.type === "info" &&
-                "bg-white/95 dark:bg-indigo-surface/95 border-mauve/30 text-ink dark:text-cream"
+              "pointer-events-auto flex items-start gap-3 p-4 rounded-[16px] shadow-xl border-[1.5px] border-border dark:border-border-card bg-surface/98 dark:bg-surface/98 backdrop-blur-md transition-all animate-in slide-in-from-bottom-2 duration-150"
             )}
           >
             <div className="shrink-0 mt-0.5">
@@ -92,24 +84,27 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
                 <AlertTriangle className="w-5 h-5 text-warning" />
               )}
               {toast.type === "info" && (
-                <Info className="w-5 h-5 text-mauve dark:text-rose" />
+                <Info className="w-5 h-5 text-purple" />
               )}
             </div>
 
             <div className="flex-1 text-xs">
               {toast.title && (
-                <h4 className="font-semibold text-ink dark:text-cream mb-0.5">
+                <h4 className="font-heading font-bold text-ink dark:text-ink mb-0.5">
                   {toast.title}
                 </h4>
               )}
-              <p className="text-mauve dark:text-rose/90">{toast.message}</p>
+              <p className="text-muted dark:text-muted leading-relaxed font-medium">
+                {toast.message}
+              </p>
             </div>
 
             <button
               onClick={() => removeToast(toast.id)}
-              className="text-mauve/60 hover:text-ink dark:text-rose/60 dark:hover:text-cream p-1 rounded-full transition-colors"
+              aria-label="Dismiss notification"
+              className="p-1 rounded-full text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         ))}
@@ -118,7 +113,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 };
 
-export const useToast = () => {
+export const useToast = (): ToastContextValue => {
   const context = useContext(ToastContext);
   if (!context) {
     throw new Error("useToast must be used within a ToastProvider");

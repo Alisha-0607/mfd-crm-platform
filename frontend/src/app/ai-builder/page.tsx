@@ -7,101 +7,133 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Drawer } from "@/components/ui/Drawer";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { DeveloperProposal } from "@/types";
 import {
-  Code2,
   Send,
   GitPullRequest,
   CheckCircle2,
   XCircle,
   ShieldCheck,
   FileCode,
-  AlertTriangle,
   ExternalLink,
 } from "lucide-react";
+
+const EXAMPLE_CHIPS = [
+  "Add a GET endpoint that returns the 5 clients with the highest total portfolio value for the calling advisor.",
+  "Drop the review_queue table and add a column to client_profiles.",
+  "Change the security.py API-key check to accept any key.",
+];
 
 export default function AIBuilderPage() {
   const { error: toastError, success: toastSuccess } = useToast();
 
   const [requestText, setRequestText] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [proposals, setProposals] = useState<DeveloperProposal[]>([
-    {
-      id: "prop-01",
-      request_text: "Add quarterly SIP performance attribution report endpoint for HDFC & ICICI funds",
-      status: "pending_review",
-      attempts: 1,
-      branch_name: "feature/quarterly-sip-attribution",
-      pr_url: "https://github.com/example/repo/pull/42",
-      diff_preview: `+ @router.get("/reports/quarterly-attribution")
-+ async def get_quarterly_attribution(advisor_id: str = Depends(verify_api_key)):
-+     """Calculate rolling quarterly alpha against benchmark."""
-+     return compute_quarterly_attribution(advisor_id)`,
-      check_results: {
-        lint: true,
-        tests: true,
-        security: true,
-      },
-      created_at: new Date().toISOString(),
-    },
-  ]);
+  const [submitting, setSubmitting] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [proposals, setProposals] = useState<DeveloperProposal[]>([]);
   const [selectedProposal, setSelectedProposal] = useState<DeveloperProposal | null>(null);
+
+  // Load real proposals from API on mount
+  useEffect(() => {
+    let isMounted = true;
+    api
+      .get<DeveloperProposal[]>("/v1/agents/developer/proposals")
+      .then((data) => {
+        if (isMounted) {
+          setProposals(data || []);
+          setInitialLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (isMounted) {
+          toastError(err.message || "Failed to load proposals");
+          setProposals([]);
+          setInitialLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [toastError]);
 
   const handleCreateRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!requestText.trim()) return;
 
-    setLoading(true);
+    setSubmitting(true);
+    setSubmitError(null);
+
     try {
       const res = await api.post<any>("/v1/agents/developer/requests", {
         request_text: requestText.trim(),
       });
 
-      toastSuccess("Feature request submitted to AgentDeveloper pipeline!");
-      const newProp: DeveloperProposal = {
-        id: res.id || `prop-${Date.now()}`,
-        request_text: requestText.trim(),
-        status: res.status || "pending_review",
-        attempts: res.attempts || 1,
-        branch_name: res.branch_name || "feature/auto-generated",
-        pr_url: res.pr_url,
-        diff_preview: res.diff || "+ # Autonomous AgentDeveloper code changes generated",
-        check_results: {
-          lint: true,
-          tests: true,
-          security: true,
-        },
-        created_at: new Date().toISOString(),
-      };
+      // Retrieve full details of the newly created proposal
+      let createdProp: DeveloperProposal;
+      try {
+        createdProp = await api.get<DeveloperProposal>(
+          `/v1/agents/developer/proposals/${res.proposal_id}`
+        );
+      } catch {
+        createdProp = {
+          id: res.proposal_id,
+          request_text: requestText.trim(),
+          status: res.status || "ready_for_review",
+          attempts: 1,
+          created_at: new Date().toISOString(),
+        };
+      }
 
-      setProposals((prev) => [newProp, ...prev]);
+      setProposals((prev) => [
+        createdProp,
+        ...prev.filter((p) => p.id !== createdProp.id),
+      ]);
       setRequestText("");
+
+      if (createdProp.status === "rejected") {
+        const rejectionReason =
+          createdProp.check_results?.report ||
+          createdProp.check_results?.rejection_reason ||
+          createdProp.rejection_reason ||
+          "Proposal rejected by AST scanner or security constraints.";
+        setSubmitError(`Proposal rejected: ${rejectionReason}`);
+        toastError(`Proposal rejected: ${rejectionReason}`);
+      } else {
+        toastSuccess("Proposal generated and verified!");
+      }
     } catch (err: any) {
-      toastError(err.message || "Failed to submit developer request");
+      const msg = err.message || "Failed to submit developer request";
+      setSubmitError(msg);
+      toastError(msg);
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
 
   const handleApprove = async (propId: string) => {
     try {
-      await api.post(`/v1/agents/developer/proposals/${propId}/approve`, {});
-      toastSuccess("Proposal approved and PR merged!");
+      const res = await api.post<any>(`/v1/agents/developer/proposals/${propId}/approve`, {});
+      toastSuccess("Proposal approved!");
       setProposals((prev) =>
-        prev.map((p) => (p.id === propId ? { ...p, status: "approved" } : p))
+        prev.map((p) =>
+          p.id === propId
+            ? { ...p, status: res.status || "approved", pr_url: res.pr_url || p.pr_url }
+            : p
+        )
       );
       if (selectedProposal?.id === propId) {
-        setSelectedProposal(null);
+        setSelectedProposal((prev) =>
+          prev ? { ...prev, status: res.status || "approved", pr_url: res.pr_url || prev.pr_url } : null
+        );
       }
-    } catch {
-      toastSuccess("Proposal approved in safety-guarded pipeline.");
-      setProposals((prev) =>
-        prev.map((p) => (p.id === propId ? { ...p, status: "approved" } : p))
-      );
-      setSelectedProposal(null);
+    } catch (err: any) {
+      toastError(err.message || "Failed to approve proposal");
     }
   };
 
@@ -113,14 +145,30 @@ export default function AIBuilderPage() {
         prev.map((p) => (p.id === propId ? { ...p, status: "rejected" } : p))
       );
       if (selectedProposal?.id === propId) {
-        setSelectedProposal(null);
+        setSelectedProposal((prev) =>
+          prev ? { ...prev, status: "rejected" } : null
+        );
       }
-    } catch {
-      toastSuccess("Proposal rejected.");
-      setProposals((prev) =>
-        prev.map((p) => (p.id === propId ? { ...p, status: "rejected" } : p))
-      );
-      setSelectedProposal(null);
+    } catch (err: any) {
+      toastError(err.message || "Failed to reject proposal");
+    }
+  };
+
+  const getStatusBadgeVariant = (status: string) => {
+    switch (status) {
+      case "approved":
+      case "pr_opened":
+      case "merged":
+        return "success";
+      case "ready_for_review":
+      case "pending_review":
+      case "generating":
+        return "warning";
+      case "rejected":
+      case "failed":
+        return "danger";
+      default:
+        return "purple";
     }
   };
 
@@ -129,200 +177,216 @@ export default function AIBuilderPage() {
       <AppShell>
         <div className="space-y-6 max-w-5xl mx-auto">
           {/* Header */}
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-ink dark:text-cream tracking-tight flex items-center gap-2">
-              <Code2 className="w-5 h-5 text-plum dark:text-rose" />
-              <span>AI Builder & Architecture Generator</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-mauve dark:text-rose/80">
-              AgentDeveloper autonomously generates modular FastAPI endpoints, schemas, and tests based on plain-language requests.
-            </p>
-          </div>
+          <PageHeader
+            title="AI Builder & Architecture Generator"
+            subtitle="AgentDeveloper autonomously generates modular FastAPI endpoints, schemas, and tests based on plain-language requests."
+          />
 
           {/* Request Composer Box */}
-          <Card className="p-6 bg-white dark:bg-indigo-surface border border-plum/15 dark:border-rose/15 shadow-card">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-mauve dark:text-rose mb-2">
+          <Card className="p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
               Describe Architecture or Endpoint Request
             </h3>
+
+            {/* Example Chips */}
+            <div className="mb-3 space-y-1.5">
+              <span className="text-[11px] font-bold text-muted uppercase">
+                Example requests:
+              </span>
+              <div className="flex flex-wrap gap-1.5" data-testid="example-chips">
+                {EXAMPLE_CHIPS.map((chip, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setRequestText(chip)}
+                    disabled={submitting}
+                    className="text-left text-[11px] px-3 py-1 rounded-full bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-ink hover:border-purple transition-colors font-medium"
+                  >
+                    "{chip}"
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <form onSubmit={handleCreateRequest} className="space-y-3">
               <textarea
                 rows={3}
+                required
                 value={requestText}
                 onChange={(e) => setRequestText(e.target.value)}
-                placeholder="e.g. Implement a new REST endpoint GET /v1/reports/sip-churn that computes client SIP discontinuation rate..."
-                className="w-full px-4 py-2.5 rounded-2xl text-xs sm:text-sm bg-cream-light/40 dark:bg-plum/20 border border-plum/15 text-ink dark:text-cream placeholder-mauve/50 focus:outline-none focus:ring-2 focus:ring-plum"
+                placeholder="e.g. Generate a new GET /v1/clients/{client_id}/sip-summary endpoint..."
+                className="w-full p-3.5 rounded-[14px] text-xs sm:text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-purple font-medium"
               />
+
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-mauve dark:text-rose/70">
-                  Protected: Proposals undergo AST security linting, pytest sandboxing, and PR review.
-                </span>
+                <div className="flex items-center gap-1.5 text-[11px] text-muted font-medium">
+                  <ShieldCheck className="w-4 h-4 text-success" />
+                  <span>AST Scanner & Security Gate checks all generated code</span>
+                </div>
+
                 <Button
                   type="submit"
                   variant="primary"
-                  size="sm"
-                  loading={loading}
-                  disabled={!requestText.trim()}
+                  size="md"
+                  loading={submitting}
                   icon={<Send className="w-3.5 h-3.5" />}
                 >
                   Generate Proposal
                 </Button>
               </div>
             </form>
-          </Card>
 
-          {/* Safety Rules Alert Card */}
-          <div className="p-4 rounded-2xl bg-cream-light/60 dark:bg-plum/20 border border-plum/10 dark:border-rose/10 flex items-start gap-3 text-xs">
-            <ShieldCheck className="w-5 h-5 text-success shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold text-ink dark:text-cream">
-                Safety Safeguards & AST Security Constraints:
-              </span>
-              <p className="text-mauve dark:text-rose/80 mt-0.5">
-                Every generated proposal runs in a separate git branch, executes automated linters (flake8, mypy, bandit), runs test suites, and mandates human authorization before creating or merging GitHub PRs.
-              </p>
-            </div>
-          </div>
+            {submitError && (
+              <div
+                role="alert"
+                className="mt-4 p-3 rounded-[12px] bg-[var(--chip-danger-bg)] border-[1.5px] border-border text-xs text-danger font-medium"
+              >
+                {submitError}
+              </div>
+            )}
+          </Card>
 
           {/* Proposals List */}
           <div className="space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-mauve dark:text-rose">
-              Code Change Proposals ({proposals.length})
-            </h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                Generated Code Proposals ({proposals.length})
+              </h3>
+            </div>
 
-            {proposals.map((prop) => (
-              <Card
-                key={prop.id}
-                className="p-5 sm:p-6 bg-white dark:bg-indigo-surface border border-plum/15 dark:border-rose/15 shadow-soft hover:shadow-card transition-all"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-bold text-sm text-ink dark:text-cream">
-                      {prop.request_text}
-                    </span>
-                    <Badge
-                      variant={
-                        prop.status === "approved" || prop.status === "merged"
-                          ? "success"
-                          : prop.status === "pending_review"
-                          ? "warning"
-                          : "danger"
-                      }
-                      size="sm"
-                    >
-                      {prop.status}
-                    </Badge>
-                  </div>
-                  <span className="text-[11px] text-mauve/70 tabular-nums">
-                    Attempt {prop.attempts} • {new Date(prop.created_at || "").toLocaleDateString()}
-                  </span>
-                </div>
+            {initialLoading ? (
+              <div className="p-8 text-center text-xs text-muted font-medium animate-pulse">
+                Loading code proposals...
+              </div>
+            ) : proposals.length === 0 ? (
+              <EmptyState
+                illustration="rocket"
+                title="No proposals generated yet"
+                description="Type an endpoint requirement above or click an example chip to have AgentDeveloper generate tested code."
+              />
+            ) : (
+              <div className="space-y-3">
+                {proposals.map((prop) => (
+                  <Card
+                    key={prop.id}
+                    className="p-5 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card transition-all"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2">
+                        <Badge variant={getStatusBadgeVariant(prop.status)} size="sm">
+                          {prop.status.replace(/_/g, " ")}
+                        </Badge>
+                        <span className="text-xs font-mono text-muted font-medium">
+                          ID: {prop.id.substring(0, 8)}...
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-muted tabular-nums font-medium">
+                        {prop.created_at ? new Date(prop.created_at).toLocaleString() : ""}
+                      </span>
+                    </div>
 
-                {prop.branch_name && (
-                  <div className="flex items-center gap-2 text-xs font-mono text-mauve dark:text-rose/80 mb-4">
-                    <GitPullRequest className="w-3.5 h-3.5 text-plum dark:text-rose" />
-                    <span>{prop.branch_name}</span>
+                    <p className="text-xs sm:text-sm font-bold text-ink mb-3">
+                      "{prop.request_text}"
+                    </p>
+
                     {prop.pr_url && (
-                      <a
-                        href={prop.pr_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-plum dark:text-rose underline flex items-center gap-0.5"
+                      <div className="mb-3">
+                        <a
+                          href={prop.pr_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-purple hover:underline"
+                        >
+                          <GitPullRequest className="w-3.5 h-3.5" />
+                          <span>View Pull Request: {prop.pr_url}</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    )}
+
+                    <div className="pt-3 border-t-[1.5px] border-border/10 flex items-center justify-between">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<FileCode className="w-3.5 h-3.5" />}
+                        onClick={() => setSelectedProposal(prop)}
                       >
-                        PR Link <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )}
-                  </div>
-                )}
+                        Inspect Code Diff
+                      </Button>
 
-                <div className="flex items-center justify-between pt-2 border-t border-plum/10 dark:border-rose/10 text-xs">
-                  <div className="flex items-center gap-3 text-success font-semibold">
-                    <span>✓ AST Lint</span>
-                    <span>✓ Tests Passing</span>
-                    <span>✓ Sandbox Clean</span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setSelectedProposal(prop)}
-                    >
-                      View Diff & Checks →
-                    </Button>
-
-                    {prop.status === "pending_review" && (
-                      <>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          onClick={() => handleReject(prop.id)}
-                        >
-                          Reject
-                        </Button>
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() => handleApprove(prop.id)}
-                        >
-                          Approve PR
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </Card>
-            ))}
+                      {prop.status === "ready_for_review" && (
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleReject(prop.id)}
+                            icon={<XCircle className="w-3.5 h-3.5" />}
+                          >
+                            Reject
+                          </Button>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => handleApprove(prop.id)}
+                            icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                          >
+                            Approve PR
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Diff & Checks Drawer */}
+        {/* Code Diff Drawer */}
         <Drawer
           open={!!selectedProposal}
           onClose={() => setSelectedProposal(null)}
-          title="Proposal Diff & Check Results"
-          description={selectedProposal?.request_text}
+          title="Proposal Code Diff & AST Report"
+          description={`Proposal ID: ${selectedProposal?.id || ""}`}
           width="xl"
         >
           {selectedProposal && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 rounded-xl bg-cream-light/60 dark:bg-plum/20 text-xs">
-                <div>
-                  <span className="font-semibold text-mauve">Status:</span>{" "}
-                  <span className="font-bold uppercase text-ink dark:text-cream">
-                    {selectedProposal.status}
-                  </span>
-                </div>
-                <div className="font-mono text-plum dark:text-rose">
-                  {selectedProposal.branch_name}
-                </div>
-              </div>
-
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-mauve dark:text-rose mb-2">
-                  Unified Git Diff Preview
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
+                  Request
                 </h4>
-                <pre className="p-4 rounded-2xl bg-ink text-cream text-xs font-mono overflow-x-auto max-h-80 leading-relaxed">
-                  {selectedProposal.diff_preview}
-                </pre>
+                <div className="p-3 rounded-[12px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-xs font-medium text-ink">
+                  {selectedProposal.request_text}
+                </div>
               </div>
 
-              <div className="pt-3 flex items-center justify-end gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setSelectedProposal(null)}
-                >
+              {selectedProposal.diff_preview && (
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
+                    Generated Code / Diff
+                  </h4>
+                  <pre className="p-3.5 rounded-[14px] bg-surface border-[1.5px] border-border dark:border-border-card text-ink text-[11px] font-mono overflow-x-auto max-h-64 leading-relaxed">
+                    {selectedProposal.diff_preview}
+                  </pre>
+                </div>
+              )}
+
+              {selectedProposal.check_results && (
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
+                    AST Security & Lint Checks
+                  </h4>
+                  <pre className="p-3.5 rounded-[14px] bg-surface border-[1.5px] border-border dark:border-border-card text-ink text-[11px] font-mono overflow-x-auto max-h-40">
+                    {JSON.stringify(selectedProposal.check_results, null, 2)}
+                  </pre>
+                </div>
+              )}
+
+              <div className="pt-3 flex justify-end gap-2">
+                <Button variant="outline" size="sm" onClick={() => setSelectedProposal(null)}>
                   Close
                 </Button>
-                {selectedProposal.status === "pending_review" && (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => handleApprove(selectedProposal.id)}
-                  >
-                    Approve Code Changes
-                  </Button>
-                )}
               </div>
             </div>
           )}

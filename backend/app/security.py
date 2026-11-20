@@ -15,6 +15,15 @@ bearer_scheme = HTTPBearer(auto_error=False)
 # In-memory cache for verified JWT tokens: sha256(token) -> (expiry_epoch_seconds, advisor_id)
 _token_cache: Dict[str, Tuple[float, str]] = {}
 
+# In-memory cache for API keys: key_hash -> (expiry_epoch_seconds, advisor_id)
+_api_key_cache: Dict[str, Tuple[float, str]] = {}
+
+# Tracks last time last_used_at was written for each api key hash
+_last_used_update: Dict[str, float] = {}
+
+_API_KEY_CACHE_TTL = 60.0  # seconds
+_LAST_USED_THROTTLE = 300.0  # 5 minutes in seconds
+
 
 def hash_api_key(raw_key: str) -> str:
     """Computes SHA-256 hex digest for an API key or token."""
@@ -26,7 +35,13 @@ def clear_token_cache() -> None:
     _token_cache.clear()
 
 
-async def verify_jwt_token(token: str) -> str:
+def clear_api_key_cache() -> None:
+    """Clears the API key in-memory cache (useful for tests)."""
+    _api_key_cache.clear()
+    _last_used_update.clear()
+
+
+def verify_jwt_token(token: str) -> str:
     """
     Verifies a Supabase JWT access token using supabase.auth.get_user(token).
     Cached for 60 seconds by SHA-256 of the token.
@@ -96,7 +111,7 @@ async def verify_jwt_token(token: str) -> str:
     return advisor_id
 
 
-async def verify_api_key(
+def verify_api_key(
     request: Request,
     api_key: Optional[str] = Security(api_key_header),
     bearer_creds: Optional[HTTPAuthorizationCredentials] = Security(bearer_scheme),
@@ -109,6 +124,26 @@ async def verify_api_key(
     # 1. Check API Key
     if api_key:
         key_hash = hash_api_key(api_key)
+        now = time.time()
+
+        # Check in-memory cache first
+        if key_hash in _api_key_cache:
+            expiry, cached_advisor_id = _api_key_cache[key_hash]
+            if now < expiry:
+                # Conditionally update last_used_at (throttled to once per 5 min)
+                last_update = _last_used_update.get(key_hash, 0.0)
+                if now - last_update > _LAST_USED_THROTTLE:
+                    try:
+                        supabase.table("api_keys").update(
+                            {"last_used_at": datetime.now(timezone.utc).isoformat()}
+                        ).eq("key_hash", key_hash).execute()
+                        _last_used_update[key_hash] = now
+                    except Exception:
+                        pass
+                request.state.auth_type = "api_key"
+                return cached_advisor_id
+
+        # Cache miss - hit DB
         try:
             response = (
                 supabase.table("api_keys")
@@ -133,13 +168,19 @@ async def verify_api_key(
         key_record = response.data[0]
         advisor_id = str(key_record["advisor_id"])
 
-        # Update last_used_at timestamp safely
-        try:
-            supabase.table("api_keys").update(
-                {"last_used_at": datetime.now(timezone.utc).isoformat()}
-            ).eq("id", key_record["id"]).execute()
-        except Exception:
-            pass
+        # Cache result for 60s
+        _api_key_cache[key_hash] = (now + _API_KEY_CACHE_TTL, advisor_id)
+
+        # Update last_used_at timestamp safely (throttled)
+        last_update = _last_used_update.get(key_hash, 0.0)
+        if now - last_update > _LAST_USED_THROTTLE:
+            try:
+                supabase.table("api_keys").update(
+                    {"last_used_at": datetime.now(timezone.utc).isoformat()}
+                ).eq("id", key_record["id"]).execute()
+                _last_used_update[key_hash] = now
+            except Exception:
+                pass
 
         request.state.auth_type = "api_key"
         return advisor_id
@@ -154,7 +195,7 @@ async def verify_api_key(
             token = auth_header.strip().split(" ", 1)[1].strip()
 
     if token:
-        advisor_id = await verify_jwt_token(token)
+        advisor_id = verify_jwt_token(token)
         request.state.auth_type = "jwt"
         return advisor_id
 
@@ -165,7 +206,7 @@ async def verify_api_key(
     )
 
 
-async def require_jwt_auth(
+def require_jwt_auth(
     request: Request,
     bearer_creds: Optional[HTTPAuthorizationCredentials] = Security(bearer_scheme),
 ) -> str:
@@ -193,6 +234,6 @@ async def require_jwt_auth(
             detail="JWT Bearer token required",
         )
 
-    advisor_id = await verify_jwt_token(token)
+    advisor_id = verify_jwt_token(token)
     request.state.auth_type = "jwt"
     return advisor_id

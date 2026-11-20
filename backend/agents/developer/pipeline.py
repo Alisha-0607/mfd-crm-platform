@@ -466,7 +466,7 @@ def _check_generated_code(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 def build_system_prompt() -> str:
     return (
-        "You are AgentDeveloper, an autonomous coding agent for the MFD CRM platform.\n"
+        "You are AgentDeveloper, an autonomous coding agent for the Anvesh platform.\n"
         "Your task is to turn a plain-language change request into clean, reviewed code files.\n\n"
         "STRICT OUTPUT FORMAT:\n"
         "Do NOT output JSON. Do NOT wrap output in markdown code fences.\n"

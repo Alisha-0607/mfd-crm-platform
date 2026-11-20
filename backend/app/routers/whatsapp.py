@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/whatsapp", tags=["WhatsApp"])
 
 
-async def _verify_client_ownership(client_id: UUID, advisor_id: str) -> None:
+def _verify_client_ownership(client_id: UUID, advisor_id: str) -> None:
     """Verifies that the target client exists and belongs to the authenticated advisor."""
     try:
         res = (
@@ -38,7 +38,7 @@ async def _verify_client_ownership(client_id: UUID, advisor_id: str) -> None:
 
 
 @router.get("/conversations", response_model=List[Dict[str, Any]])
-async def get_whatsapp_conversations(
+def get_whatsapp_conversations(
     client_id: Optional[UUID] = Query(
         None, description="Optional target client profile UUID"
     ),
@@ -50,7 +50,7 @@ async def get_whatsapp_conversations(
     Optionally filter by client_id.
     """
     if client_id:
-        await _verify_client_ownership(client_id, advisor_id)
+        _verify_client_ownership(client_id, advisor_id)
 
     try:
         query = (
@@ -76,7 +76,7 @@ async def get_whatsapp_conversations(
 
 
 @router.get("/conversations/{client_id}/messages", response_model=List[Dict[str, Any]])
-async def get_client_whatsapp_messages(
+def get_client_whatsapp_messages(
     client_id: UUID,
     limit: int = Query(100, ge=1, le=500, description="Maximum messages to retrieve"),
     advisor_id: str = Depends(verify_api_key),
@@ -85,7 +85,7 @@ async def get_client_whatsapp_messages(
     Retrieve message thread for a specific client profile.
     Strictly verifies client ownership by the authenticated advisor.
     """
-    await _verify_client_ownership(client_id, advisor_id)
+    _verify_client_ownership(client_id, advisor_id)
     try:
         res = (
             supabase.table("whatsapp_messages")
@@ -108,7 +108,7 @@ async def get_client_whatsapp_messages(
 
 
 @router.get("/handoffs", response_model=List[Dict[str, Any]])
-async def get_whatsapp_handoffs(
+def get_whatsapp_handoffs(
     limit: int = Query(
         50, ge=1, le=200, description="Maximum pending handoffs to retrieve"
     ),

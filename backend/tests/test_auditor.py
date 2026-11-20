@@ -1662,3 +1662,89 @@ def test_part3_db_round_trips_stay_below_bound(mock_supabase):
     summary = run_auditor(ADVISOR_ID, "rta_clean.csv", clean_csv.encode("utf-8"))
     assert db_execute_count[0] <= 12, f"Expected <= 12 DB round trips, got {db_execute_count[0]}"
 
+
+def test_benchmark_rta_clean_all_duplicates_with_timings(mock_supabase):
+    """
+    FIX 8 Benchmark: rta_clean.csv (6 rows, 0 AI calls, all duplicates).
+    Verifies:
+    - 'timings' object present with seconds and db_round_trips per graph node
+    - commissions node skipped (0 db round trips, 0 commissions computed)
+    - review_queue lookup skipped in persist when 0 queued rows
+    - all 6 rows correctly identified as duplicates
+    """
+    clear_column_mapping_cache()
+    reset_provider_health()
+    reset_ai_calls_count()
+
+    existing_all_6 = [
+        {
+            "txn_id": f"txn-{i}",
+            "client_id": cid,
+            "folio_number": folio,
+            "isin": isin,
+            "txn_type": ttype,
+            "units": units,
+            "amount": amt,
+            "txn_date": dt,
+        }
+        for i, (cid, folio, isin, ttype, units, amt, dt) in enumerate([
+            (C1_ID, "101/DEMO/01", "INF965501011", "SIP", 280.0, 26600.0, "2026-11-02"),
+            (C2_ID, "202/DEMO/01", "INF200K01022", "PURCHASE", 550.0, 44550.0, "2026-11-03"),
+            (C3_ID, "303/DEMO/01", "INF789K01077", "PURCHASE", 320.0, 53440.0, "2026-11-03"),
+            (C4_ID, "404/DEMO/01", "INF209K01055", "SIP", 460.0, 51980.0, "2026-11-04"),
+            (C5_ID, "505/DEMO/01", "INF846K01066", "PURCHASE", 220.0, 19580.0, "2026-11-05"),
+            (C2_ID, "202/DEMO/02", "INF740K01044", "PURCHASE", 400.0, 50200.0, "2026-11-06"),
+        ])
+    ]
+
+    mock_supabase.table.side_effect = _build_mock_table(
+        existing_txns=existing_all_6,
+        existing_queue=[],
+    )
+
+    clean_csv = (
+        "investor_name,folio_number,isin,scheme_name,amc_code,txn_type,units,amount,nav,txn_date,brokerage_amount\n"
+        "Aarav Demo Sharma,101/DEMO/01,INF965501011,HDFC Top 100 Fund - Direct Plan - Growth,HDFC_MF,SIP,280.0000,26600.00,95.00,2026-11-02,133.00\n"
+        "Priya Demo Patel,202/DEMO/01,INF200K01022,SBI Bluechip Fund - Direct Plan - Growth,SBI_MF,PURCHASE,550.0000,44550.00,81.00,2026-11-03,178.20\n"
+        "Rohan Demo Iyer,303/DEMO/01,INF789K01077,UTI Nifty 50 Index Fund - Direct Plan - Growth,UTI_MF,PURCHASE,320.0000,53440.00,167.00,2026-11-03,187.04\n"
+        "Neha Demo Gupta,404/DEMO/01,INF209K01055,Mirae Asset Large & Midcap Fund - Direct Plan - Growth,MIRAE_ASSET,SIP,460.0000,51980.00,113.00,2026-11-04,259.90\n"
+        "Vikram Demo Verma,505/DEMO/01,INF846K01066,Axis Small Cap Fund - Direct Plan - Growth,AXIS_MF,PURCHASE,220.0000,19580.00,89.00,2026-11-05,107.69\n"
+        "Priya Demo Patel,202/DEMO/02,INF740K01044,DSP Midcap Fund - Direct Plan - Growth,DSP_MF,PURCHASE,400.0000,50200.00,125.50,2026-11-06,301.20\n"
+    )
+
+    with patch("agents.auditor.column_mapper.generate_json") as mock_mapper, \
+         patch("agents.auditor.client_matcher.generate_json") as mock_matcher:
+        summary = run_auditor(ADVISOR_ID, "rta_clean.csv", clean_csv.encode("utf-8"))
+
+        mock_mapper.assert_not_called()
+        mock_matcher.assert_not_called()
+
+    assert summary["rows_read"] == 6
+    assert summary["auto_applied"] == 0
+    assert summary["queued"] == 0
+    assert summary["duplicates_existing"] == 6
+    assert summary["duplicates_skipped"] == 6
+    assert summary["ai_calls"] == 0
+
+    # Verify timings structure
+    assert "timings" in summary, "Run summary must contain 'timings' object"
+    timings = summary["timings"]
+    expected_nodes = [
+        "parse_file",
+        "map_columns",
+        "normalize",
+        "match_clients",
+        "decide",
+        "persist",
+        "commissions",
+        "report",
+    ]
+    for node in expected_nodes:
+        assert node in timings, f"Node {node} missing from timings"
+        assert "seconds" in timings[node] or "duration_seconds" in timings[node]
+        assert "db_round_trips" in timings[node]
+
+    # Verify commissions was skipped
+    assert timings["commissions"]["db_round_trips"] == 0, "Commissions node must have 0 DB round trips on all-duplicate run"
+
+

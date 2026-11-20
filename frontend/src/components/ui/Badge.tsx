@@ -7,6 +7,11 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
     | "rose"
     | "cream"
     | "mauve"
+    | "lime"
+    | "teal"
+    | "purple"
+    | "peach"
+    | "yellow"
     | "success"
     | "warning"
     | "danger"
@@ -24,26 +29,26 @@ export const Badge: React.FC<BadgeProps> = ({
   return (
     <span
       className={clsx(
-        "inline-flex items-center font-medium rounded-full transition-colors",
+        "inline-flex items-center font-bold rounded-[14px] border-[1.5px] transition-colors tabular-nums",
         size === "sm" && "text-[11px] px-2.5 py-0.5 gap-1",
         size === "md" && "text-xs px-3 py-1 gap-1.5",
-        // Variants
-        variant === "default" &&
-          "bg-cream-light text-ink dark:bg-plum/50 dark:text-cream border border-plum/10 dark:border-rose/15",
-        variant === "rose" &&
-          "bg-rose/25 text-ink dark:bg-rose/15 dark:text-cream border border-rose/40 font-semibold",
-        variant === "cream" &&
-          "bg-cream text-ink border border-plum/15 font-semibold",
-        variant === "mauve" &&
-          "bg-mauve/15 text-mauve dark:bg-mauve/30 dark:text-rose border border-mauve/25",
+        // Pastel variants matching tokens
+        (variant === "default" || variant === "purple" || variant === "mauve" || variant === "info") &&
+          "bg-[var(--chip-purple-bg)] text-[var(--chip-purple-text)] border-border dark:border-border-card",
+        (variant === "cream" || variant === "yellow") &&
+          "bg-[var(--chip-yellow-bg)] text-[var(--chip-yellow-text)] border-border dark:border-border-card",
+        (variant === "rose" || variant === "peach") &&
+          "bg-[var(--chip-peach-bg)] text-[var(--chip-peach-text)] border-border dark:border-border-card",
+        variant === "lime" &&
+          "bg-[var(--chip-lime-bg)] text-[var(--chip-lime-text)] border-border dark:border-border-card",
+        variant === "teal" &&
+          "bg-[var(--chip-teal-bg)] text-[var(--chip-teal-text)] border-border dark:border-border-card",
         variant === "success" &&
-          "bg-success-light text-success dark:bg-success/20 dark:text-success-dark border border-success/20",
+          "bg-[var(--chip-success-bg)] text-[var(--chip-success-text)] border-border dark:border-border-card",
         variant === "warning" &&
-          "bg-warning-light text-warning dark:bg-warning/20 dark:text-warning-dark border border-warning/20",
+          "bg-[var(--chip-warning-bg)] text-[var(--chip-warning-text)] border-border dark:border-border-card",
         variant === "danger" &&
-          "bg-danger-light text-danger dark:bg-danger/20 dark:text-danger-dark border border-danger/20",
-        variant === "info" &&
-          "bg-info-light text-info dark:bg-info/20 dark:text-info-dark border border-info/20",
+          "bg-[var(--chip-danger-bg)] text-[var(--chip-danger-text)] border-border dark:border-border-card",
         className
       )}
       {...props}
@@ -79,7 +84,7 @@ export const RiskBadge: React.FC<{ risk: string; size?: "sm" | "md" }> = ({
     return <Badge variant="warning" size={size}>Moderate</Badge>;
   }
   if (norm.includes("conservat")) {
-    return <Badge variant="info" size={size}>Conservative</Badge>;
+    return <Badge variant="teal" size={size}>Conservative</Badge>;
   }
   return <Badge variant="default" size={size}>Unassigned</Badge>;
 };

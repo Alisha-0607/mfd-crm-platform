@@ -81,25 +81,26 @@ export function DataTable<T extends Record<string, any>>({
   const totalPages = total && limit ? Math.ceil(total / limit) : 1;
 
   return (
-    <div className={clsx("w-full overflow-hidden flex flex-col", className)}>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+    <div className={clsx("w-full flex flex-col gap-3", className)}>
+      {/* Desktop view: Row-cards */}
+      <div className="hidden md:block overflow-x-auto">
+        <table className="w-full text-left border-separate border-spacing-y-2">
           <thead>
-            <tr className="border-b border-plum/10 dark:border-rose/10 bg-cream-light/40 dark:bg-indigo-surface/40">
+            <tr>
               {columns.map((col) => (
                 <th
                   key={col.key}
                   onClick={() => col.sortable && handleSort(col.key)}
                   className={clsx(
-                    "py-3 px-4 text-xs font-semibold tracking-wider uppercase text-mauve dark:text-rose/80 select-none",
-                    col.sortable && "cursor-pointer hover:text-ink dark:hover:text-cream",
+                    "py-2 px-4 text-xs font-bold tracking-wider uppercase text-muted select-none",
+                    col.sortable && "cursor-pointer hover:text-ink",
                     col.className
                   )}
                 >
                   <div className="flex items-center gap-1.5">
                     <span>{col.header}</span>
                     {col.sortable && sortKey === col.key && (
-                      <span className="text-plum dark:text-rose">
+                      <span className="text-purple">
                         {sortAsc ? (
                           <ChevronUp className="w-3.5 h-3.5" />
                         ) : (
@@ -112,23 +113,23 @@ export function DataTable<T extends Record<string, any>>({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-plum/5 dark:divide-rose/5">
+          <tbody>
             {sortedData.map((row, idx) => (
               <tr
                 key={row.id || idx}
                 onClick={() => onRowClick && onRowClick(row)}
                 className={clsx(
-                  "transition-colors duration-100",
-                  onRowClick
-                    ? "cursor-pointer hover:bg-cream-light/60 dark:hover:bg-plum/20"
-                    : "hover:bg-cream-light/30 dark:hover:bg-plum/10"
+                  "bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card rounded-[14px] shadow-xs transition-all duration-150 hover:-translate-y-[1px]",
+                  onRowClick ? "cursor-pointer hover:border-purple/60" : ""
                 )}
               >
-                {columns.map((col) => (
+                {columns.map((col, cIdx) => (
                   <td
                     key={col.key}
                     className={clsx(
-                      "py-3.5 px-4 text-sm text-ink dark:text-cream",
+                      "py-3.5 px-4 text-sm text-ink dark:text-ink border-y-[1.5px] border-border dark:border-border-card",
+                      cIdx === 0 && "rounded-l-[14px] border-l-[1.5px]",
+                      cIdx === columns.length - 1 && "rounded-r-[14px] border-r-[1.5px]",
                       col.className
                     )}
                   >
@@ -141,28 +142,53 @@ export function DataTable<T extends Record<string, any>>({
         </table>
       </div>
 
+      {/* Mobile view: Stacked cards */}
+      <div className="md:hidden space-y-3">
+        {sortedData.map((row, idx) => (
+          <div
+            key={row.id || idx}
+            onClick={() => onRowClick && onRowClick(row)}
+            className={clsx(
+              "p-4 rounded-[16px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs space-y-2.5 transition-all duration-150 active:scale-[0.99]",
+              onRowClick && "cursor-pointer"
+            )}
+          >
+            {columns.map((col) => (
+              <div key={col.key} className="flex items-center justify-between text-xs">
+                <span className="font-bold text-muted uppercase tracking-wider">
+                  {col.header}
+                </span>
+                <div className="text-right text-sm font-medium text-ink">
+                  {col.render ? col.render(row) : row[col.key] ?? "—"}
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+
       {page !== undefined && total !== undefined && limit !== undefined && totalPages > 1 && (
-        <div className="flex items-center justify-between px-4 py-3 border-t border-plum/10 dark:border-rose/10 text-xs text-mauve dark:text-rose/80">
-          <div className="tabular-nums">
+        <div className="flex items-center justify-between px-4 py-3 rounded-[14px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card text-xs text-muted">
+          <div className="tabular-nums font-medium">
             Showing {(page - 1) * limit + 1} to {Math.min(page * limit, total)} of {total}
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <button
               onClick={() => onPageChange && onPageChange(page - 1)}
               disabled={page <= 1}
               aria-label="Previous page"
-              className="p-1.5 rounded-full hover:bg-cream dark:hover:bg-plum/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/5 border-[1.5px] border-border dark:border-border-card disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="px-2 font-medium tabular-nums">
+            <span className="px-2 font-bold tabular-nums text-ink">
               {page} / {totalPages}
             </span>
             <button
               onClick={() => onPageChange && onPageChange(page + 1)}
               disabled={page >= totalPages}
               aria-label="Next page"
-              className="p-1.5 rounded-full hover:bg-cream dark:hover:bg-plum/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/5 border-[1.5px] border-border dark:border-border-card disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
             </button>

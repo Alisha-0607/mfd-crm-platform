@@ -17,6 +17,7 @@ import { Avatar } from "../ui/Avatar";
 import { CommandPalette } from "./CommandPalette";
 
 const PAGE_TITLES: Record<string, string> = {
+  "/": "Executive Dashboard",
   "/dashboard": "Executive Dashboard",
   "/clients": "Clients & Portfolios",
   "/clients/detail": "Client Profile & Holdings",
@@ -32,6 +33,27 @@ const PAGE_TITLES: Record<string, string> = {
   "/developers": "Developer API & Keys",
   "/settings": "Settings & Commission Rules",
   "/login": "Sign In",
+};
+
+export const getPageTitle = (path: string | null): string => {
+  if (!path || path === "/") return "Executive Dashboard";
+  if (PAGE_TITLES[path]) return PAGE_TITLES[path];
+
+  // Try prefix match for nested routes
+  for (const [key, title] of Object.entries(PAGE_TITLES)) {
+    if (key !== "/" && path.startsWith(key)) {
+      return title;
+    }
+  }
+
+  // Generate readable title from path segment
+  const segments = path.split("/").filter(Boolean);
+  if (segments.length > 0) {
+    return segments
+      .map((s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, " "))
+      .join(" - ");
+  }
+  return "Executive Dashboard";
 };
 
 interface TopBarProps {
@@ -70,7 +92,7 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  const pageTitle = PAGE_TITLES[pathname || ""] || "Executive Workspace";
+  const pageTitle = getPageTitle(pathname);
 
   const handleSignOut = async () => {
     try {
@@ -83,10 +105,10 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
 
   return (
     <>
-      <header className="h-16 px-6 bg-white/70 dark:bg-indigo-surface/70 backdrop-blur-md border-b border-plum/10 dark:border-rose/10 flex items-center justify-between sticky top-0 z-20 select-none">
+      <header className="h-16 px-6 bg-surface dark:bg-surface border-b-[1.5px] border-border dark:border-border-card flex items-center justify-between sticky top-0 z-20 select-none">
         {/* Title */}
         <div className="flex items-center gap-3">
-          <h1 className="text-base sm:text-lg font-bold text-ink dark:text-cream tracking-tight">
+          <h1 className="text-base sm:text-lg font-heading font-bold text-ink dark:text-ink tracking-tight">
             {pageTitle}
           </h1>
         </div>
@@ -96,11 +118,11 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
           {/* Ctrl+K Search Shortcut */}
           <button
             onClick={() => setCmdOpen(true)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-cream-light/80 dark:bg-plum/30 border border-plum/10 dark:border-rose/15 text-xs text-mauve dark:text-rose/80 hover:text-ink dark:hover:text-cream transition-colors"
+            className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-purple-light/40 dark:bg-purple/20 border-[1.5px] border-border dark:border-border-card text-xs font-bold text-ink dark:text-ink hover:opacity-90 transition-opacity focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none"
           >
-            <Search className="w-3.5 h-3.5" />
+            <Search className="w-3.5 h-3.5 text-muted" />
             <span className="hidden sm:inline">Search or jump to...</span>
-            <kbd className="hidden sm:inline px-1.5 py-0.5 text-[10px] font-bold bg-white dark:bg-indigo rounded border border-plum/10 text-mauve dark:text-rose/70">
+            <kbd className="hidden sm:inline px-1.5 py-0.5 text-[10px] font-bold bg-surface rounded-full border-[1.5px] border-border dark:border-border-card text-ink">
               Ctrl K
             </kbd>
           </button>
@@ -109,11 +131,11 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
           <button
             onClick={() => router.push("/review")}
             title="Pending reviews"
-            className="relative p-2 rounded-full text-mauve hover:text-ink hover:bg-cream-light dark:text-rose/80 dark:hover:text-cream dark:hover:bg-plum/40 transition-colors"
+            className="relative p-2 rounded-full text-ink dark:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none"
           >
             <Bell className="w-4 h-4" />
             {reviewCount > 0 && (
-              <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-warning text-white text-[9px] font-bold flex items-center justify-center tabular-nums shadow-xs">
+              <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-warning text-white text-[9px] font-bold flex items-center justify-center tabular-nums border border-surface">
                 {reviewCount}
               </span>
             )}
@@ -123,12 +145,12 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
           <button
             onClick={toggleTheme}
             aria-label="Toggle theme"
-            className="p-2 rounded-full text-mauve hover:text-ink hover:bg-cream-light dark:text-rose/80 dark:hover:text-cream dark:hover:bg-plum/40 transition-colors"
+            className="p-2 rounded-full text-ink dark:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none"
           >
             {theme === "light" ? (
               <Moon className="w-4 h-4" />
             ) : (
-              <Sun className="w-4 h-4 text-warning-dark" />
+              <Sun className="w-4 h-4 text-warning" />
             )}
           </button>
 
@@ -136,24 +158,24 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
           <div className="relative">
             <button
               onClick={() => setProfileOpen(!profileOpen)}
-              className="flex items-center gap-2 pl-1.5 pr-2 py-1 rounded-full hover:bg-cream-light dark:hover:bg-plum/30 transition-colors"
+              className="flex items-center gap-2 pl-1.5 pr-2 py-1 rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none"
             >
               <Avatar name={userName} size="sm" />
-              <span className="hidden md:inline text-xs font-semibold text-ink dark:text-cream max-w-[120px] truncate">
+              <span className="hidden md:inline text-xs font-bold text-ink dark:text-ink max-w-[120px] truncate">
                 {userName}
               </span>
             </button>
 
             {profileOpen && (
               <div
-                className="absolute right-0 mt-2 w-56 rounded-2xl bg-white dark:bg-indigo-surface border border-plum/15 dark:border-rose/15 shadow-xl py-2 z-50 animate-in fade-in zoom-in-95 duration-100"
+                className="absolute right-0 mt-2 w-56 rounded-[20px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-dropdown py-2 z-50 animate-in fade-in zoom-in-95 duration-100"
                 onClick={() => setProfileOpen(false)}
               >
-                <div className="px-4 py-2 border-b border-plum/10 dark:border-rose/10">
-                  <p className="text-xs font-bold text-ink dark:text-cream truncate">
+                <div className="px-4 py-2 border-b-[1.5px] border-border dark:border-border-card">
+                  <p className="text-xs font-bold text-ink dark:text-ink truncate">
                     {userName}
                   </p>
-                  <p className="text-[11px] text-mauve dark:text-rose/70 truncate">
+                  <p className="text-[11px] text-muted dark:text-muted truncate">
                     {userEmail}
                   </p>
                 </div>
@@ -161,24 +183,24 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
                 <div className="py-1">
                   <button
                     onClick={() => router.push("/settings")}
-                    className="w-full flex items-center gap-2.5 px-4 py-2 text-xs text-ink dark:text-cream hover:bg-cream-light dark:hover:bg-plum/30 transition-colors text-left"
+                    className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-ink dark:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-left"
                   >
-                    <User className="w-3.5 h-3.5 text-mauve" />
+                    <User className="w-3.5 h-3.5 text-muted" />
                     <span>Account Settings</span>
                   </button>
                   <button
                     onClick={() => router.push("/developers")}
-                    className="w-full flex items-center gap-2.5 px-4 py-2 text-xs text-ink dark:text-cream hover:bg-cream-light dark:hover:bg-plum/30 transition-colors text-left"
+                    className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-ink dark:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-left"
                   >
-                    <ShieldCheck className="w-3.5 h-3.5 text-mauve" />
+                    <ShieldCheck className="w-3.5 h-3.5 text-muted" />
                     <span>API Credentials</span>
                   </button>
                 </div>
 
-                <div className="pt-1 border-t border-plum/10 dark:border-rose/10">
+                <div className="pt-1 border-t-[1.5px] border-border dark:border-border-card">
                   <button
                     onClick={handleSignOut}
-                    className="w-full flex items-center gap-2.5 px-4 py-2 text-xs text-danger hover:bg-danger-light dark:hover:bg-danger/20 transition-colors text-left font-medium"
+                    className="w-full flex items-center gap-2.5 px-4 py-2 text-xs text-danger hover:bg-danger/10 transition-colors text-left font-bold"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Sign Out</span>

@@ -16,20 +16,20 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-// Generate deterministic soft pastel gradient from palette based on name
-function getAvatarGradient(name: string): string {
-  const colors = [
-    "from-plum to-indigo text-cream",
-    "from-mauve to-plum text-cream",
-    "from-rose to-mauve text-ink",
-    "from-cream to-rose text-ink",
-    "from-indigo to-ink text-cream",
+// Generate deterministic pastel background from palette based on name
+function getAvatarPastel(name: string): string {
+  const pastels = [
+    "bg-[#E4DDFF] text-[#111111]",
+    "bg-[#FFE9A8] text-[#111111]",
+    "bg-[#FFD9C7] text-[#111111]",
+    "bg-[#CCFBF1] text-[#0F766E]",
+    "bg-[#D7F23C] text-[#111111]",
   ];
   let sum = 0;
   for (let i = 0; i < name.length; i++) {
     sum += name.charCodeAt(i);
   }
-  return colors[sum % colors.length];
+  return pastels[sum % pastels.length];
 }
 
 export const Avatar: React.FC<AvatarProps> = ({
@@ -38,14 +38,14 @@ export const Avatar: React.FC<AvatarProps> = ({
   className,
 }) => {
   const initials = getInitials(name);
-  const gradientClass = getAvatarGradient(name);
+  const pastelClass = getAvatarPastel(name);
 
   return (
     <div
       aria-label={name}
       className={clsx(
-        "rounded-full inline-flex items-center justify-center font-bold uppercase select-none shadow-sm shrink-0 bg-gradient-to-br",
-        gradientClass,
+        "rounded-full inline-flex items-center justify-center font-heading font-bold uppercase select-none shrink-0 border-[1.5px] border-border dark:border-border-card shadow-xs",
+        pastelClass,
         size === "sm" && "w-7 h-7 text-[11px]",
         size === "md" && "w-9 h-9 text-xs",
         size === "lg" && "w-12 h-12 text-sm",

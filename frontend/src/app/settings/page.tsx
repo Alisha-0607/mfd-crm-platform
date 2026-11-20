@@ -8,20 +8,17 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Avatar } from "@/components/ui/Avatar";
 import { Dialog } from "@/components/ui/Dialog";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useToast } from "@/components/ui/Toast";
 import { useTheme } from "@/components/layout/ThemeContext";
 import { api } from "@/lib/api";
 import { UserProfile, CommissionRule } from "@/types";
 import {
-  Settings,
   User,
   Sun,
   Moon,
   Percent,
   Edit2,
-  Check,
-  ShieldCheck,
-  Building,
 } from "lucide-react";
 
 export default function SettingsPage() {
@@ -101,57 +98,52 @@ export default function SettingsPage() {
       <AppShell>
         <div className="space-y-6 max-w-5xl mx-auto">
           {/* Header */}
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-ink dark:text-cream tracking-tight flex items-center gap-2">
-              <Settings className="w-5 h-5 text-plum dark:text-rose" />
-              <span>Workspace Settings & Compliance Rules</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-mauve dark:text-rose/80">
-              Manage your advisor profile, interface appearance, and distributor commission schedules by AMC.
-            </p>
-          </div>
+          <PageHeader
+            title="Workspace Settings & Compliance Rules"
+            subtitle="Manage your advisor profile, interface appearance, and distributor commission schedules by AMC."
+          />
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
             {/* Left Column: Profile & Theme (5 cols) */}
             <div className="md:col-span-5 space-y-5">
               {/* Profile Card */}
-              <Card className="p-6 bg-white dark:bg-indigo-surface border border-plum/10 dark:border-rose/10 shadow-soft">
+              <Card className="p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs">
                 <div className="flex items-center gap-2 mb-4">
-                  <User className="w-4 h-4 text-plum dark:text-rose" />
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-mauve dark:text-rose">
+                  <User className="w-4 h-4 text-purple" />
+                  <h3 className="text-xs font-heading font-bold uppercase tracking-wider text-muted">
                     Advisor Profile
                   </h3>
                 </div>
 
                 {loading || !profile ? (
                   <div className="space-y-3">
-                    <div className="w-16 h-16 rounded-full bg-plum/10 animate-pulse" />
-                    <div className="h-4 w-40 bg-plum/10 rounded animate-pulse" />
+                    <div className="w-16 h-16 rounded-full bg-black/10 animate-pulse" />
+                    <div className="h-4 w-40 bg-black/10 rounded animate-pulse" />
                   </div>
                 ) : (
                   <div className="space-y-4">
                     <div className="flex items-center gap-3.5">
                       <Avatar name={profile.full_name} size="lg" />
                       <div>
-                        <h4 className="font-bold text-sm text-ink dark:text-cream">
+                        <h4 className="font-heading font-bold text-sm text-ink">
                           {profile.full_name}
                         </h4>
-                        <p className="text-xs text-mauve dark:text-rose/70">
+                        <p className="text-xs text-muted font-medium">
                           {profile.email}
                         </p>
                       </div>
                     </div>
 
-                    <div className="pt-3 border-t border-plum/5 space-y-2 text-xs">
+                    <div className="pt-3 border-t-[1.5px] border-border/10 space-y-2 text-xs font-medium">
                       <div className="flex justify-between py-1">
-                        <span className="text-mauve dark:text-rose/80">Distributor Role</span>
-                        <Badge variant="rose" size="sm">
+                        <span className="text-muted">Distributor Role</span>
+                        <Badge variant="purple" size="sm">
                           {profile.role}
                         </Badge>
                       </div>
                       <div className="flex justify-between py-1">
-                        <span className="text-mauve dark:text-rose/80">Advisor ID</span>
-                        <span className="font-mono text-[11px] text-ink dark:text-cream">
+                        <span className="text-muted">Advisor ID</span>
+                        <span className="font-mono text-[11px] text-ink font-bold">
                           {profile.id.substring(0, 13)}...
                         </span>
                       </div>
@@ -161,34 +153,34 @@ export default function SettingsPage() {
               </Card>
 
               {/* Theme Preferences Card */}
-              <Card className="p-6 bg-white dark:bg-indigo-surface border border-plum/10 dark:border-rose/10 shadow-soft">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-mauve dark:text-rose mb-3">
+              <Card className="p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs">
+                <h3 className="text-xs font-heading font-bold uppercase tracking-wider text-muted mb-3">
                   Theme & Display Appearance
                 </h3>
 
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     onClick={() => theme !== "light" && toggleTheme()}
-                    className={`p-3.5 rounded-2xl border text-center transition-all ${
+                    className={`p-3.5 rounded-[16px] border-[1.5px] text-center transition-all ${
                       theme === "light"
-                        ? "border-plum bg-cream-light font-bold text-ink shadow-xs"
-                        : "border-plum/10 hover:border-plum/30 text-mauve"
+                        ? "border-border bg-page font-bold text-ink shadow-xs"
+                        : "border-border/20 hover:border-border text-muted"
                     }`}
                   >
-                    <Sun className="w-5 h-5 mx-auto mb-1.5 text-warning-dark" />
-                    <span className="text-xs">Light Cream</span>
+                    <Sun className="w-5 h-5 mx-auto mb-1.5 text-warning" />
+                    <span className="text-xs">Light Lavender</span>
                   </button>
 
                   <button
                     onClick={() => theme !== "dark" && toggleTheme()}
-                    className={`p-3.5 rounded-2xl border text-center transition-all ${
+                    className={`p-3.5 rounded-[16px] border-[1.5px] text-center transition-all ${
                       theme === "dark"
-                        ? "border-rose bg-indigo-card font-bold text-cream shadow-xs"
-                        : "border-plum/10 hover:border-plum/30 text-mauve"
+                        ? "border-border bg-black/40 font-bold text-white shadow-xs"
+                        : "border-border/20 hover:border-border text-muted"
                     }`}
                   >
-                    <Moon className="w-5 h-5 mx-auto mb-1.5 text-rose" />
-                    <span className="text-xs">Midnight Ink</span>
+                    <Moon className="w-5 h-5 mx-auto mb-1.5 text-purple" />
+                    <span className="text-xs">Dark Neutral</span>
                   </button>
                 </div>
               </Card>
@@ -196,11 +188,11 @@ export default function SettingsPage() {
 
             {/* Right Column: Commission Rules Editor (7 cols) */}
             <div className="md:col-span-7">
-              <Card className="p-6 bg-white dark:bg-indigo-surface border border-plum/10 dark:border-rose/10 shadow-soft">
+              <Card className="p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
-                    <Percent className="w-4 h-4 text-plum dark:text-rose" />
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-mauve dark:text-rose">
+                    <Percent className="w-4 h-4 text-purple" />
+                    <h3 className="text-xs font-heading font-bold uppercase tracking-wider text-muted">
                       AMC Commission Rules Editor
                     </h3>
                   </div>
@@ -209,51 +201,43 @@ export default function SettingsPage() {
                   </Badge>
                 </div>
 
-                <p className="text-xs text-mauve dark:text-rose/80 mb-4">
+                <p className="text-xs text-muted mb-4 font-medium leading-relaxed">
                   Define upfront brokerage percentage, annual trail accrual rate, and clawback windows used by AgentAuditor during statement reconciliation.
                 </p>
 
                 {loading ? (
                   <div className="space-y-3">
                     {[1, 2, 3].map((i) => (
-                      <div key={i} className="h-14 bg-plum/5 rounded-2xl animate-pulse" />
+                      <div key={i} className="h-14 bg-black/5 rounded-[14px] animate-pulse" />
                     ))}
                   </div>
-                ) : rules.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-mauve">
-                    No commission rules configured.
-                  </div>
                 ) : (
-                  <div className="divide-y divide-plum/5 dark:divide-rose/5">
+                  <div className="space-y-2.5">
                     {rules.map((rule) => (
                       <div
                         key={rule.id}
-                        className="py-3.5 flex items-center justify-between text-xs"
+                        className="p-3.5 rounded-[14px] bg-black/[0.02] dark:bg-white/[0.02] border-[1.5px] border-border/20 flex items-center justify-between hover:border-border transition-colors"
                       >
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-sm text-ink dark:text-cream">
+                            <span className="font-heading font-bold text-sm text-ink">
                               {rule.amc_code}
                             </span>
-                            <span
-                              className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
-                                rule.is_active
-                                  ? "bg-success-light text-success"
-                                  : "bg-danger-light text-danger"
-                              }`}
-                            >
+                            <Badge variant={rule.is_active ? "success" : "default"} size="sm">
                               {rule.is_active ? "Active" : "Inactive"}
-                            </span>
+                            </Badge>
                           </div>
-                          <div className="text-[11px] text-mauve dark:text-rose/70 mt-1 flex gap-3">
-                            <span>Upfront: {rule.upfront_pct}%</span>
-                            <span>Trail: {rule.trail_pct_annual}% / yr</span>
+                          <div className="flex items-center gap-3 text-xs text-muted mt-1 font-medium">
+                            <span>Upfront: {(Number(rule.upfront_pct) * 100).toFixed(2)}%</span>
+                            <span>•</span>
+                            <span>Trail: {(Number(rule.trail_pct_annual) * 100).toFixed(2)}% p.a.</span>
+                            <span>•</span>
                             <span>Clawback: {rule.clawback_window_days}d</span>
                           </div>
                         </div>
 
                         <Button
-                          variant="ghost"
+                          variant="outline"
                           size="sm"
                           icon={<Edit2 className="w-3.5 h-3.5" />}
                           onClick={() => openEditModal(rule)}
@@ -269,78 +253,71 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* Edit Commission Rule Dialog */}
+        {/* Edit Rule Modal */}
         <Dialog
           open={!!editRule}
           onClose={() => setEditRule(null)}
           title={`Edit Commission Schedule: ${editRule?.amc_code}`}
-          description="Updates apply immediately to subsequent statement ingestion audits."
+          description="Updates apply immediately to all upcoming statement audits for this Asset Management Company."
+          maxWidth="sm"
         >
           {editRule && (
             <form onSubmit={handleSaveRule} className="space-y-4 mt-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-mauve dark:text-rose/80 mb-1">
-                    Upfront Rate (%)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="100"
-                    required
-                    value={upfrontPct}
-                    onChange={(e) => setUpfrontPct(parseFloat(e.target.value) || 0)}
-                    className="w-full px-3.5 py-2 rounded-xl text-sm bg-cream-light/40 dark:bg-plum/20 border border-plum/15 text-ink dark:text-cream focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-mauve dark:text-rose/80 mb-1">
-                    Annual Trail Rate (%)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="100"
-                    required
-                    value={trailPct}
-                    onChange={(e) => setTrailPct(parseFloat(e.target.value) || 0)}
-                    className="w-full px-3.5 py-2 rounded-xl text-sm bg-cream-light/40 dark:bg-plum/20 border border-plum/15 text-ink dark:text-cream focus:outline-none"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-bold text-ink mb-1">
+                  Upfront Commission Rate (Decimal, e.g. 0.0075 for 0.75%)
+                </label>
+                <input
+                  type="number"
+                  step="0.0001"
+                  required
+                  value={upfrontPct}
+                  onChange={(e) => setUpfrontPct(parseFloat(e.target.value) || 0)}
+                  className="w-full px-4 py-2 rounded-[14px] text-sm bg-surface border-[1.5px] border-border text-ink font-mono font-medium focus:outline-none"
+                />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-mauve dark:text-rose/80 mb-1">
+                <label className="block text-xs font-bold text-ink mb-1">
+                  Annual Trail Rate (Decimal, e.g. 0.0065 for 0.65%)
+                </label>
+                <input
+                  type="number"
+                  step="0.0001"
+                  required
+                  value={trailPct}
+                  onChange={(e) => setTrailPct(parseFloat(e.target.value) || 0)}
+                  className="w-full px-4 py-2 rounded-[14px] text-sm bg-surface border-[1.5px] border-border text-ink font-mono font-medium focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink mb-1">
                   Clawback Window (Days)
                 </label>
                 <input
                   type="number"
-                  min="0"
-                  max="3650"
                   required
                   value={clawbackDays}
                   onChange={(e) => setClawbackDays(parseInt(e.target.value, 10) || 0)}
-                  className="w-full px-3.5 py-2 rounded-xl text-sm bg-cream-light/40 dark:bg-plum/20 border border-plum/15 text-ink dark:text-cream focus:outline-none"
+                  className="w-full px-4 py-2 rounded-[14px] text-sm bg-surface border-[1.5px] border-border text-ink font-mono font-medium focus:outline-none"
                 />
               </div>
 
               <div className="flex items-center gap-2 pt-1">
                 <input
                   type="checkbox"
-                  id="ruleActive"
+                  id="isActive"
                   checked={isActive}
                   onChange={(e) => setIsActive(e.target.checked)}
-                  className="rounded text-plum focus:ring-plum"
+                  className="rounded border-[1.5px] border-border text-purple focus:ring-purple h-4 w-4"
                 />
-                <label htmlFor="ruleActive" className="text-xs text-ink dark:text-cream font-medium">
-                  Rule is active for automated ledger matching
+                <label htmlFor="isActive" className="text-xs font-bold text-ink">
+                  Rule Active for Reconciliation
                 </label>
               </div>
 
-              <div className="pt-3 flex justify-end gap-2">
+              <div className="pt-3 flex items-center justify-end gap-2.5">
                 <Button
                   type="button"
                   variant="ghost"
@@ -354,7 +331,6 @@ export default function SettingsPage() {
                   variant="primary"
                   size="sm"
                   loading={savingRule}
-                  icon={<Check className="w-3.5 h-3.5" />}
                 >
                   Save Schedule
                 </Button>

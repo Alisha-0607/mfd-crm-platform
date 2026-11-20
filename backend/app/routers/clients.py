@@ -4,6 +4,7 @@ import hashlib
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.db import supabase
+from app import cache
 from app.schemas import ClientCreate, ClientListResponse, ClientResponse, ClientUpdate
 from app.security import verify_api_key
 
@@ -16,7 +17,7 @@ def _hash_pan(pan: str) -> str:
 
 
 @router.get("", response_model=ClientListResponse)
-async def list_clients(
+def list_clients(
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(20, ge=1, le=100, description="Items per page"),
     advisor_id: str = Depends(verify_api_key),
@@ -51,7 +52,7 @@ async def list_clients(
 
 
 @router.get("/{client_id}", response_model=ClientResponse)
-async def get_client(
+def get_client(
     client_id: UUID,
     advisor_id: str = Depends(verify_api_key),
 ):
@@ -86,7 +87,7 @@ async def get_client(
 
 
 @router.post("", response_model=ClientResponse, status_code=status.HTTP_201_CREATED)
-async def create_client(
+def create_client(
     payload: ClientCreate,
     advisor_id: str = Depends(verify_api_key),
 ):
@@ -120,11 +121,12 @@ async def create_client(
             detail="Unable to create client profile",
         )
 
+    cache.invalidate_all_for_advisor(advisor_id)
     return response.data[0]
 
 
 @router.patch("/{client_id}", response_model=ClientResponse)
-async def update_client(
+def update_client(
     client_id: UUID,
     payload: ClientUpdate,
     advisor_id: str = Depends(verify_api_key),
@@ -171,7 +173,7 @@ async def update_client(
 
     if not update_data:
         # No fields provided for update, return existing
-        return await get_client(client_id=client_id, advisor_id=advisor_id)
+        return get_client(client_id=client_id, advisor_id=advisor_id)
 
     try:
         response = (
@@ -193,11 +195,12 @@ async def update_client(
             detail="Unable to update client profile",
         )
 
+    cache.invalidate_all_for_advisor(advisor_id)
     return response.data[0]
 
 
 @router.get("/{client_id}/transactions")
-async def get_client_transactions(
+def get_client_transactions(
     client_id: UUID,
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(20, ge=1, le=100, description="Items per page"),
@@ -208,7 +211,7 @@ async def get_client_transactions(
     Strictly enforces advisor ownership (returns 404 if client does not belong to advisor).
     """
     # Verify client ownership
-    await get_client(client_id=client_id, advisor_id=advisor_id)
+    get_client(client_id=client_id, advisor_id=advisor_id)
 
     offset = (page - 1) * limit
     try:

@@ -108,7 +108,7 @@ def flag_capital_gains_request_for_advisor(
             "client_id": str(client_id),
             "opportunity_type": "capital_gains_statement_request",
             "reason": f"Client {client_name} requested a Capital Gains statement via WhatsApp (Indicative FIFO gain: ₹{indicative_gain:,.2f}).",
-            "suggested_message": f"Hello {client_name}, I have prepared your official Capital Gains Tax Statement for the financial year. Please find it attached.",
+            "suggested_message": f"Hello {client_name}, I have noted your request for a capital gains statement. I will share the statement with you shortly. Any figures shown so far are indicative only.",
             "status": "new",
         }
         supabase.table("opportunities").insert(opp_record).execute()
@@ -127,7 +127,7 @@ def format_capital_gains_response_text(
     Formats compliant response for capital gains inquiry:
     - Provides indicative realized gain based on FIFO
     - States strictly that no tax computation or tax advice is provided
-    - Informs that advisor will share the official tax statement
+    - Informs that advisor will share the CAMS/KFintech capital gains statement
     """
     gain_prefix = "+" if indicative_gain >= 0 else "-"
     formatted_gain = f"₹{abs(indicative_gain):,.2f}"
@@ -142,6 +142,6 @@ def format_capital_gains_response_text(
         "This figure is purely an *indicative calculation* based on FIFO purchase matching. It *does not constitute tax computation or tax advice*, and does not account for indexation, grandfathering (LTCG under Section 112A), or applicable surcharges.",  # noqa: E501
         "",
         "📌 *Next Step:*",
-        "We have flagged this request for your advisor, who will review your portfolio and share your *official CAMS/KFintech Capital Gains Statement* directly with you.",
+        "We have flagged this request for your advisor, who will review your portfolio and share your *CAMS/KFintech Capital Gains Statement* directly with you.",
     ]
     return "\n".join(lines)

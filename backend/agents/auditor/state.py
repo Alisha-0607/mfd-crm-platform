@@ -29,3 +29,4 @@ class AuditorState(TypedDict, total=False):
     ai_calls: int
     ai_unavailable_rows: int
     db_round_trips: int
+    timings: Dict[str, Dict[str, Any]]

@@ -93,9 +93,9 @@ export const CommandPalette: React.FC<{ open: boolean; onClose: () => void }> = 
         className="fixed inset-0 bg-ink/60 dark:bg-black/75 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className="relative w-full max-w-xl rounded-[24px] bg-white dark:bg-indigo-surface border border-plum/15 dark:border-rose/15 shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-100">
-        <div className="flex items-center px-4 py-3.5 border-b border-plum/10 dark:border-rose/10 gap-3">
-          <SearchIcon className="w-5 h-5 text-mauve dark:text-rose/80 shrink-0" />
+      <div className="relative w-full max-w-xl rounded-[20px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-100">
+        <div className="flex items-center px-4 py-3.5 border-b-[1.5px] border-border dark:border-border-card gap-3">
+          <SearchIcon className="w-5 h-5 text-muted shrink-0" />
           <input
             type="text"
             autoFocus
@@ -105,16 +105,16 @@ export const CommandPalette: React.FC<{ open: boolean; onClose: () => void }> = 
               setSelectedIndex(0);
             }}
             placeholder="Type a command or jump to page... (ESC to exit)"
-            className="w-full bg-transparent border-0 text-sm text-ink dark:text-cream placeholder-mauve/60 dark:placeholder-rose/50 focus:outline-none"
+            className="w-full bg-transparent border-0 text-sm text-ink dark:text-ink placeholder:text-muted focus:outline-none font-medium"
           />
-          <kbd className="px-2 py-0.5 text-[10px] font-semibold text-mauve dark:text-rose/70 bg-cream/60 dark:bg-plum/40 rounded-md border border-plum/10">
+          <kbd className="px-2 py-0.5 text-[10px] font-bold text-muted bg-black/5 dark:bg-white/10 rounded-md border-[1.5px] border-border dark:border-border-card">
             ESC
           </kbd>
         </div>
 
         <div className="max-h-80 overflow-y-auto p-2">
           {filtered.length === 0 ? (
-            <div className="p-8 text-center text-xs text-mauve dark:text-rose/70">
+            <div className="p-8 text-center text-xs text-muted font-medium">
               No matching pages found.
             </div>
           ) : (
@@ -125,19 +125,19 @@ export const CommandPalette: React.FC<{ open: boolean; onClose: () => void }> = 
                   router.push(item.path);
                   onClose();
                 }}
-                className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl cursor-pointer text-xs transition-colors ${
+                className={`flex items-center justify-between px-3.5 py-2.5 rounded-[12px] cursor-pointer text-xs transition-colors ${
                   idx === selectedIndex
-                    ? "bg-ink text-cream dark:bg-plum dark:text-cream font-medium"
-                    : "text-ink dark:text-cream hover:bg-cream-light dark:hover:bg-indigo/60"
+                    ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] font-bold"
+                    : "text-ink dark:text-ink hover:bg-black/5 dark:hover:bg-white/5 font-medium"
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <span className={idx === selectedIndex ? "text-rose" : "text-mauve dark:text-rose"}>
+                  <span className={idx === selectedIndex ? "text-lime" : "text-muted"}>
                     {item.icon}
                   </span>
                   <span>{item.title}</span>
                 </div>
-                <span className={`text-[10px] uppercase font-semibold ${idx === selectedIndex ? "text-rose/90" : "text-mauve/60 dark:text-rose/50"}`}>
+                <span className={`text-[10px] uppercase font-bold ${idx === selectedIndex ? "text-white/80 dark:text-black/70" : "text-muted"}`}>
                   {item.group}
                 </span>
               </div>

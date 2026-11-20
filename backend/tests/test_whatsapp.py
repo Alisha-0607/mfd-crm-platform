@@ -302,7 +302,8 @@ def test_intent_routing_capital_gains(mock_supabase):
         assert "250.00" in result["response_text"]
         # Must clearly state NO tax computation and NO tax advice
         assert "does not constitute tax computation or tax advice" in result["response_text"].lower()
-        assert "official" in result["response_text"].lower()
+        assert "official" not in result["response_text"].lower()
+        assert "attached" not in result["response_text"].lower()
 
 
 # =============================================================================
@@ -1198,4 +1199,38 @@ class TestAdvicePatternExclusions:
 
         assert result["status"] == "help_delivered"
         assert "how can i help" in result["response_text"].lower()
+
+
+def test_capital_gains_draft_no_false_claims_or_attachments(mock_supabase):
+    """FIX 6: Ensure draft messages in capital-gains flow never claim 'official' or 'attached'."""
+    from agents.whatsapp.capital_gains import flag_capital_gains_request_for_advisor
+
+    inserted_records = []
+    mock_builder = MagicMock()
+    mock_builder.select.return_value = mock_builder
+    mock_builder.eq.return_value = mock_builder
+
+    def fake_insert(rec):
+        inserted_records.append(rec)
+        return mock_builder
+
+    mock_builder.insert.side_effect = fake_insert
+    mock_builder.execute.return_value = MagicMock(data=[])
+    mock_supabase.table.return_value = mock_builder
+
+    flag_capital_gains_request_for_advisor(
+        advisor_id="adv-123",
+        client_id="cli-456",
+        client_name="Rahul Sharma",
+        indicative_gain=15000.0,
+    )
+
+    assert len(inserted_records) == 1
+    draft = inserted_records[0]["suggested_message"]
+    # Must fail if words "official" or "attached" appear in generated drafts
+    assert "official" not in draft.lower(), "Draft must not claim statement is official"
+    assert "attached" not in draft.lower(), "Draft must not claim statement is attached"
+    assert "prepared" not in draft.lower(), "Draft must not claim statement is prepared"
+    assert "indicative only" in draft.lower()
+
 

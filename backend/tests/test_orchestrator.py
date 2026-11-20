@@ -650,3 +650,38 @@ def test_agent_runs_trace_stored_and_retrieved(client, auth_headers_adv1, mock_d
     runs_list = get_resp.json()
     assert len(runs_list) >= 1
     assert runs_list[0]["advisor_id"] == advisor_1
+
+
+def test_quick_prompt_chips_route_to_supported_tools(client, auth_headers_adv1, mock_db_orchestrator, client_1):
+    """Every quick-prompt chip text routes to a supported tool in the orchestrator allow-list."""
+    chip_mappings = [
+        ("List my clients", AllowedToolName.LIST_CLIENTS, {}),
+        ("Show pending review items", AllowedToolName.LIST_REVIEW_QUEUE, {"status_filter": "pending"}),
+        ("Find clients worried about taxes", AllowedToolName.SEARCH_INTERACTIONS, {"search_query": "taxes"}),
+        ("Scan for opportunities", AllowedToolName.SCAN_OPPORTUNITIES, {}),
+        ("Show the portfolio of Aarav Demo Sharma", AllowedToolName.GET_PORTFOLIO, {"client_id": client_1}),
+    ]
+
+    for prompt_text, expected_tool, extra_args in chip_mappings:
+        mock_selection = ToolSelection(
+            tool_name=expected_tool,
+            reasoning=f"Routing prompt: {prompt_text}",
+            **extra_args,
+        )
+
+        with patch("agents.orchestrator.graph.generate_json") as mock_llm:
+            mock_llm.return_value = mock_selection
+            resp = client.post(
+                "/v1/agents/orchestrator/run",
+                data={"text": prompt_text},
+                headers=auth_headers_adv1,
+            )
+
+        assert resp.status_code == 200, f"Failed for chip: {prompt_text}"
+        data = resp.json()
+        assert data["status"] == "completed"
+        assert len(data["step_traces"]) >= 1
+        assert data["step_traces"][0]["tool"] == expected_tool.value, (
+            f"Expected {expected_tool.value} but got {data['step_traces'][0]['tool']} for chip '{prompt_text}'"
+        )
+

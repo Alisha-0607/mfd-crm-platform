@@ -130,8 +130,18 @@ def node_detect_input(state: OrchestratorState) -> Dict[str, Any]:
             }
         else:
             return {
-                "detected_file_type": detected_type.value,
-                "final_output": f"Unsupported or unrecognised file type for file '{file_name}'.",
+                "detected_file_type": (
+                    detected_type.value
+                    if hasattr(detected_type, "value")
+                    else str(detected_type)
+                ),
+                "final_output": (
+                    f"Unsupported or unrecognised file type for file '{file_name}'. Here is what I can do:\n"
+                    "• Ingest and audit RTA feeds (.csv, .txt)\n"
+                    "• Parse consolidated account statements (CAS PDF/image)\n"
+                    "• Transcribe client audio notes (.mp3, .wav, .m4a)\n"
+                    "• Query clients, portfolios, review queues, or opportunities"
+                ),
                 "status": "completed",
             }
 
@@ -169,6 +179,17 @@ def node_plan_step(state: OrchestratorState) -> Dict[str, Any]:
 
         if tool_name == AllowedToolName.FINISH.value:
             final_ans = selection.final_answer or selection.reasoning
+            if not final_ans or "unsupported" in final_ans.lower():
+                final_ans = (
+                    "I cannot route that request directly. Here is what I can do:\n"
+                    "• List or search your clients\n"
+                    "• View portfolio holdings and valuation for a client\n"
+                    "• Search client interaction notes\n"
+                    "• Audit uploaded RTA feed files\n"
+                    "• View and resolve pending review queue items\n"
+                    "• Scan for advisory opportunities\n"
+                    "• Draft compliant WhatsApp messages"
+                )
             return {
                 "current_tool": AllowedToolName.FINISH.value,
                 "final_output": final_ans,
@@ -182,7 +203,16 @@ def node_plan_step(state: OrchestratorState) -> Dict[str, Any]:
         logger.error("Tool selection failed or was rejected: %s", exc)
         return {
             "current_tool": AllowedToolName.FINISH.value,
-            "final_output": f"Could not determine valid tool action: {str(exc)}",
+            "final_output": (
+                "I couldn't understand that request. Here is what I can do:\n"
+                "• List or search your clients\n"
+                "• View portfolio holdings and valuation for a client\n"
+                "• Search client interaction notes\n"
+                "• Audit uploaded RTA feed files\n"
+                "• View and resolve pending review queue items\n"
+                "• Scan for advisory opportunities\n"
+                "• Draft compliant WhatsApp messages"
+            ),
         }
 
 
@@ -406,9 +436,17 @@ def node_finalize(state: OrchestratorState) -> Dict[str, Any]:
     if not final_output:
         if state.get("tool_results"):
             last_res = state["tool_results"][-1]
-            final_output = (
-                f"Completed tool '{last_res.get('tool')}': {last_res.get('status')}"
-            )
+            res_obj = last_res.get("result") or {}
+            if isinstance(res_obj, dict) and res_obj.get("answer"):
+                final_output = res_obj["answer"]
+            elif isinstance(res_obj, dict) and "count" in res_obj:
+                final_output = (
+                    f"Retrieved {res_obj['count']} results for {last_res.get('tool')}."
+                )
+            else:
+                final_output = (
+                    f"Completed tool '{last_res.get('tool')}': {last_res.get('status')}"
+                )
         else:
             final_output = "Task completed successfully."
 

@@ -7,20 +7,19 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 export const Card = React.forwardRef<HTMLDivElement, CardProps>(
-  ({ className, variant = "default", children, ...props }, ref) => {
+  ({ className, variant = "default", rounded = "default", children, ...props }, ref) => {
     return (
       <div
         ref={ref}
         className={clsx(
-          "rounded-[24px] transition-all duration-200",
-          variant === "default" &&
-            "bg-white dark:bg-indigo-surface border border-plum/10 dark:border-rose/10 shadow-soft",
-          variant === "elevated" &&
-            "bg-white dark:bg-indigo-card border border-plum/15 dark:border-rose/15 shadow-card hover:shadow-lg",
-          variant === "subtle" &&
-            "bg-cream-light dark:bg-indigo/40 border border-plum/5 dark:border-rose/5",
-          variant === "tinted" &&
-            "bg-gradient-to-br from-cream-light to-white dark:from-indigo-surface dark:to-plum/20 border border-rose/25",
+          "border-[1.5px] border-border dark:border-border-card transition-all duration-200 hover:-translate-y-[2px]",
+          rounded === "default" && "rounded-[20px]",
+          rounded === "pill" && "rounded-full",
+          rounded === "full" && "rounded-full",
+          variant === "default" && "bg-surface dark:bg-surface",
+          variant === "elevated" && "bg-surface dark:bg-surface-raised shadow-sm",
+          variant === "subtle" && "bg-purple-light/30 dark:bg-surface-raised/40",
+          variant === "tinted" && "bg-purple-light/45 dark:bg-surface-raised/60",
           className
         )}
         {...props}

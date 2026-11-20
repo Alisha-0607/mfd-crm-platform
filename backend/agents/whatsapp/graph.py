@@ -863,7 +863,7 @@ def node_statement_upload(state: WhatsAppState) -> Dict[str, Any]:
         }
     except Exception as exc:
         logger.error("Vision OCR statement parsing failed: %s", exc)
-        reply = "We could not clearly read the fund details from this image. Please send a clearer picture or an official PDF statement."
+        reply = "We could not clearly read the fund details from this image. Please send a clearer picture or a PDF statement."
         return {
             "response_text": reply,
             "replies": [{"type": "text", "text": reply}],

@@ -574,7 +574,7 @@ def tool_scan_opportunities(advisor_id: str) -> Dict[str, Any]:
             prompt = (
                 "You are an investment advisory intelligence assistant for an Indian MFD.\n"
                 "Analyze this client to identify at most 1 high-priority advisory opportunity.\n"
-                "RULES: Strictly DRAFTS for advisor review. NEVER promise guaranteed returns.\n\n"
+                "RULES: Strictly DRAFTS for advisor review. NEVER promise guaranteed returns, claim statements are official/prepared/attached, or offer tax advice.\n\n"
                 f"Client: {c_name} | Holdings: {h_text}\n"
             )
             try:

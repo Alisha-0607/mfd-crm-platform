@@ -55,7 +55,7 @@ cd desktop
 npm run build
 ```
 Output:
-`desktop/dist/MFD CRM Platform Setup 1.0.0.exe` (Standalone Windows installer).
+`desktop/dist/Anvesh Setup 1.0.0.exe` (Standalone Windows installer).
 
 ---
 
@@ -79,16 +79,16 @@ The product branding can be changed with one-line edits:
 1. **App Name & Tagline**:
    Edit `frontend/src/config/brand.ts`:
    ```typescript
-   export const APP_NAME = "Your App Name";
-   export const TAGLINE = "The AI-Native Workspace for Modern Mutual Fund Distributors";
+   export const APP_NAME = "Anvesh";
+   export const TAGLINE = "AI-Native Wealth & Enterprise Support Hub";
    ```
 2. **Landing Page**:
    Edit constants at top of `frontend/public/landing.html`:
    ```javascript
-   const APP_NAME = "Your App Name";
+   const APP_NAME = "Anvesh";
    ```
 3. **Desktop App**:
    Edit `productName` in `desktop/package.json`:
    ```json
-   "productName": "Your App Name"
+   "productName": "Anvesh"
    ```

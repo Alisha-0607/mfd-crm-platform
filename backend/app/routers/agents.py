@@ -30,6 +30,7 @@ from agents.orchestrator import (
 from agents.whatsapp.graph import run_whatsapp_agent as execute_whatsapp_agent
 from app.config import settings
 from app.db import supabase
+from app import cache
 from app.llm import embed_text, generate_json, is_embedding_healthy
 from app.schemas import (
     AgentRunRecordResponse,
@@ -45,7 +46,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/agents", tags=["Agents"])
 
 
-async def _verify_client_ownership(client_id: UUID, advisor_id: str) -> None:
+def _verify_client_ownership(client_id: UUID, advisor_id: str) -> None:
     """Verifies that the target client exists and belongs to the authenticated advisor."""
     try:
         res = (
@@ -86,6 +87,7 @@ async def run_auditor_agent(
         summary = run_auditor(
             advisor_id=advisor_id, file_name=file_name, file_bytes=file_bytes
         )
+        cache.invalidate_all_for_advisor(advisor_id)
         return summary
     except Exception as exc:
         raise HTTPException(
@@ -149,7 +151,7 @@ async def run_crm_agent_endpoint(
         audio_filename = filename
 
     # 2. Enforce client ownership
-    await _verify_client_ownership(client_id, advisor_id)
+    _verify_client_ownership(client_id, advisor_id)
 
     # 3. Execute LangGraph CRM Agent
     try:
@@ -452,6 +454,7 @@ async def scan_opportunities_for_advisor(
                 "- Suggested messages are strictly DRAFTS for advisor review.\n"
                 "- NEVER auto-send to clients.\n"
                 "- NEVER promise guaranteed returns or assured profits under SEBI regulations.\n"
+                "- NEVER claim statements are official, prepared, or attached, and NEVER imply tax advice or guaranteed outcomes.\n"
                 "- Only return genuine opportunities supported by client holdings, risk profile, or conversation history.\n"
                 "- Return an empty list if no clear opportunity is justified.\n\n"
                 f"Client: {c_name} (Risk Profile: {c_risk})\n"
@@ -673,6 +676,7 @@ async def run_orchestrator_agent(
     text: Optional[str] = Form(
         None, description="Advisor plain-language instruction or query"
     ),
+    prompt: Optional[str] = Form(None, description="Alternative field for text"),
     file: Optional[UploadFile] = File(
         None, description="Optional uploaded file (RTA feed, statement, audio)"
     ),
@@ -684,6 +688,7 @@ async def run_orchestrator_agent(
     using a fixed allow-list and prompt-injection defense.
     advisor_id is injected strictly from authentication.
     """
+    instruction_text = text or prompt
     file_bytes: Optional[bytes] = None
     file_name: Optional[str] = None
     file_mime_type: Optional[str] = None
@@ -696,7 +701,7 @@ async def run_orchestrator_agent(
     try:
         final_state = run_orchestrator(
             advisor_id=advisor_id,
-            text=text,
+            text=instruction_text,
             file_bytes=file_bytes,
             file_name=file_name,
             file_mime_type=file_mime_type,
@@ -732,6 +737,7 @@ async def run_orchestrator_agent(
             final_output=final_state.get("final_output", ""),
             step_count=final_state.get("step_count", 0),
             step_traces=step_traces,
+            tool_results=final_state.get("tool_results", []),
             pending_confirmation=pending_conf,
         )
     except Exception as exc:
@@ -808,7 +814,7 @@ async def run_scheduled_maintenance(
 
 
 @router.get("/runs", response_model=List[AgentRunRecordResponse])
-async def list_agent_runs(
+def list_agent_runs(
     limit: int = 20,
     advisor_id: str = Depends(verify_api_key),
 ):

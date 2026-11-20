@@ -17,7 +17,7 @@
   },
   "build": {
     "appId": "com.mfd.crm.desktop",
-    "productName": "MFD CRM Platform",
+    "productName": "Anvesh",
     "files": [
       "main.js",
       "preload.js",

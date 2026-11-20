@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import Link from "next/navigation";
 import { usePathname, useRouter } from "next/navigation";
 import clsx from "clsx";
 import {
@@ -102,31 +101,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Desktop / Tablet Sidebar */}
       <aside
         className={clsx(
-          "hidden md:flex flex-col shrink-0 h-screen sticky top-0 bg-white/70 dark:bg-indigo-surface/70 backdrop-blur-md border-r border-plum/10 dark:border-rose/10 z-30 transition-all duration-200 select-none",
+          "hidden md:flex flex-col shrink-0 h-screen sticky top-0 bg-surface dark:bg-surface border-r-[1.5px] border-border dark:border-border-card z-30 transition-all duration-200 select-none",
           collapsed ? "w-20" : "w-64"
         )}
       >
         {/* Brand Header */}
-        <div className="h-16 flex items-center justify-between px-5 border-b border-plum/10 dark:border-rose/10">
+        <div className="h-16 flex items-center justify-between px-5 border-b-[1.5px] border-border dark:border-border-card">
           {!collapsed && (
             <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo to-plum flex items-center justify-center text-cream font-black text-sm shrink-0 shadow-sm">
-                MF
+              <div className="w-8 h-8 rounded-full bg-lime border-[1.5px] border-ink flex items-center justify-center text-[#111111] font-heading font-bold text-sm shrink-0">
+                A
               </div>
-              <span className="font-bold text-sm tracking-tight text-ink dark:text-cream truncate">
+              <span className="font-heading font-bold text-base tracking-tight text-ink dark:text-ink truncate">
                 {APP_NAME}
               </span>
             </div>
           )}
           {collapsed && (
-            <div className="w-8 h-8 mx-auto rounded-full bg-gradient-to-tr from-indigo to-plum flex items-center justify-center text-cream font-black text-sm shadow-sm">
-              MF
+            <div className="w-8 h-8 mx-auto rounded-full bg-lime border-[1.5px] border-ink flex items-center justify-center text-[#111111] font-heading font-bold text-sm">
+              A
             </div>
           )}
           <button
             onClick={onToggleCollapse}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="p-1 rounded-full text-mauve hover:text-ink hover:bg-cream/60 dark:text-rose/70 dark:hover:text-cream dark:hover:bg-plum/40 transition-colors"
+            className="p-1 rounded-full text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none"
           >
             {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
           </button>
@@ -137,7 +136,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {groups.map((group) => (
             <div key={group.name} className="space-y-1">
               {!collapsed && (
-                <div className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-mauve/80 dark:text-rose/60">
+                <div className="px-3 pb-1 text-[11px] font-heading font-bold uppercase tracking-wider text-muted dark:text-muted">
                   {group.name}
                 </div>
               )}
@@ -150,26 +149,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <button
                     key={item.href}
                     onClick={() => handleNav(item.href)}
+                    onMouseEnter={() => router.prefetch(item.href)}
                     title={collapsed ? item.name : undefined}
                     className={clsx(
-                      "w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-xs transition-all duration-150 relative",
+                      "w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-xs font-bold transition-all duration-150 relative focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none",
                       isActive
-                        ? "bg-ink text-cream font-semibold shadow-sm dark:bg-plum dark:text-cream"
-                        : "text-mauve hover:text-ink hover:bg-cream-light dark:text-rose/80 dark:hover:text-cream dark:hover:bg-plum/30 font-medium",
+                        ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] border-[1.5px] border-ink dark:border-transparent"
+                        : "text-muted hover:text-ink hover:bg-black/5 dark:text-muted dark:hover:text-ink dark:hover:bg-white/5 border-[1.5px] border-transparent",
                       collapsed && "justify-center px-0"
                     )}
                   >
-                    <span className={isActive ? "text-rose" : "text-mauve dark:text-rose shrink-0"}>
+                    <span className={isActive ? "text-lime dark:text-[#111111]" : "text-muted shrink-0"}>
                       {item.icon}
                     </span>
                     {!collapsed && <span className="truncate">{item.name}</span>}
                     {!collapsed && item.badge !== undefined && (
                       <span
                         className={clsx(
-                          "ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums",
+                          "ml-auto text-[10px] font-bold px-2 py-0.5 rounded-[14px] tabular-nums border-[1.5px]",
                           isActive
-                            ? "bg-rose text-ink"
-                            : "bg-warning-light text-warning dark:bg-warning/20 dark:text-warning-dark"
+                            ? "bg-lime text-[#111111] border-ink dark:border-transparent"
+                            : "bg-[var(--chip-warning-bg)] text-[var(--chip-warning-text)] border-border dark:border-border-card"
                         )}
                       >
                         {item.badge}
@@ -186,74 +186,58 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </aside>
 
-      {/* Mobile Bottom Tab Bar (phones <= 768px) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 dark:bg-indigo-surface/95 backdrop-blur-md border-t border-plum/10 dark:border-rose/10 z-40 px-2 py-1.5 flex items-center justify-around">
+      {/* Mobile Bottom Tab Bar */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-surface dark:bg-surface border-t-[1.5px] border-border dark:border-border-card z-40 px-2 py-1.5 flex items-center justify-around">
         <button
           onClick={() => handleNav("/dashboard")}
           className={clsx(
-            "flex flex-col items-center gap-1 p-1.5 rounded-full text-[10px]",
+            "flex flex-col items-center gap-1 p-1.5 rounded-full text-[10px] font-bold",
             pathname === "/dashboard"
-              ? "text-plum dark:text-rose font-bold"
-              : "text-mauve dark:text-rose/70"
+              ? "text-ink dark:text-ink"
+              : "text-muted dark:text-muted"
           )}
         >
           <LayoutDashboard className="w-5 h-5" />
-          <span>Overview</span>
+          <span>Dashboard</span>
         </button>
-
         <button
           onClick={() => handleNav("/clients")}
           className={clsx(
-            "flex flex-col items-center gap-1 p-1.5 rounded-full text-[10px]",
+            "flex flex-col items-center gap-1 p-1.5 rounded-full text-[10px] font-bold",
             pathname?.startsWith("/clients")
-              ? "text-plum dark:text-rose font-bold"
-              : "text-mauve dark:text-rose/70"
+              ? "text-ink dark:text-ink"
+              : "text-muted dark:text-muted"
           )}
         >
           <Users className="w-5 h-5" />
           <span>Clients</span>
         </button>
-
         <button
           onClick={() => handleNav("/review")}
           className={clsx(
-            "flex flex-col items-center gap-1 p-1.5 rounded-full text-[10px] relative",
-            pathname === "/review"
-              ? "text-plum dark:text-rose font-bold"
-              : "text-mauve dark:text-rose/70"
+            "flex flex-col items-center gap-1 p-1.5 rounded-full text-[10px] font-bold relative",
+            pathname?.startsWith("/review")
+              ? "text-ink dark:text-ink"
+              : "text-muted dark:text-muted"
           )}
         >
           <CheckSquare className="w-5 h-5" />
           <span>Review</span>
           {reviewCount > 0 && (
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-warning" />
+            <span className="absolute top-0 right-2 w-2 h-2 rounded-full bg-warning" />
           )}
         </button>
-
-        <button
-          onClick={() => handleNav("/whatsapp")}
-          className={clsx(
-            "flex flex-col items-center gap-1 p-1.5 rounded-full text-[10px]",
-            pathname === "/whatsapp"
-              ? "text-plum dark:text-rose font-bold"
-              : "text-mauve dark:text-rose/70"
-          )}
-        >
-          <MessageSquare className="w-5 h-5" />
-          <span>WhatsApp</span>
-        </button>
-
         <button
           onClick={() => handleNav("/command-center")}
           className={clsx(
-            "flex flex-col items-center gap-1 p-1.5 rounded-full text-[10px]",
-            pathname === "/command-center"
-              ? "text-plum dark:text-rose font-bold"
-              : "text-mauve dark:text-rose/70"
+            "flex flex-col items-center gap-1 p-1.5 rounded-full text-[10px] font-bold",
+            pathname?.startsWith("/command-center")
+              ? "text-ink dark:text-ink"
+              : "text-muted dark:text-muted"
           )}
         >
           <Terminal className="w-5 h-5" />
-          <span>Agent</span>
+          <span>Agents</span>
         </button>
       </nav>
     </>

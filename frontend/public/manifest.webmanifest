@@ -1,11 +1,11 @@
 {
-  "name": "Your App Name",
-  "short_name": "Your App Name",
-  "description": "The AI-Native Workspace for Modern Mutual Fund Distributors",
+  "name": "Anvesh",
+  "short_name": "Anvesh",
+  "description": "AI-Native Wealth & Enterprise Support Hub",
   "start_url": "/dashboard/",
   "display": "standalone",
-  "background_color": "#FBE4D8",
-  "theme_color": "#190019",
+  "background_color": "#EFEBFF",
+  "theme_color": "#111111",
   "icons": [
     {
       "src": "/icons/icon-192.png",

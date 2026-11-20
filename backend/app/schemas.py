@@ -293,15 +293,22 @@ class AuditorRunResponse(BaseModel):
     """Auditor execution run summary."""
 
     run_id: Optional[str] = None
+    status: Optional[str] = None
     rows_read: int
     auto_applied: int
     queued: int
     duplicates_skipped: int
+    duplicates_in_file: int = 0
+    duplicates_existing: int = 0
+    rows_failed: int = 0
     commission_totals: Dict[str, Any]
     ai_calls: int = 0
     ai_unavailable_rows: int = 0
     duration_seconds: float = 0.0
     time_budget_hit: bool = False
+    timings: Optional[Dict[str, Any]] = None
+
+    model_config = ConfigDict(extra="allow")
 
 
 # ============================================================================

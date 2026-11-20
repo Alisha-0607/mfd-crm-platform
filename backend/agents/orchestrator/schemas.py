@@ -94,6 +94,7 @@ class OrchestratorRunResponse(BaseModel):
     final_output: str
     step_count: int
     step_traces: List[StepTrace] = Field(default_factory=list)
+    tool_results: List[Dict[str, Any]] = Field(default_factory=list)
     pending_confirmation: Optional[PendingConfirmationObject] = None
 
 

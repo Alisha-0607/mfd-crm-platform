@@ -4,6 +4,7 @@ from typing import Any, Dict, Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from app import cache
 from app.db import supabase
 from app.security import verify_api_key
 
@@ -18,7 +19,7 @@ class CommissionRuleUpdate(BaseModel):
 
 
 @router.get("/commissions")
-async def list_commissions(
+def list_commissions(
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(20, ge=1, le=100, description="Items per page"),
     commission_type: Optional[str] = Query(
@@ -37,39 +38,45 @@ async def list_commissions(
     """
     try:
         # Calculate totals by type across all advisor's records (or matching month filter if specified)
-        totals_query = (
-            supabase.table("commission_records")
-            .select("commission_type, amount, period")
-            .eq("advisor_id", advisor_id)
-        )
-        if month:
-            totals_query = totals_query.eq("period", month)
-        totals_res = totals_query.execute()
-        all_recs = totals_res.data or []
+        totals_cache_key = f"commissions_totals:{month or 'all'}"
+        cached_totals = cache.get(totals_cache_key, advisor_id)
+        if cached_totals is not None:
+            totals = cached_totals
+        else:
+            totals_query = (
+                supabase.table("commission_records")
+                .select("commission_type, amount, period")
+                .eq("advisor_id", advisor_id)
+            )
+            if month:
+                totals_query = totals_query.eq("period", month)
+            totals_res = totals_query.execute()
+            all_recs = totals_res.data or []
 
-        upfront_total = sum(
-            float(r.get("amount") or 0.0)
-            for r in all_recs
-            if r.get("commission_type") == "upfront"
-        )
-        trail_total = sum(
-            float(r.get("amount") or 0.0)
-            for r in all_recs
-            if r.get("commission_type") == "trail"
-        )
-        clawback_total = sum(
-            float(r.get("amount") or 0.0)
-            for r in all_recs
-            if r.get("commission_type") == "clawback"
-        )
-        net_total = round(upfront_total + trail_total - clawback_total, 2)
+            upfront_total = sum(
+                float(r.get("amount") or 0.0)
+                for r in all_recs
+                if r.get("commission_type") == "upfront"
+            )
+            trail_total = sum(
+                float(r.get("amount") or 0.0)
+                for r in all_recs
+                if r.get("commission_type") == "trail"
+            )
+            clawback_total = sum(
+                float(r.get("amount") or 0.0)
+                for r in all_recs
+                if r.get("commission_type") == "clawback"
+            )
+            net_total = round(upfront_total + trail_total - clawback_total, 2)
 
-        totals = {
-            "upfront": round(upfront_total, 2),
-            "trail": round(trail_total, 2),
-            "clawback": round(clawback_total, 2),
-            "net": net_total,
-        }
+            totals = {
+                "upfront": round(upfront_total, 2),
+                "trail": round(trail_total, 2),
+                "clawback": round(clawback_total, 2),
+                "net": net_total,
+            }
+            cache.set(totals_cache_key, advisor_id, totals, cache.COMMISSIONS_TTL)
 
         # Build paginated query
         query = (
@@ -131,7 +138,7 @@ async def list_commissions(
 
 
 @router.get("/commission-rules")
-async def list_commission_rules(advisor_id: str = Depends(verify_api_key)):
+def list_commission_rules(advisor_id: str = Depends(verify_api_key)):
     """
     List commission rules for the caller: advisor-specific overrides plus brokerage-wide defaults.
     """
@@ -154,7 +161,7 @@ async def list_commission_rules(advisor_id: str = Depends(verify_api_key)):
 
 
 @router.put("/commission-rules/{rule_id}")
-async def update_commission_rule(
+def update_commission_rule(
     rule_id: UUID,
     payload: CommissionRuleUpdate,
     advisor_id: str = Depends(verify_api_key),
@@ -241,6 +248,7 @@ async def update_commission_rule(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Failed to update commission rule",
             )
+        cache.invalidate_all_for_advisor(advisor_id)
         return res.data[0]
     except Exception as exc:
         raise HTTPException(

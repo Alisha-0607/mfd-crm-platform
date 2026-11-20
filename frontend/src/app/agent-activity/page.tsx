@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Drawer";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
@@ -14,14 +15,7 @@ import { api } from "@/lib/api";
 import { AgentRun } from "@/types";
 import { AGENT_NAMES } from "@/config/brand";
 import {
-  Activity,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
   Terminal,
-  Cpu,
-  Layers,
-  ChevronRight,
   Database,
   Code2,
   MessageSquare,
@@ -78,15 +72,10 @@ export default function AgentActivityPage() {
       <AppShell>
         <div className="space-y-6 max-w-6xl mx-auto">
           {/* Header */}
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-ink dark:text-cream tracking-tight flex items-center gap-2">
-              <Activity className="w-5 h-5 text-plum dark:text-rose" />
-              <span>Autonomous Agent Run Logs & Telemetry</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-mauve dark:text-rose/80">
-              Diagnostic audit trail, execution step traces, and status metrics for all five autonomous agents.
-            </p>
-          </div>
+          <PageHeader
+            title="Autonomous Agent Run Logs & Telemetry"
+            subtitle="Diagnostic audit trail, execution step traces, and status metrics for all five autonomous agents."
+          />
 
           {/* Top 5 Agent Status Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
@@ -97,11 +86,11 @@ export default function AgentActivityPage() {
               return (
                 <Card
                   key={ag.key}
-                  className="p-4 bg-white dark:bg-indigo-surface border border-plum/10 dark:border-rose/10 flex flex-col justify-between shadow-xs"
+                  className="p-4 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card flex flex-col justify-between shadow-xs"
                 >
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <div className="p-2 rounded-full bg-cream/60 dark:bg-plum/30 text-plum dark:text-rose">
+                      <div className="p-2 rounded-full bg-black/5 dark:bg-white/10 text-ink border-[1.5px] border-border/20">
                         {ag.icon}
                       </div>
                       <Badge
@@ -114,15 +103,15 @@ export default function AgentActivityPage() {
                       </Badge>
                     </div>
 
-                    <h3 className="text-xs font-bold text-ink dark:text-cream truncate">
+                    <h3 className="text-xs font-heading font-bold text-ink truncate">
                       {ag.name}
                     </h3>
-                    <p className="text-[10px] text-mauve dark:text-rose/70 mt-0.5 line-clamp-2">
+                    <p className="text-[10px] text-muted mt-0.5 line-clamp-2 font-medium">
                       {ag.role}
                     </p>
                   </div>
 
-                  <div className="mt-3 pt-2 border-t border-plum/5 dark:border-rose/5 text-[10px] text-mauve dark:text-rose/60 tabular-nums">
+                  <div className="mt-3 pt-2 border-t-[1.5px] border-border/10 text-[10px] text-muted tabular-nums font-mono">
                     {lastRun?.started_at
                       ? `Last: ${new Date(lastRun.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
                       : "Awaiting trigger"}
@@ -133,12 +122,12 @@ export default function AgentActivityPage() {
           </div>
 
           {/* Runs Audit Table with Step Traces */}
-          <Card className="bg-white dark:bg-indigo-surface border border-plum/10 dark:border-rose/10 overflow-hidden shadow-soft">
-            <div className="p-4 sm:p-5 border-b border-plum/10 dark:border-rose/10 flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-mauve dark:text-rose">
+          <Card className="bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card overflow-hidden shadow-xs">
+            <div className="p-4 sm:p-5 border-b-[1.5px] border-border/10 flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
                 Execution History & Step Traces
               </h3>
-              <span className="text-xs text-mauve dark:text-rose/70 tabular-nums">
+              <span className="text-xs text-muted tabular-nums font-bold">
                 {runs.length} Runs Recorded
               </span>
             </div>
@@ -146,11 +135,12 @@ export default function AgentActivityPage() {
             {loading ? (
               <div className="p-6 space-y-3">
                 {[1, 2, 3, 4].map((i) => (
-                  <Skeleton key={i} className="h-12 w-full rounded-xl" />
+                  <Skeleton key={i} className="h-12 w-full rounded-[14px]" />
                 ))}
               </div>
             ) : runs.length === 0 ? (
               <EmptyState
+                illustration="chart-blocks"
                 title="No agent runs recorded"
                 description="Execute an RTA statement import or search query to see audit logs."
               />
@@ -158,7 +148,7 @@ export default function AgentActivityPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-plum/10 dark:border-rose/10 bg-cream-light/30 dark:bg-plum/20 text-mauve dark:text-rose/80 uppercase font-semibold">
+                    <tr className="border-b-[1.5px] border-border/10 bg-black/[0.02] dark:bg-white/[0.02] text-muted uppercase font-bold text-[11px]">
                       <th className="py-3 px-4">Agent Name</th>
                       <th className="py-3 px-4">Status</th>
                       <th className="py-3 px-4">Execution Summary</th>
@@ -166,12 +156,12 @@ export default function AgentActivityPage() {
                       <th className="py-3 px-4 text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-plum/5 dark:divide-rose/5 text-ink dark:text-cream">
+                  <tbody className="divide-y divide-border/10 text-ink">
                     {runs.map((run) => (
                       <tr
                         key={run.id}
                         onClick={() => setInspectRun(run)}
-                        className="cursor-pointer hover:bg-cream-light/40 dark:hover:bg-plum/20 transition-colors"
+                        className="cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
                       >
                         <td className="py-3.5 px-4 font-bold capitalize">
                           {run.agent_name}
@@ -190,14 +180,14 @@ export default function AgentActivityPage() {
                             {run.status}
                           </Badge>
                         </td>
-                        <td className="py-3.5 px-4 text-mauve dark:text-rose/80 max-w-xs truncate font-mono text-[11px]">
+                        <td className="py-3.5 px-4 text-muted max-w-xs truncate font-mono text-[11px]">
                           {run.result_summary
                             ? JSON.stringify(run.result_summary)
                             : run.input_summary
                             ? JSON.stringify(run.input_summary)
                             : "Standard execution"}
                         </td>
-                        <td className="py-3.5 px-4 tabular-nums text-mauve dark:text-rose/70">
+                        <td className="py-3.5 px-4 tabular-nums text-muted font-medium">
                           {run.started_at
                             ? new Date(run.started_at).toLocaleString()
                             : "—"}
@@ -226,32 +216,32 @@ export default function AgentActivityPage() {
         >
           {inspectRun && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 rounded-xl bg-cream-light/60 dark:bg-plum/20 text-xs">
+              <div className="flex items-center justify-between p-3 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-xs">
                 <div>
-                  <span className="font-semibold text-mauve">Status:</span>{" "}
-                  <span className="font-bold uppercase text-ink dark:text-cream">
+                  <span className="font-bold text-muted">Status:</span>{" "}
+                  <span className="font-bold uppercase text-ink">
                     {inspectRun.status}
                   </span>
                 </div>
-                <div className="tabular-nums text-mauve dark:text-rose/80">
+                <div className="tabular-nums text-muted font-medium">
                   {new Date(inspectRun.started_at).toLocaleString()}
                 </div>
               </div>
 
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-mauve dark:text-rose mb-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
                   Input Parameters
                 </h4>
-                <pre className="p-3 rounded-xl bg-ink text-cream text-[11px] font-mono overflow-x-auto max-h-40">
+                <pre className="p-3.5 rounded-[14px] bg-surface border-[1.5px] border-border dark:border-border-card text-ink text-[11px] font-mono overflow-x-auto max-h-40">
                   {JSON.stringify(inspectRun.input_summary || {}, null, 2)}
                 </pre>
               </div>
 
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-mauve dark:text-rose mb-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
                   Execution Output & Trace
                 </h4>
-                <pre className="p-3 rounded-xl bg-ink text-cream text-[11px] font-mono overflow-x-auto max-h-56">
+                <pre className="p-3.5 rounded-[14px] bg-surface border-[1.5px] border-border dark:border-border-card text-ink text-[11px] font-mono overflow-x-auto max-h-56">
                   {JSON.stringify(inspectRun.result_summary || inspectRun, null, 2)}
                 </pre>
               </div>
