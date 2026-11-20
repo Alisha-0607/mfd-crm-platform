@@ -1,7 +1,7 @@
 """API Key management router (JWT authenticated only)."""
 
 import secrets
-from typing import Any, Dict, List
+from typing import List
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
