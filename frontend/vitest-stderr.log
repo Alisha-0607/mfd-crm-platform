@@ -1,0 +1,74 @@
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 5 unhandled errors during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯⎯
+Error: [vitest-pool]: Failed to start forks worker for test files C:/Users/alish/Downloads/mfd-crm-platform/frontend/src/lib/api.test.ts.
+ ❯ node_modules/vitest/dist/chunks/index.ER9afepi.js:6037:94
+ ❯ Pool.schedule node_modules/vitest/dist/chunks/index.ER9afepi.js:6037:5
+
+Caused by: Error: [vitest-pool-runner]: Timeout waiting for worker to respond
+ ❯ Timeout.<anonymous> node_modules/vitest/dist/chunks/index.ER9afepi.js:5477:58
+ ❯ listOnTimeout node:internal/timers:605:17
+ ❯ process.processTimers node:internal/timers:541:7
+
+
+⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯⎯
+Error: [vitest-pool]: Failed to start forks worker for test files C:/Users/alish/Downloads/mfd-crm-platform/frontend/src/app/whatsapp/page.test.tsx.
+ ❯ node_modules/vitest/dist/chunks/index.ER9afepi.js:6037:94
+ ❯ runNextTicks node:internal/process/task_queues:65:5
+ ❯ listOnTimeout node:internal/timers:567:9
+ ❯ process.processTimers node:internal/timers:541:7
+ ❯ Pool.schedule node_modules/vitest/dist/chunks/index.ER9afepi.js:6037:5
+
+Caused by: Error: [vitest-pool-runner]: Timeout waiting for worker to respond
+ ❯ Timeout.<anonymous> node_modules/vitest/dist/chunks/index.ER9afepi.js:5477:58
+ ❯ listOnTimeout node:internal/timers:605:17
+ ❯ process.processTimers node:internal/timers:541:7
+
+
+⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯⎯
+Error: [vitest-pool]: Failed to start forks worker for test files C:/Users/alish/Downloads/mfd-crm-platform/frontend/src/app/command-center/page.test.tsx.
+ ❯ node_modules/vitest/dist/chunks/index.ER9afepi.js:6037:94
+ ❯ runNextTicks node:internal/process/task_queues:65:5
+ ❯ listOnTimeout node:internal/timers:567:9
+ ❯ process.processTimers node:internal/timers:541:7
+ ❯ Pool.schedule node_modules/vitest/dist/chunks/index.ER9afepi.js:6037:5
+
+Caused by: Error: [vitest-pool-runner]: Timeout waiting for worker to respond
+ ❯ Timeout.<anonymous> node_modules/vitest/dist/chunks/index.ER9afepi.js:5477:58
+ ❯ listOnTimeout node:internal/timers:605:17
+ ❯ process.processTimers node:internal/timers:541:7
+
+
+⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯⎯
+Error: [vitest-pool]: Failed to start forks worker for test files C:/Users/alish/Downloads/mfd-crm-platform/frontend/src/app/import/page.test.tsx.
+ ❯ node_modules/vitest/dist/chunks/index.ER9afepi.js:6037:94
+ ❯ runNextTicks node:internal/process/task_queues:65:5
+ ❯ listOnTimeout node:internal/timers:567:9
+ ❯ process.processTimers node:internal/timers:541:7
+ ❯ Pool.schedule node_modules/vitest/dist/chunks/index.ER9afepi.js:6037:5
+
+Caused by: Error: [vitest-pool-runner]: Timeout waiting for worker to respond
+ ❯ Timeout.<anonymous> node_modules/vitest/dist/chunks/index.ER9afepi.js:5477:58
+ ❯ listOnTimeout node:internal/timers:605:17
+ ❯ process.processTimers node:internal/timers:541:7
+
+
+⎯⎯⎯⎯⎯⎯ Unhandled Error ⎯⎯⎯⎯⎯⎯⎯
+Error: [vitest-pool]: Failed to start forks worker for test files C:/Users/alish/Downloads/mfd-crm-platform/frontend/src/app/ai-builder/page.test.tsx.
+ ❯ node_modules/vitest/dist/chunks/index.ER9afepi.js:6037:94
+ ❯ Pool.schedule node_modules/vitest/dist/chunks/index.ER9afepi.js:6037:5
+
+Caused by: Error: [vitest-pool-runner]: Timeout waiting for worker to respond
+ ❯ Timeout.<anonymous> node_modules/vitest/dist/chunks/index.ER9afepi.js:5477:58
+ ❯ listOnTimeout node:internal/timers:605:17
+ ❯ process.processTimers node:internal/timers:541:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+[vitest-pool]: Timeout terminating forks worker for test files C:/Users/alish/Downloads/mfd-crm-platform/frontend/src/app/whatsapp/page.test.tsx.
+[vitest-pool]: Timeout terminating forks worker for test files C:/Users/alish/Downloads/mfd-crm-platform/frontend/src/app/command-center/page.test.tsx.
+[vitest-pool]: Timeout terminating forks worker for test files C:/Users/alish/Downloads/mfd-crm-platform/frontend/src/app/import/page.test.tsx.
+[vitest-pool]: Timeout terminating forks worker for test files C:/Users/alish/Downloads/mfd-crm-platform/frontend/src/app/ai-builder/page.test.tsx.
