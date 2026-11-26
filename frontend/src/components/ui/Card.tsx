@@ -12,14 +12,13 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
       <div
         ref={ref}
         className={clsx(
-          "border-[1.5px] border-border dark:border-border-card transition-all duration-200 hover:-translate-y-[2px]",
-          rounded === "default" && "rounded-[20px]",
-          rounded === "pill" && "rounded-full",
-          rounded === "full" && "rounded-full",
-          variant === "default" && "bg-surface dark:bg-surface",
-          variant === "elevated" && "bg-surface dark:bg-surface-raised shadow-sm",
-          variant === "subtle" && "bg-purple-light/30 dark:bg-surface-raised/40",
-          variant === "tinted" && "bg-purple-light/45 dark:bg-surface-raised/60",
+          "border border-line transition-all duration-150 hover:-translate-y-[2px]",
+          rounded === "default" && "rounded-[24px]",
+          (rounded === "pill" || rounded === "full") && "rounded-full",
+          variant === "default" && "bg-paper dark:bg-paper shadow-card",
+          variant === "elevated" && "bg-paper dark:bg-paper shadow-card",
+          variant === "subtle" && "bg-sand dark:bg-sand",
+          variant === "tinted" && "bg-sand/40 dark:bg-sand/20",
           className
         )}
         {...props}

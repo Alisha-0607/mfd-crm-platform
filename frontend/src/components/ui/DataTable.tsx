@@ -82,17 +82,17 @@ export function DataTable<T extends Record<string, any>>({
 
   return (
     <div className={clsx("w-full flex flex-col gap-3", className)}>
-      {/* Desktop view: Row-cards */}
-      <div className="hidden md:block overflow-x-auto">
-        <table className="w-full text-left border-separate border-spacing-y-2">
+      {/* Desktop view: Hairline rows */}
+      <div className="hidden md:block overflow-x-auto rounded-[24px] border border-line bg-paper dark:bg-paper shadow-card">
+        <table className="w-full text-left border-collapse">
           <thead>
-            <tr>
+            <tr className="border-b border-line bg-sand/30">
               {columns.map((col) => (
                 <th
                   key={col.key}
                   onClick={() => col.sortable && handleSort(col.key)}
                   className={clsx(
-                    "py-2 px-4 text-xs font-bold tracking-wider uppercase text-muted select-none",
+                    "py-3.5 px-4 text-xs font-semibold tracking-[0.1em] uppercase text-muted select-none",
                     col.sortable && "cursor-pointer hover:text-ink",
                     col.className
                   )}
@@ -100,7 +100,7 @@ export function DataTable<T extends Record<string, any>>({
                   <div className="flex items-center gap-1.5">
                     <span>{col.header}</span>
                     {col.sortable && sortKey === col.key && (
-                      <span className="text-purple">
+                      <span className="text-poppy">
                         {sortAsc ? (
                           <ChevronUp className="w-3.5 h-3.5" />
                         ) : (
@@ -113,23 +113,21 @@ export function DataTable<T extends Record<string, any>>({
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-line">
             {sortedData.map((row, idx) => (
               <tr
                 key={row.id || idx}
                 onClick={() => onRowClick && onRowClick(row)}
                 className={clsx(
-                  "bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card rounded-[14px] shadow-xs transition-all duration-150 hover:-translate-y-[1px]",
-                  onRowClick ? "cursor-pointer hover:border-purple/60" : ""
+                  "transition-colors duration-150 hover:bg-sand/30",
+                  onRowClick && "cursor-pointer"
                 )}
               >
-                {columns.map((col, cIdx) => (
+                {columns.map((col) => (
                   <td
                     key={col.key}
                     className={clsx(
-                      "py-3.5 px-4 text-sm text-ink dark:text-ink border-y-[1.5px] border-border dark:border-border-card",
-                      cIdx === 0 && "rounded-l-[14px] border-l-[1.5px]",
-                      cIdx === columns.length - 1 && "rounded-r-[14px] border-r-[1.5px]",
+                      "py-3.5 px-4 text-sm text-ink tabular-nums",
                       col.className
                     )}
                   >
@@ -149,16 +147,16 @@ export function DataTable<T extends Record<string, any>>({
             key={row.id || idx}
             onClick={() => onRowClick && onRowClick(row)}
             className={clsx(
-              "p-4 rounded-[16px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs space-y-2.5 transition-all duration-150 active:scale-[0.99]",
+              "p-5 rounded-[24px] bg-paper dark:bg-paper border border-line shadow-card space-y-2.5 transition-all duration-150 active:scale-[0.99]",
               onRowClick && "cursor-pointer"
             )}
           >
             {columns.map((col) => (
               <div key={col.key} className="flex items-center justify-between text-xs">
-                <span className="font-bold text-muted uppercase tracking-wider">
+                <span className="font-semibold text-muted uppercase tracking-[0.1em]">
                   {col.header}
                 </span>
-                <div className="text-right text-sm font-medium text-ink">
+                <div className="text-right text-sm font-medium text-ink tabular-nums">
                   {col.render ? col.render(row) : row[col.key] ?? "—"}
                 </div>
               </div>
@@ -168,27 +166,29 @@ export function DataTable<T extends Record<string, any>>({
       </div>
 
       {page !== undefined && total !== undefined && limit !== undefined && totalPages > 1 && (
-        <div className="flex items-center justify-between px-4 py-3 rounded-[14px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card text-xs text-muted">
+        <div className="flex items-center justify-between px-4 py-3 rounded-full bg-paper dark:bg-paper border border-line text-xs text-muted shadow-card">
           <div className="tabular-nums font-medium">
             Showing {(page - 1) * limit + 1} to {Math.min(page * limit, total)} of {total}
           </div>
           <div className="flex items-center gap-1.5">
             <button
+              type="button"
               onClick={() => onPageChange && onPageChange(page - 1)}
               disabled={page <= 1}
               aria-label="Previous page"
-              className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/5 border-[1.5px] border-border dark:border-border-card disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="p-1.5 rounded-full hover:bg-sand/40 border border-line disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="px-2 font-bold tabular-nums text-ink">
+            <span className="px-2 font-semibold tabular-nums text-ink">
               {page} / {totalPages}
             </span>
             <button
+              type="button"
               onClick={() => onPageChange && onPageChange(page + 1)}
               disabled={page >= totalPages}
               aria-label="Next page"
-              className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/5 border-[1.5px] border-border dark:border-border-card disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="p-1.5 rounded-full hover:bg-sand/40 border border-line disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
             </button>

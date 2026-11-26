@@ -19,21 +19,21 @@ export default function CommissionChartInner({ data, formatCurrency }: Commissio
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={data} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-        <XAxis dataKey="name" stroke="#6B6B7B" fontSize={11} tickLine={false} axisLine={false} />
-        <YAxis stroke="#6B6B7B" fontSize={10} tickLine={false} axisLine={false} />
+        <XAxis dataKey="name" stroke="#6B5F58" fontSize={11} tickLine={false} axisLine={false} />
+        <YAxis stroke="#6B5F58" fontSize={10} tickLine={false} axisLine={false} />
         <Tooltip
           formatter={(v: any) => [formatCurrency(Number(v)), "Amount"]}
           contentStyle={{
-            backgroundColor: "#FFFFFF",
-            borderColor: "#111111",
-            borderWidth: "1.5px",
+            backgroundColor: "var(--surface)",
+            borderColor: "var(--line)",
+            borderWidth: "1px",
             borderRadius: "14px",
-            color: "#111111",
+            color: "var(--ink)",
             fontSize: "12px",
-            fontWeight: "bold",
+            fontWeight: "600",
           }}
         />
-        <Bar dataKey="amount" fill="#7B5CFA" radius={[8, 8, 0, 0]} />
+        <Bar dataKey="amount" fill="var(--accent, #5C1118)" radius={[8, 8, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   );

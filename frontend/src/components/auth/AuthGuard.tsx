@@ -19,9 +19,10 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({
       if (!isMounted) return;
 
       const isLoginPage = pathname === "/login";
+      const isLandingPage = pathname === "/";
 
-      if (!session && !isLoginPage) {
-        router.replace("/login");
+      if (!session && !isLoginPage && !isLandingPage) {
+        router.replace("/");
       } else if (session && isLoginPage) {
         router.replace("/dashboard");
       } else {
@@ -32,8 +33,8 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
         if (!isMounted) return;
-        if (!session && pathname !== "/login") {
-          router.replace("/login");
+        if (!session && pathname !== "/login" && pathname !== "/") {
+          router.replace("/");
         }
       }
     );
@@ -46,10 +47,10 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({
 
   if (checking) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-cream-page dark:bg-ink">
+      <div className="min-h-screen flex items-center justify-center bg-page dark:bg-page">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 border-3 border-plum dark:border-rose border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-medium text-mauve dark:text-rose tracking-wide">
+          <div className="w-10 h-10 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs font-medium text-muted tracking-wide">
             Loading workspace...
           </span>
         </div>

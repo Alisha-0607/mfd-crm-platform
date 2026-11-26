@@ -1,11 +1,10 @@
-const CACHE_NAME = 'mfd-cache-v1';
+const CACHE_NAME = 'mfd-cache-v3';
 const STATIC_ASSETS = [
   '/',
   '/dashboard/',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/fonts/inter-tight.woff2'
+  '/icons/icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {

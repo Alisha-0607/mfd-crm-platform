@@ -19,14 +19,14 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   return (
     <div
       className={clsx(
-        "h-2 w-full rounded-full border-[1.5px] border-border dark:border-border-card bg-surface overflow-hidden relative",
+        "h-2 w-full rounded-full border border-line bg-sand overflow-hidden relative",
         className
       )}
     >
       <div
         className={clsx(
           "h-full rounded-full transition-all duration-300",
-          fillClassName || "bg-gradient-to-r from-teal to-lime"
+          fillClassName || "bg-accent"
         )}
         style={{ width: `${percentage}%` }}
       />
@@ -53,15 +53,15 @@ export const ConfidenceBar: React.FC<ConfidenceBarProps> = ({
 
   return (
     <div className={clsx("flex items-center gap-2.5", className)}>
-      <div className="flex-1 h-2 rounded-full border-[1.5px] border-border dark:border-border-card bg-surface overflow-hidden relative">
+      <div className="flex-1 h-2 rounded-full border border-line bg-sand overflow-hidden relative">
         <div
           className={clsx(
             "h-full rounded-full transition-all duration-300",
             isHigh
-              ? "bg-gradient-to-r from-teal to-lime"
+              ? "bg-accent"
               : pct >= 80
-              ? "bg-warning"
-              : "bg-danger"
+              ? "bg-gold"
+              : "bg-wine"
           )}
           style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
         />
@@ -69,8 +69,8 @@ export const ConfidenceBar: React.FC<ConfidenceBarProps> = ({
       {showLabel && (
         <span
           className={clsx(
-            "text-xs font-bold tabular-nums min-w-[38px] text-right",
-            isHigh ? "text-ink font-bold" : "text-muted"
+            "text-xs font-mono font-semibold tabular-nums min-w-[38px] text-right",
+            isHigh ? "text-ink" : "text-muted"
           )}
         >
           {pct}%

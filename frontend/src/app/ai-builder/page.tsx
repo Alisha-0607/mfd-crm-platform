@@ -3,11 +3,12 @@
 import React, { useState, useEffect } from "react";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
-import { Card } from "@/components/ui/Card";
+import { GlassCard } from "@/components/ui/GlassCard";
+import { DarkBand } from "@/components/ui/DarkBand";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Drawer } from "@/components/ui/Drawer";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { HeroHeader } from "@/components/ui/HeroHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
@@ -163,34 +164,42 @@ export default function AIBuilderPage() {
       case "ready_for_review":
       case "pending_review":
       case "generating":
-        return "warning";
+        return "yellow";
       case "rejected":
       case "failed":
         return "danger";
       default:
-        return "purple";
+        return "default";
     }
   };
 
   return (
     <AuthGuard>
       <AppShell>
-        <div className="space-y-6 max-w-5xl mx-auto">
-          {/* Header */}
-          <PageHeader
-            title="AI Builder & Architecture Generator"
-            subtitle="AgentDeveloper autonomously generates modular FastAPI endpoints, schemas, and tests based on plain-language requests."
-          />
+        <div data-hue="night" className="space-y-6 max-w-5xl mx-auto">
+          {/* Night Hero */}
+          <div className="rounded-[32px] bg-night p-6 sm:p-8 border border-night-2 text-cream shadow-card">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-medium border border-cream/20 bg-cream/10 text-cream mb-3">
+              <span className="w-1.5 h-1.5 rounded-full bg-poppy" />
+              <span>[ CODE · GENERATION ]</span>
+            </div>
+            <h1 className="font-display font-normal uppercase text-3xl sm:text-4xl text-cream tracking-normal leading-[0.95]">
+              AI <span className="font-script text-poppy lowercase">builder</span>
+            </h1>
+            <p className="text-sand/80 text-xs sm:text-sm mt-2 max-w-2xl font-normal font-body leading-relaxed">
+              AgentDeveloper autonomously generates modular FastAPI endpoints, schemas, and tests based on plain-language requests.
+            </p>
+          </div>
 
-          {/* Request Composer Box */}
-          <Card className="p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
+          {/* Request Composer Box in GlassCard */}
+          <GlassCard className="p-6 sm:p-8 border border-line bg-paper dark:bg-paper">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted mb-2">
               Describe Architecture or Endpoint Request
             </h3>
 
             {/* Example Chips */}
             <div className="mb-3 space-y-1.5">
-              <span className="text-[11px] font-bold text-muted uppercase">
+              <span className="text-[11px] font-medium text-muted uppercase tracking-wider">
                 Example requests:
               </span>
               <div className="flex flex-wrap gap-1.5" data-testid="example-chips">
@@ -200,7 +209,7 @@ export default function AIBuilderPage() {
                     type="button"
                     onClick={() => setRequestText(chip)}
                     disabled={submitting}
-                    className="text-left text-[11px] px-3 py-1 rounded-full bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-ink hover:border-purple transition-colors font-medium"
+                    className="text-left text-xs px-3 py-1.5 rounded-full bg-sand border border-line text-ink hover:text-poppy hover:border-poppy/40 transition-colors font-medium"
                   >
                     "{chip}"
                   </button>
@@ -215,12 +224,12 @@ export default function AIBuilderPage() {
                 value={requestText}
                 onChange={(e) => setRequestText(e.target.value)}
                 placeholder="e.g. Generate a new GET /v1/clients/{client_id}/sip-summary endpoint..."
-                className="w-full p-3.5 rounded-[14px] text-xs sm:text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-purple font-medium"
+                className="w-full p-4 rounded-[16px] text-xs sm:text-sm bg-paper border border-line text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-poppy font-normal leading-relaxed"
               />
 
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-[11px] text-muted font-medium">
-                  <ShieldCheck className="w-4 h-4 text-success" />
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs text-muted font-normal">
+                  <ShieldCheck className="w-4 h-4 text-sage" />
                   <span>AST Scanner & Security Gate checks all generated code</span>
                 </div>
 
@@ -230,6 +239,7 @@ export default function AIBuilderPage() {
                   size="md"
                   loading={submitting}
                   icon={<Send className="w-3.5 h-3.5" />}
+                  className="px-6 py-2.5 rounded-full bg-poppy text-cream hover:bg-poppy-hover"
                 >
                   Generate Proposal
                 </Button>
@@ -239,53 +249,58 @@ export default function AIBuilderPage() {
             {submitError && (
               <div
                 role="alert"
-                className="mt-4 p-3 rounded-[12px] bg-[var(--chip-danger-bg)] border-[1.5px] border-border text-xs text-danger font-medium"
+                className="mt-4 p-3.5 rounded-[14px] bg-pink-pale border border-wine/20 text-xs text-wine font-normal"
               >
                 {submitError}
               </div>
             )}
-          </Card>
+          </GlassCard>
 
           {/* Proposals List */}
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+            <div className="flex items-center justify-between px-1">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
                 Generated Code Proposals ({proposals.length})
               </h3>
             </div>
 
             {initialLoading ? (
-              <div className="p-8 text-center text-xs text-muted font-medium animate-pulse">
+              <div className="p-8 text-center text-xs text-muted font-normal animate-pulse">
                 Loading code proposals...
               </div>
             ) : proposals.length === 0 ? (
-              <EmptyState
-                illustration="rocket"
-                title="No proposals generated yet"
-                description="Type an endpoint requirement above or click an example chip to have AgentDeveloper generate tested code."
-              />
+              <GlassCard className="p-8 text-center">
+                <EmptyState
+                  illustration="rocket"
+                  title="No proposals yet"
+                  description="Type an endpoint requirement above or click an example chip to have AgentDeveloper generate tested code."
+                />
+                <p data-testid="explanatory-text" className="text-xs text-muted mt-3 font-normal max-w-lg mx-auto">
+                  Requests are checked by path rules and an AST scanner, formatted and linted (black, flake8, bandit) on text only, tests run on GitHub CI on the pull request, and a human approves.
+                </p>
+              </GlassCard>
             ) : (
               <div className="space-y-3">
                 {proposals.map((prop) => (
-                  <Card
+                  <GlassCard
                     key={prop.id}
-                    className="p-5 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card transition-all"
+                    className="p-5 sm:p-6"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                       <div className="flex items-center gap-2">
                         <Badge variant={getStatusBadgeVariant(prop.status)} size="sm">
                           {prop.status.replace(/_/g, " ")}
                         </Badge>
-                        <span className="text-xs font-mono text-muted font-medium">
+                        <span className="text-xs font-mono text-muted font-normal">
                           ID: {prop.id.substring(0, 8)}...
                         </span>
                       </div>
-                      <span className="text-[11px] text-muted tabular-nums font-medium">
+                      <span className="text-[11px] text-muted tabular-nums font-normal">
                         {prop.created_at ? new Date(prop.created_at).toLocaleString() : ""}
                       </span>
                     </div>
 
-                    <p className="text-xs sm:text-sm font-bold text-ink mb-3">
+                    <p className="text-sm font-semibold text-ink mb-3 leading-relaxed">
                       "{prop.request_text}"
                     </p>
 
@@ -295,7 +310,8 @@ export default function AIBuilderPage() {
                           href={prop.pr_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 text-xs font-bold text-purple hover:underline"
+                          data-testid="pr-link"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
                         >
                           <GitPullRequest className="w-3.5 h-3.5" />
                           <span>View Pull Request: {prop.pr_url}</span>
@@ -304,7 +320,7 @@ export default function AIBuilderPage() {
                       </div>
                     )}
 
-                    <div className="pt-3 border-t-[1.5px] border-border/10 flex items-center justify-between">
+                    <div className="pt-3 border-t border-border flex items-center justify-between">
                       <Button
                         variant="ghost"
                         size="sm"
@@ -335,14 +351,14 @@ export default function AIBuilderPage() {
                         </div>
                       )}
                     </div>
-                  </Card>
+                  </GlassCard>
                 ))}
               </div>
             )}
           </div>
         </div>
 
-        {/* Code Diff Drawer */}
+        {/* Code Diff Drawer with DarkBand */}
         <Drawer
           open={!!selectedProposal}
           onClose={() => setSelectedProposal(null)}
@@ -353,37 +369,37 @@ export default function AIBuilderPage() {
           {selectedProposal && (
             <div className="space-y-4">
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted mb-2">
                   Request
                 </h4>
-                <div className="p-3 rounded-[12px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-xs font-medium text-ink">
+                <div className="p-3.5 rounded-[14px] bg-surface-2 border border-border text-xs font-normal text-ink leading-relaxed">
                   {selectedProposal.request_text}
                 </div>
               </div>
 
               {selectedProposal.diff_preview && (
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
-                    Generated Code / Diff
+                <DarkBand className="my-2 p-5 sm:p-6 rounded-[22px]">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted mb-3">
+                    Generated Code / Unified Diff
                   </h4>
-                  <pre className="p-3.5 rounded-[14px] bg-surface border-[1.5px] border-border dark:border-border-card text-ink text-[11px] font-mono overflow-x-auto max-h-64 leading-relaxed">
+                  <pre className="p-4 rounded-[16px] bg-[#14100F] border border-white/10 text-[#FBF4DC] text-[11px] font-mono overflow-x-auto max-h-64 leading-relaxed">
                     {selectedProposal.diff_preview}
                   </pre>
-                </div>
+                </DarkBand>
               )}
 
               {selectedProposal.check_results && (
                 <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted mb-2">
                     AST Security & Lint Checks
                   </h4>
-                  <pre className="p-3.5 rounded-[14px] bg-surface border-[1.5px] border-border dark:border-border-card text-ink text-[11px] font-mono overflow-x-auto max-h-40">
+                  <pre className="p-3.5 rounded-[14px] bg-surface-2 border border-border text-ink text-[11px] font-mono overflow-x-auto max-h-40">
                     {JSON.stringify(selectedProposal.check_results, null, 2)}
                   </pre>
                 </div>
               )}
 
-              <div className="pt-3 flex justify-end gap-2">
+              <div className="pt-3 border-t border-border flex justify-end gap-2">
                 <Button variant="outline" size="sm" onClick={() => setSelectedProposal(null)}>
                   Close
                 </Button>

@@ -26,7 +26,7 @@ export const Tabs: React.FC<TabsProps> = ({
   return (
     <div
       className={clsx(
-        "inline-flex p-1 rounded-full bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card overflow-x-auto max-w-full gap-1 shadow-xs",
+        "inline-flex p-1 rounded-full bg-sand dark:bg-sand border border-line overflow-x-auto max-w-full gap-1 shadow-xs select-none",
         className
       )}
       role="tablist"
@@ -40,12 +40,12 @@ export const Tabs: React.FC<TabsProps> = ({
             aria-selected={isActive}
             onClick={() => onChange(tab.id)}
             className={clsx(
-              "flex items-center gap-2 rounded-full font-bold transition-all duration-150 select-none whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none",
+              "flex items-center gap-2 rounded-full font-semibold transition-all duration-150 select-none whitespace-nowrap focus-visible:ring-2 focus-visible:ring-poppy focus-visible:outline-none uppercase tracking-[0.1em]",
               size === "sm" && "px-3.5 py-1 text-xs",
-              size === "md" && "px-4.5 py-1.5 text-sm",
+              size === "md" && "px-4.5 py-1.5 text-[13px]",
               isActive
-                ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] border-[1.5px] border-transparent shadow-xs"
-                : "text-muted hover:text-ink hover:bg-black/5 dark:text-muted dark:hover:text-ink dark:hover:bg-white/5 border-[1.5px] border-transparent"
+                ? "bg-ink text-paper dark:bg-ink dark:text-paper shadow-xs"
+                : "text-muted hover:text-ink hover:bg-sand/60 dark:hover:bg-sand/60"
             )}
           >
             {tab.icon && <span className="shrink-0">{tab.icon}</span>}
@@ -53,13 +53,13 @@ export const Tabs: React.FC<TabsProps> = ({
             {tab.count !== undefined && (
               <span
                 className={clsx(
-                  "text-[10px] px-2 py-0.5 rounded-[14px] font-bold tabular-nums border-[1.5px]",
+                  "text-[10px] px-2 py-0.5 rounded-full font-mono font-semibold tabular-nums border",
                   isActive
-                    ? "bg-lime text-[#111111] border-ink dark:border-transparent"
-                    : "bg-purple-light text-ink dark:bg-purple/20 dark:text-ink border-border dark:border-border-card"
+                    ? "bg-paper/20 text-paper border-transparent"
+                    : "bg-paper/40 text-muted border-line"
                 )}
               >
-                {tab.count}
+                [{tab.count}]
               </span>
             )}
           </button>

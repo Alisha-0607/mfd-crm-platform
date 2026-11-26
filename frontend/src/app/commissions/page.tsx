@@ -3,20 +3,24 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
-import { Card } from "@/components/ui/Card";
-import { StatCard } from "@/components/ui/StatCard";
-import { PageHeader } from "@/components/ui/PageHeader";
-import { DataTable, Column } from "@/components/ui/DataTable";
+import { GlassCard } from "@/components/ui/GlassCard";
+import { StatStrip } from "@/components/ui/StatStrip";
+import { HeroHeader } from "@/components/ui/HeroHeader";
+import { SegmentedTabs } from "@/components/ui/SegmentedTabs";
+import { RowTable, RowTableColumn } from "@/components/ui/RowTable";
+import { TableSkeleton } from "@/components/ui/Skeleton";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { CommissionRecord, CommissionListResponse } from "@/types";
 import {
-  Percent,
   TrendingUp,
-  AlertTriangle,
+  Percent,
   ArrowDownRight,
   ShieldAlert,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { CommissionChart } from "@/components/dashboard/CommissionChart";
 
@@ -75,22 +79,20 @@ export default function CommissionsPage() {
     (r) => r.commission_type === "clawback" || Number(r.amount) <= 0
   );
 
-  const columns: Column<CommissionRecord>[] = [
+  const columns: RowTableColumn<CommissionRecord>[] = [
     {
       key: "period",
       header: "Period",
-      sortable: true,
-      render: (r) => <span className="font-bold text-xs font-mono">{r.period}</span>,
+      render: (r) => <span className="font-semibold text-xs font-mono">{r.period}</span>,
     },
     {
       key: "commission_type",
       header: "Type",
-      sortable: true,
       render: (r) => (
         <Badge
           variant={
             r.commission_type === "upfront"
-              ? "peach"
+              ? "info"
               : r.commission_type === "trail"
               ? "success"
               : "danger"
@@ -104,11 +106,10 @@ export default function CommissionsPage() {
     {
       key: "amount",
       header: "Accrued Amount",
-      sortable: true,
       render: (r) => (
         <span
-          className={`font-bold tabular-nums ${
-            r.commission_type === "clawback" ? "text-danger" : "text-ink"
+          className={`font-semibold tabular-nums ${
+            r.commission_type === "clawback" ? "text-accent" : "text-ink"
           }`}
         >
           {formatCurrency(Number(r.amount))}
@@ -118,9 +119,8 @@ export default function CommissionsPage() {
     {
       key: "created_at",
       header: "Accrued On",
-      sortable: true,
       render: (r) => (
-        <span className="text-xs text-muted tabular-nums">
+        <span className="text-xs text-muted tabular-nums font-normal">
           {new Date(r.created_at).toLocaleDateString()}
         </span>
       ),
@@ -130,55 +130,56 @@ export default function CommissionsPage() {
   return (
     <AuthGuard>
       <AppShell>
-        <div className="space-y-6">
-          {/* Header */}
-          <PageHeader
-            title="Commissions & Revenue Leaks"
+        <div data-hue="wine" className="space-y-6 max-w-6xl mx-auto">
+          {/* Compact HeroHeader */}
+          <HeroHeader
+            compact
+            align="left"
+            badge="[ REVENUE · AUDIT ]"
+            title={
+              <>
+                COMMISSION <span className="font-script text-poppy lowercase">ledger</span>
+              </>
+            }
             subtitle="Track upfront, trail, and clawback accruals. Detect commission leakage and rate variances."
+            ctaLabel="Export Ledger"
+            onCta={() => toastError("Export feature queued.")}
           />
 
-          {/* 4 Pastel StatCards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard
-              title="Upfront Accruals"
-              value={loading ? "—" : formatCurrency(totals.upfront)}
-              subtitle="Fresh investments"
-              icon={<TrendingUp className="w-4 h-4 text-ink" />}
-              tint="peach"
+          {/* StatStrip of totals in a GlassCard */}
+          <GlassCard className="p-4 sm:p-6 overflow-hidden">
+            <StatStrip
+              items={[
+                {
+                  label: "Upfront Accruals",
+                  value: loading ? "—" : formatCurrency(totals.upfront),
+                },
+                {
+                  label: "Trail Commission",
+                  value: loading ? "—" : <span className="text-success">{formatCurrency(totals.trail)}</span>,
+                },
+                {
+                  label: "Clawbacks & Reversals",
+                  value: loading ? "—" : <span className="text-accent">{formatCurrency(totals.clawback)}</span>,
+                },
+                {
+                  label: "Net Credited Revenue",
+                  value: loading ? "—" : <span className="text-primary">{formatCurrency(totals.net)}</span>,
+                },
+              ]}
             />
-            <StatCard
-              title="Trail Commission"
-              value={loading ? "—" : formatCurrency(totals.trail)}
-              subtitle="AUM based trailing revenue"
-              icon={<Percent className="w-4 h-4 text-teal" />}
-              tint="teal"
-            />
-            <StatCard
-              title="Clawbacks & Reversals"
-              value={loading ? "—" : formatCurrency(totals.clawback)}
-              subtitle="Early redemptions"
-              icon={<ArrowDownRight className="w-4 h-4 text-danger" />}
-              tint="purple"
-            />
-            <StatCard
-              title="Net Credited Revenue"
-              value={loading ? "—" : formatCurrency(totals.net)}
-              subtitle="Credited to bank"
-              icon={<Percent className="w-4 h-4 text-ink" />}
-              tint="lime"
-            />
-          </div>
+          </GlassCard>
 
           {/* Revenue Breakdown Chart & Leak Alerts */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Chart */}
-            <Card className="lg:col-span-8 p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card flex flex-col justify-between">
+            {/* Chart in GlassCard */}
+            <GlassCard className="lg:col-span-8 p-6 flex flex-col justify-between">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h3 className="text-sm font-heading font-bold text-ink">
+                  <h3 className="text-sm font-heading font-semibold text-ink">
                     Commission Stream Breakdown
                   </h3>
-                  <p className="text-xs text-muted mt-0.5 font-medium">
+                  <p className="text-xs text-muted mt-0.5 font-normal">
                     Calculated accruals by commission category.
                   </p>
                 </div>
@@ -187,90 +188,125 @@ export default function CommissionsPage() {
               <div className="h-56 w-full">
                 <CommissionChart data={chartData} formatCurrency={formatCurrency} />
               </div>
-            </Card>
+            </GlassCard>
 
-            {/* Leak Diagnostics Card */}
-            <Card className="lg:col-span-4 p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card flex flex-col justify-between">
+            {/* Leak Diagnostics Card in GlassCard */}
+            <GlassCard className="lg:col-span-4 p-6 flex flex-col justify-between">
               <div>
                 <div className="flex items-center gap-2 mb-3">
                   <ShieldAlert className="w-4 h-4 text-warning" />
-                  <h3 className="text-sm font-heading font-bold text-ink">
+                  <h3 className="text-sm font-heading font-semibold text-ink">
                     Revenue Leak Monitor
                   </h3>
                 </div>
 
-                <p className="text-xs text-muted mb-4 font-medium leading-relaxed">
+                <p className="text-xs text-muted mb-4 font-normal leading-relaxed">
                   AgentAuditor evaluates scheme commission rules against brokerage rate sheets to detect under-credited trail or unexpected clawbacks.
                 </p>
 
                 <div className="space-y-3">
-                  <div className="p-3 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-xs">
-                    <div className="flex items-center justify-between font-bold text-ink mb-1">
+                  <div className="p-3.5 rounded-[16px] bg-surface-2 border border-border text-xs">
+                    <div className="flex items-center justify-between font-semibold text-ink mb-1">
                       <span>Flagged Reversals</span>
-                      <span className="text-danger">{flaggedLeaks.length} rows</span>
+                      <span className="text-accent font-semibold">{flaggedLeaks.length} rows</span>
                     </div>
-                    <span className="text-[11px] text-muted font-medium">
+                    <span className="text-[11px] text-muted font-normal">
                       Transactions with clawback penalties or null brokerage credits.
                     </span>
                   </div>
 
-                  <div className="p-3 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-xs">
-                    <div className="flex items-center justify-between font-bold text-ink mb-1">
+                  <div className="p-3.5 rounded-[16px] bg-surface-2 border border-border text-xs">
+                    <div className="flex items-center justify-between font-semibold text-ink mb-1">
                       <span>Audit Integrity</span>
-                      <span className="text-success font-bold">100% Rules Verified</span>
+                      <span className="text-success font-semibold">100% Rules Verified</span>
                     </div>
-                    <span className="text-[11px] text-muted font-medium">
+                    <span className="text-[11px] text-muted font-normal">
                       All calculations verified against configured AMC schedules.
                     </span>
                   </div>
                 </div>
               </div>
-            </Card>
+            </GlassCard>
           </div>
 
-          {/* Filter Bar */}
-          <Card className="p-3.5 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card flex flex-col sm:flex-row gap-3 items-center justify-between">
+          {/* Filter Bar in GlassCard */}
+          <GlassCard className="p-3.5 flex flex-col sm:flex-row gap-3 items-center justify-between">
             <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
-              <span className="text-xs font-bold text-muted uppercase">Type:</span>
-              {["all", "upfront", "trail", "clawback"].map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setTypeFilter(t)}
-                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all capitalize ${
-                    typeFilter === t
-                      ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] shadow-xs"
-                      : "bg-surface border-[1.5px] border-border text-muted hover:text-ink"
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
+              <SegmentedTabs
+                size="sm"
+                tabs={[
+                  { id: "all", label: "All Types" },
+                  { id: "upfront", label: "Upfront" },
+                  { id: "trail", label: "Trail" },
+                  { id: "clawback", label: "Clawback" },
+                ]}
+                activeTab={typeFilter}
+                onChange={setTypeFilter}
+              />
             </div>
 
             <div className="flex items-center gap-2 w-full sm:w-auto">
-              <span className="text-xs font-bold text-muted uppercase">Month:</span>
+              <span className="text-xs font-medium text-muted uppercase">Month:</span>
               <input
                 type="text"
                 placeholder="YYYY-MM (e.g. 2024-03)"
                 value={monthFilter}
                 onChange={(e) => setMonthFilter(e.target.value)}
-                className="px-3 py-1 rounded-full text-xs bg-surface border-[1.5px] border-border dark:border-border-card text-ink focus:outline-none font-medium w-36"
+                className="px-3.5 py-1.5 rounded-full text-xs bg-surface border border-border text-ink focus:outline-none focus:ring-2 focus:ring-primary/40 font-normal w-36"
               />
             </div>
-          </Card>
+          </GlassCard>
 
-          {/* Commissions DataTable with row-cards */}
-          <DataTable
-            columns={columns}
-            data={records}
-            loading={loading}
-            emptyTitle="No commission records found"
-            emptyDescription="Ingest RTA commission statements to view computed brokerage fees."
-            page={page}
-            limit={limit}
-            total={totalCount}
-            onPageChange={(p) => setPage(p)}
-          />
+          {/* Commissions RowTable in GlassCard */}
+          <GlassCard className="p-2 sm:p-4 overflow-hidden">
+            {loading ? (
+              <TableSkeleton rows={5} cols={4} />
+            ) : records.length === 0 ? (
+              <EmptyState
+                illustration="chart-blocks"
+                title="No commission records found"
+                description="Ingest RTA commission statements to view computed brokerage fees."
+              />
+            ) : (
+              <>
+                <RowTable
+                  columns={columns}
+                  data={records}
+                  emptyText="No commission records found."
+                />
+                {totalCount > limit && (
+                  <div className="flex items-center justify-between px-4 py-3 mt-2 border-t border-border text-xs text-muted">
+                    <div className="tabular-nums font-medium">
+                      Showing {(page - 1) * limit + 1} to {Math.min(page * limit, totalCount)} of {totalCount}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setPage(page - 1)}
+                        disabled={page <= 1}
+                        aria-label="Previous page"
+                        className="p-1.5 rounded-full hover:bg-surface-2 border border-border disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <span className="px-2 font-semibold tabular-nums text-ink">
+                        {page} / {Math.ceil(totalCount / limit)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPage(page + 1)}
+                        disabled={page >= Math.ceil(totalCount / limit)}
+                        aria-label="Next page"
+                        className="p-1.5 rounded-full hover:bg-surface-2 border border-border disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </GlassCard>
         </div>
       </AppShell>
     </AuthGuard>

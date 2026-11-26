@@ -2,7 +2,7 @@ import React from "react";
 import clsx from "clsx";
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "plum" | "secondary" | "outline" | "ghost" | "danger";
+  variant?: "primary" | "secondary" | "outline" | "ghost" | "danger" | "destructive" | "plum";
   size?: "sm" | "md" | "lg" | "icon";
   icon?: React.ReactNode;
   iconPosition?: "left" | "right";
@@ -29,23 +29,27 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={disabled || loading}
         className={clsx(
-          "inline-flex items-center justify-center font-bold rounded-full transition-all duration-150 focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98]",
+          "inline-flex items-center justify-center font-semibold rounded-full transition-all duration-150 focus-visible:ring-2 focus-visible:ring-poppy focus-visible:outline-none disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] hover:-translate-y-[2px]",
           // Sizes
           size === "sm" && "text-xs px-3.5 py-1.5 gap-1.5",
           size === "md" && "text-sm px-5 py-2.5 gap-2",
           size === "lg" && "text-base px-6 py-3.5 gap-2.5",
           size === "icon" && "p-2.5 aspect-square rounded-full",
           // Variants
-          // Primary: Black pill
+          // Primary: Poppy (#D7261E, hover #B01E17; ONLY primary button colour, text #FFF8E8)
           variant === "primary" &&
-            "bg-[#111111] text-white hover:bg-[#2A2A2D] dark:bg-[#F2F2F2] dark:text-[#111111] dark:hover:bg-white border-[1.5px] border-border dark:border-border-card shadow-xs",
-          // Secondary / outline: Outlined
-          (variant === "secondary" || variant === "outline" || variant === "plum") &&
-            "bg-transparent text-ink dark:text-ink border-[1.5px] border-border dark:border-border-card hover:bg-black/5 dark:hover:bg-white/5",
+            "bg-poppy text-poppy-text hover:bg-poppy-hover shadow-xs border border-transparent",
+          // Secondary / outline: 1.5px ink outline
+          (variant === "secondary" || variant === "outline") &&
+            "bg-transparent text-ink border-[1.5px] border-ink hover:bg-sand/40 shadow-xs",
+          variant === "plum" &&
+            "bg-cerulean-pale text-ink hover:bg-poppy hover:text-poppy-text border border-line",
+          // Ghost: clean text with hover
           variant === "ghost" &&
-            "bg-transparent text-ink dark:text-ink hover:bg-black/5 dark:hover:bg-white/5",
-          variant === "danger" &&
-            "bg-danger text-white border-[1.5px] border-border dark:border-danger hover:bg-danger/90 active:bg-danger/95 shadow-xs",
+            "bg-transparent text-ink hover:text-poppy hover:bg-sand/30",
+          // Destructive: Wine (#5C1118)
+          (variant === "danger" || variant === "destructive") &&
+            "bg-wine text-white hover:bg-wine/90 border border-transparent shadow-xs",
           className
         )}
         {...props}

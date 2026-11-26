@@ -4,13 +4,15 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
-import { Card } from "@/components/ui/Card";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { HeroHeader } from "@/components/ui/HeroHeader";
 import { DataTable, Column } from "@/components/ui/DataTable";
 import { KYCBadge, RiskBadge } from "@/components/ui/Badge";
 import { Avatar } from "@/components/ui/Avatar";
 import { Dialog } from "@/components/ui/Dialog";
+import { SegmentedTabs } from "@/components/ui/SegmentedTabs";
+import { RingGraphic } from "@/components/ui/Art";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { ClientProfile, ClientListResponse, RiskProfile } from "@/types";
@@ -114,11 +116,11 @@ export default function ClientsPage() {
         <div className="flex items-center gap-3">
           <Avatar name={client.full_name} size="sm" />
           <div>
-            <div className="font-bold text-ink dark:text-ink">
+            <div className="font-semibold text-ink">
               {client.full_name}
             </div>
             {client.email && (
-              <div className="text-[11px] text-muted flex items-center gap-1 font-medium">
+              <div className="text-[11px] text-muted flex items-center gap-1 font-normal">
                 <Mail className="w-3 h-3 text-muted" />
                 <span>{client.email}</span>
               </div>
@@ -153,7 +155,7 @@ export default function ClientsPage() {
       header: "Added On",
       sortable: true,
       render: (client) => (
-        <span className="text-xs text-muted tabular-nums font-medium">
+        <span className="text-xs text-muted tabular-nums font-normal">
           {client.created_at ? new Date(client.created_at).toLocaleDateString() : "—"}
         </span>
       ),
@@ -163,42 +165,52 @@ export default function ClientsPage() {
   return (
     <AuthGuard>
       <AppShell>
-        <div className="space-y-6">
-          {/* Header Row */}
-          <PageHeader
-            title="Clients & Portfolios"
-            subtitle="Manage investor folios, KYC compliance, and personalized advisory parameters."
-            action={
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Plus className="w-4 h-4" />}
-                onClick={() => setDialogOpen(true)}
-              >
-                Add Client
-              </Button>
+        <div data-hue="teal" className="space-y-6">
+          {/* Compact HeroHeader */}
+          <HeroHeader
+            compact
+            align="left"
+            badge="[ CLIENTS · DIRECTORY ]"
+            title={
+              <>
+                CLIENT <span className="font-script text-poppy lowercase">directory</span>
+              </>
             }
+            subtitle="Manage investor folios, KYC compliance, and personalized advisory parameters."
+            ctaLabel="Add Client"
+            onCta={() => setDialogOpen(true)}
           />
 
-          {/* Filter and Search Bar */}
-          <Card className="p-3.5 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card flex flex-col sm:flex-row gap-3 items-center justify-between">
-            <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 text-muted absolute left-3.5 top-2.5" />
+          {/* Filter and Search Bar in GlassCard */}
+          <GlassCard className="p-4 flex flex-col md:flex-row gap-3 items-center justify-between border border-line bg-paper dark:bg-paper">
+            <div className="relative w-full md:w-80">
+              <Search className="w-4 h-4 text-muted absolute left-3.5 top-3" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search by name, mobile, email..."
-                className="w-full pl-9 pr-4 py-1.5 rounded-full text-xs bg-surface border-[1.5px] border-border dark:border-border-card text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-purple font-medium"
+                className="w-full pl-9 pr-4 py-2 rounded-full text-xs sm:text-sm bg-paper border border-line text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-poppy font-normal transition-all"
               />
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
+            <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+              <SegmentedTabs
+                size="sm"
+                tabs={[
+                  { id: "ALL", label: "All KYC" },
+                  { id: "verif", label: "Verified" },
+                  { id: "pend", label: "Pending" },
+                ]}
+                activeTab={kycFilter}
+                onChange={setKycFilter}
+              />
+
               <select
                 value={riskFilter}
                 onChange={(e) => setRiskFilter(e.target.value)}
                 aria-label="Filter by Risk Profile"
-                className="px-3 py-1.5 rounded-full text-xs bg-surface border-[1.5px] border-border dark:border-border-card text-ink focus:outline-none font-bold cursor-pointer"
+                className="px-3.5 py-1.5 rounded-full text-xs bg-sand border border-line text-ink focus:outline-none focus:ring-2 focus:ring-poppy font-medium cursor-pointer"
               >
                 <option value="ALL">All Risk Profiles</option>
                 <option value="Aggressive">Aggressive</option>
@@ -206,33 +218,24 @@ export default function ClientsPage() {
                 <option value="Conservative">Conservative</option>
                 <option value="Unassigned">Unassigned</option>
               </select>
-
-              <select
-                value={kycFilter}
-                onChange={(e) => setKycFilter(e.target.value)}
-                aria-label="Filter by KYC Status"
-                className="px-3 py-1.5 rounded-full text-xs bg-surface border-[1.5px] border-border dark:border-border-card text-ink focus:outline-none font-bold cursor-pointer"
-              >
-                <option value="ALL">All KYC</option>
-                <option value="verif">Verified</option>
-                <option value="pend">Pending</option>
-              </select>
             </div>
-          </Card>
+          </GlassCard>
 
-          {/* Table Container */}
-          <DataTable
-            columns={columns}
-            data={filteredClients}
-            loading={loading}
-            emptyTitle="No clients found"
-            emptyDescription="No investor accounts match your active search or filters."
-            onRowClick={(client) => router.push(`/clients/detail?id=${client.client_id}`)}
-            page={page}
-            limit={limit}
-            total={total}
-            onPageChange={(p) => setPage(p)}
-          />
+          {/* Table Container in GlassCard */}
+          <GlassCard className="p-2 sm:p-4 overflow-hidden border border-line bg-paper dark:bg-paper">
+            <DataTable
+              columns={columns}
+              data={filteredClients}
+              loading={loading}
+              emptyTitle="No clients found"
+              emptyDescription="No investor accounts match your active search or filters."
+              onRowClick={(client) => router.push(`/clients/detail?id=${client.client_id}`)}
+              page={page}
+              limit={limit}
+              total={total}
+              onPageChange={(p) => setPage(p)}
+            />
+          </GlassCard>
         </div>
 
         {/* Add Client Dialog */}
@@ -245,7 +248,7 @@ export default function ClientsPage() {
         >
           <form onSubmit={handleAddClient} className="space-y-4 mt-3">
             <div>
-              <label className="block text-xs font-bold text-ink dark:text-ink mb-1">
+              <label className="block text-xs font-semibold text-ink mb-1.5">
                 Full Legal Name *
               </label>
               <input
@@ -254,12 +257,12 @@ export default function ClientsPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="e.g. Vikram Malhotra"
-                className="w-full px-4 py-2 rounded-[14px] text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink focus:outline-none focus:ring-2 focus:ring-purple font-medium"
+                className="w-full px-4 py-2.5 rounded-full text-sm bg-paper border border-line text-ink focus:outline-none focus:ring-2 focus:ring-poppy font-normal"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink dark:text-ink mb-1">
+              <label className="block text-xs font-semibold text-ink mb-1.5">
                 Permanent Account Number (PAN) *
               </label>
               <input
@@ -269,16 +272,16 @@ export default function ClientsPage() {
                 value={pan}
                 onChange={(e) => setPan(e.target.value.toUpperCase())}
                 placeholder="ABCDE1234F"
-                className="w-full px-4 py-2 rounded-[14px] text-sm font-mono uppercase bg-surface border-[1.5px] border-border dark:border-border-card text-ink focus:outline-none focus:ring-2 focus:ring-purple font-bold"
+                className="w-full px-4 py-2.5 rounded-full text-sm font-mono uppercase bg-paper border border-line text-ink focus:outline-none focus:ring-2 focus:ring-poppy font-semibold tracking-wider"
               />
-              <span className="text-[10px] text-muted mt-1 block font-medium">
+              <span className="text-[11px] text-muted mt-1.5 block font-normal">
                 Security guarantee: The plain PAN is immediately hashed and destroyed; neither the browser nor logs retain it.
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-ink dark:text-ink mb-1">
+                <label className="block text-xs font-semibold text-ink mb-1.5">
                   Mobile Number
                 </label>
                 <input
@@ -286,12 +289,12 @@ export default function ClientsPage() {
                   value={mobileNumber}
                   onChange={(e) => setMobileNumber(e.target.value)}
                   placeholder="+91 98765 43210"
-                  className="w-full px-4 py-2 rounded-[14px] text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink focus:outline-none focus:ring-2 focus:ring-purple font-medium"
+                  className="w-full px-4 py-2.5 rounded-full text-sm bg-paper border border-line text-ink focus:outline-none focus:ring-2 focus:ring-poppy font-normal"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-ink dark:text-ink mb-1">
+                <label className="block text-xs font-semibold text-ink mb-1.5">
                   Email Address
                 </label>
                 <input
@@ -299,19 +302,19 @@ export default function ClientsPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="vikram@example.com"
-                  className="w-full px-4 py-2 rounded-[14px] text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink focus:outline-none focus:ring-2 focus:ring-purple font-medium"
+                  className="w-full px-4 py-2.5 rounded-full text-sm bg-paper border border-line text-ink focus:outline-none focus:ring-2 focus:ring-poppy font-normal"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink dark:text-ink mb-1">
+              <label className="block text-xs font-semibold text-ink mb-1.5">
                 Risk Appetite Profile
               </label>
               <select
                 value={riskProfile}
                 onChange={(e) => setRiskProfile(e.target.value as RiskProfile)}
-                className="w-full px-4 py-2 rounded-[14px] text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink focus:outline-none focus:ring-2 focus:ring-purple font-bold cursor-pointer"
+                className="w-full px-4 py-2.5 rounded-full text-sm bg-paper border border-line text-ink focus:outline-none focus:ring-2 focus:ring-poppy font-medium cursor-pointer"
               >
                 <option value="Moderate">Moderate (Balanced Multi-Asset)</option>
                 <option value="Aggressive">Aggressive (Pure Equity / Mid & Small Cap)</option>
@@ -320,7 +323,7 @@ export default function ClientsPage() {
               </select>
             </div>
 
-            <div className="pt-3 flex items-center justify-end gap-2.5">
+            <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-border">
               <Button
                 type="button"
                 variant="ghost"

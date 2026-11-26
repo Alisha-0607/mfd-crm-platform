@@ -3,10 +3,10 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
-import { Card } from "@/components/ui/Card";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { HeroHeader } from "@/components/ui/HeroHeader";
 import { ConfidenceBar } from "@/components/ui/ConfidenceBar";
 import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -111,31 +111,33 @@ export default function ReviewQueuePage() {
   return (
     <AuthGuard>
       <AppShell>
-        <div className="space-y-6">
-          {/* Header */}
-          <PageHeader
-            title="Review Queue & Human-in-the-Loop"
-            subtitle="Resolve low-confidence matches, ambiguous client attributions, and outlier transaction events."
-            action={
-              items.length > 0 && (
-                <span className="px-3 py-1 rounded-full text-xs font-bold bg-lime text-[#111111] border-[1.5px] border-border">
-                  {items.length} Pending Actions
-                </span>
-              )
+        <div data-hue="pink" className="space-y-6 max-w-5xl mx-auto">
+          {/* Compact HeroHeader */}
+          <HeroHeader
+            compact
+            align="left"
+            badge="[ REVIEW · PIPELINE ]"
+            title={
+              <>
+                REVIEW <span className="font-script text-poppy lowercase">queue</span>
+              </>
             }
+            subtitle="Verify ambiguous investor folio attributions, trade allocations, and confidence matches."
+            ctaLabel="Import New Feed"
+            ctaHref="/import"
           />
 
           {/* Loading Skeleton */}
           {loading ? (
             <div className="space-y-4">
               {[1, 2, 3].map((i) => (
-                <Card key={i} className="p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card">
+                <GlassCard key={i} className="p-6">
                   <div className="space-y-3">
                     <Skeleton className="h-6 w-1/3" />
                     <Skeleton className="h-4 w-2/3" />
                     <Skeleton className="h-10 w-full" />
                   </div>
-                </Card>
+                </GlassCard>
               ))}
             </div>
           ) : items.length === 0 ? (
@@ -153,78 +155,78 @@ export default function ReviewQueuePage() {
                 const isResolving = resolvingId === item.id;
 
                 return (
-                  <Card
+                  <GlassCard
                     key={item.id}
-                    className="p-5 sm:p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card transition-all"
+                    className="p-5 sm:p-6"
                   >
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                       {/* Left: Summary Info */}
                       <div className="space-y-2 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="purple" size="sm">
+                          <Badge variant="info" size="sm">
                             {item.source_table}
                           </Badge>
-                          <span className="text-xs font-heading font-bold text-ink">
+                          <span className="text-xs font-body font-semibold font-semibold text-ink">
                             ID: {item.id.substring(0, 8)}...
                           </span>
-                          <span className="text-[11px] text-muted font-medium">
+                          <span className="text-[11px] text-muted font-normal">
                             Flagged: {new Date(item.created_at).toLocaleString()}
                           </span>
                         </div>
 
                         {/* Reason / Ambiguity description */}
-                        <div className="flex items-start gap-2 text-xs text-ink font-medium">
-                          <Info className="w-4 h-4 text-purple shrink-0 mt-0.5" />
+                        <div className="flex items-start gap-2 text-xs text-ink font-normal">
+                          <Info className="w-4 h-4 text-muted shrink-0 mt-0.5" />
                           <span>
                             {item.reason || "Low matching confidence requiring human-in-the-loop review."}
                           </span>
                         </div>
 
                         {/* Raw Record Metadata Preview */}
-                        <div className="flex flex-wrap items-center gap-4 text-xs text-muted pt-1 font-medium">
+                        <div className="flex flex-wrap items-center gap-4 text-xs text-muted pt-1 font-normal">
                           {item.payload?.scheme_name && (
                             <span>
-                              Scheme: <strong className="text-ink">{item.payload.scheme_name}</strong>
+                              Scheme: <strong className="text-ink font-medium">{item.payload.scheme_name}</strong>
                             </span>
                           )}
                           {item.payload?.folio_number && (
                             <span>
-                              Folio: <strong className="font-mono text-ink">{item.payload.folio_number}</strong>
+                              Folio: <strong className="font-mono text-ink font-medium">{item.payload.folio_number}</strong>
                             </span>
                           )}
                           {item.payload?.amount && (
                             <span>
-                              Amount: <strong className="text-ink">{formatCurrency(item.payload.amount)}</strong>
+                              Amount: <strong className="text-ink font-medium">{formatCurrency(item.payload.amount)}</strong>
                             </span>
                           )}
                         </div>
                       </div>
 
                       {/* Middle: Confidence Bar */}
-                      <div className="w-full md:w-56 space-y-1.5 p-3 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20">
+                      <div className="w-full md:w-56 space-y-1.5 p-3 rounded-[16px] bg-sand/40 border border-line">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-bold text-muted uppercase">Confidence</span>
-                          <span className="font-bold text-ink">{item.confidence}%</span>
+                          <span className="font-medium text-muted uppercase">Confidence</span>
+                          <span className="font-semibold text-ink tabular-nums">{item.confidence}%</span>
                         </div>
                         <ConfidenceBar
                           confidence={item.confidence}
                           threshold={92}
                           showLabel={false}
                         />
-                        <span className="text-[10px] text-muted block text-right font-medium">
+                        <span className="text-[10px] text-muted block text-right font-normal">
                           Threshold: 92%
                         </span>
                       </div>
                     </div>
 
                     {/* Attribution & Actions Footer */}
-                    <div className="mt-4 pt-4 border-t-[1.5px] border-border/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="mt-4 pt-4 border-t border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       {/* Suggested Client attribution picker */}
                       <div className="flex items-center gap-2 text-xs">
                         <UserCheck className="w-4 h-4 text-muted" />
-                        <span className="font-bold text-muted">Attributed Client:</span>
+                        <span className="font-medium text-muted">Attributed Client:</span>
                         {suggestedName ? (
-                          <span className="font-bold text-ink px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/10 border-[1.5px] border-border/30">
+                          <span className="font-semibold text-ink px-2.5 py-0.5 rounded-full bg-sand/40 border border-line">
                             {suggestedName}
                           </span>
                         ) : (
@@ -236,7 +238,7 @@ export default function ReviewQueuePage() {
                                 [item.id]: e.target.value,
                               }))
                             }
-                            className="text-xs px-3 py-1 rounded-full bg-surface border-[1.5px] border-border dark:border-border-card text-ink focus:outline-none font-medium cursor-pointer"
+                            className="text-xs px-3 py-1 rounded-full bg-paper border border-line text-ink focus:outline-none focus:ring-2 focus:ring-poppy font-normal cursor-pointer"
                           >
                             <option value="">-- Choose Client Profile --</option>
                             {clients.map((c) => (
@@ -278,7 +280,7 @@ export default function ReviewQueuePage() {
                         </Button>
                       </div>
                     </div>
-                  </Card>
+                  </GlassCard>
                 );
               })}
             </div>
@@ -296,31 +298,31 @@ export default function ReviewQueuePage() {
           {inspectItem && (
             <div className="space-y-4 text-xs">
               <div>
-                <h4 className="font-bold text-ink uppercase tracking-wider text-[11px] mb-1">
+                <h4 className="font-semibold text-ink uppercase tracking-wider text-[11px] mb-1.5">
                   Ambiguity Diagnostic
                 </h4>
-                <div className="p-3 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-ink font-medium">
+                <div className="p-3.5 rounded-[16px] bg-sand/40 border border-line text-ink font-normal leading-relaxed">
                   {inspectItem.reason}
                 </div>
               </div>
 
               <div>
-                <h4 className="font-bold text-ink uppercase tracking-wider text-[11px] mb-1">
+                <h4 className="font-semibold text-ink uppercase tracking-wider text-[11px] mb-1.5">
                   Confidence Score: {inspectItem.confidence}%
                 </h4>
                 <ConfidenceBar confidence={inspectItem.confidence} threshold={92} />
               </div>
 
               <div>
-                <h4 className="font-bold text-ink uppercase tracking-wider text-[11px] mb-1">
+                <h4 className="font-semibold text-ink uppercase tracking-wider text-[11px] mb-1.5">
                   Full Ingestion Payload (JSON)
                 </h4>
-                <pre className="p-4 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-ink overflow-x-auto font-mono text-[11px] leading-relaxed">
+                <pre className="p-4 rounded-[16px] bg-sand/40 border border-line text-ink overflow-x-auto font-mono text-[11px] leading-relaxed">
                   {JSON.stringify(inspectItem.payload || {}, null, 2)}
                 </pre>
               </div>
 
-              <div className="pt-4 border-t-[1.5px] border-border/10 flex justify-end gap-2">
+              <div className="pt-4 border-t border-line flex justify-end gap-2.5">
                 <Button
                   variant="outline"
                   size="sm"

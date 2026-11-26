@@ -13,7 +13,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({
   return (
     <div
       className={clsx(
-        "animate-pulse bg-black/8 dark:bg-white/10",
+        "animate-pulse bg-ink/5 dark:bg-white/10",
         variant === "text" && "h-4 rounded-md my-1",
         variant === "rectangular" && "rounded-[14px]",
         variant === "circular" && "rounded-full",
@@ -31,13 +31,13 @@ export const TableSkeleton: React.FC<{ rows?: number; cols?: number }> = ({
 }) => {
   return (
     <div className="space-y-3 p-4">
-      <div className="flex gap-4 pb-2 border-b-[1.5px] border-border dark:border-border-card">
+      <div className="flex gap-4 pb-2 border-b border-border">
         {Array.from({ length: cols }).map((_, i) => (
           <Skeleton key={i} variant="text" className="h-4 flex-1" />
         ))}
       </div>
       {Array.from({ length: rows }).map((_, r) => (
-        <div key={r} className="flex gap-4 items-center py-2.5">
+        <div key={r} className="flex gap-4 items-center py-2.5 border-b border-border/50">
           {Array.from({ length: cols }).map((_, c) => (
             <Skeleton key={c} variant="text" className="h-5 flex-1" />
           ))}

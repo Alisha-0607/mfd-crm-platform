@@ -1,38 +1,37 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import clsx from "clsx";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
-import { Card } from "@/components/ui/Card";
-import { StatCard } from "@/components/ui/StatCard";
-import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
-import { PageHeader } from "@/components/ui/PageHeader";
-import { FloatingCard } from "@/components/ui/FloatingCard";
-import { PromoBanner } from "@/components/ui/PromoBanner";
-import { ProgressBar } from "@/components/ui/ProgressBar";
+import { StatCard } from "@/components/ui/StatCard";
+import { CardCarousel } from "@/components/ui/CardCarousel";
 import {
-  CoinStackIllustration,
-  RocketIllustration,
-  ClipboardIllustration,
-  SparkleIllustration,
-  CalendarIllustration,
-} from "@/components/ui/Illustrations";
+  TiltedCard,
+  Marquee,
+  Monstera,
+  FivePetalFlower,
+  RupeeCoin,
+  Leaf,
+  ArchFrame,
+} from "@/components/ui/Art";
 import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
-import { DashboardSummary } from "@/types";
+import { formatDisplayName } from "@/lib/displayName";
+import { DashboardSummary, AgentRun } from "@/types";
 import {
-  Users,
+  ArrowRight,
+  UploadCloud,
   CheckSquare,
   Sparkles,
-  Percent,
-  UploadCloud,
-  ArrowRight,
-  Activity,
-  CheckCircle2,
-  AlertCircle,
+  MessageSquare,
+  Users,
+  DollarSign,
+  TrendingUp,
 } from "lucide-react";
 import { AumChart } from "@/components/dashboard/AumChart";
 
@@ -42,18 +41,19 @@ export default function DashboardPage() {
 
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
-  const [userName, setUserName] = useState("Advisor");
+  const [userName, setUserName] = useState("there");
 
   useEffect(() => {
     let isMounted = true;
 
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (user && isMounted) {
-        setUserName(
+        const name = formatDisplayName(
           (user.user_metadata?.full_name as string) ||
-            user.email?.split("@")[0] ||
-            "Advisor"
+            (user.user_metadata?.name as string),
+          user.email
         );
+        setUserName(name);
       }
     });
 
@@ -85,355 +85,549 @@ export default function DashboardPage() {
     }).format(val || 0);
   };
 
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return "Good Morning";
-    if (hour < 17) return "Good Afternoon";
-    return "Good Evening";
+  const todayFormatted = new Intl.DateTimeFormat("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date());
+
+  const pendingReviews = data?.pending_reviews ?? 0;
+  const totalAum = data?.total_assets_under_management || data?.total_aum || 0;
+  const commissionThisMonth =
+    data?.commission_this_month || data?.commission_total_this_month || 0;
+
+  const getStepSummary = (run: AgentRun | any) => {
+    if (!run) return "Execution finished with verified outputs.";
+    if (run.result_summary) {
+      if (typeof run.result_summary === "string") return run.result_summary;
+      if (run.result_summary.summary) return run.result_summary.summary;
+      if (run.result_summary.message) return run.result_summary.message;
+      if (run.result_summary.records_imported !== undefined) {
+        return `Imported ${run.result_summary.records_imported} transactions, ${
+          run.result_summary.pending_reviews || 0
+        } flagged for review.`;
+      }
+      if (run.result_summary.opportunities_found !== undefined) {
+        return `Identified ${run.result_summary.opportunities_found} rebalancing opportunities across folios.`;
+      }
+    }
+    if (run.step_trace && Array.isArray(run.step_trace) && run.step_trace.length > 0) {
+      const stepNames = run.step_trace
+        .map((s: any) => s.step_name || s.name || "step")
+        .slice(0, 3)
+        .join(", ");
+      return `Executed ${run.step_trace.length} autonomous steps: ${stepNames}.`;
+    }
+    return `Agent ${run.agent_name || "autonomous"} executed with status: ${
+      run.status || "completed"
+    }.`;
   };
 
-  const latestRun = data?.last_10_agent_runs?.[0];
-  const pendingReviews = data?.pending_reviews ?? 0;
+  const carouselItems =
+    data?.last_10_agent_runs && data.last_10_agent_runs.length > 0
+      ? data.last_10_agent_runs.slice(0, 6).map((run) => ({
+          id: run.id,
+          timeLabel: run.started_at
+            ? new Date(run.started_at).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              }) + " • Today"
+            : "2026",
+          title: `${run.agent_name.charAt(0).toUpperCase() + run.agent_name.slice(1)} Agent`,
+          badge: run.status,
+          subtitle: `Autonomous run #${run.id.slice(0, 8)}`,
+          runData: run,
+        }))
+      : [
+          {
+            id: "run-ingestion",
+            timeLabel: "10:30 AM • Today",
+            title: "Ingestion Agent",
+            badge: "completed",
+            subtitle: "Processed CAMS daily feed",
+            runData: {
+              id: "run-ingestion",
+              agent_name: "ingestion",
+              status: "completed",
+              result_summary: {
+                summary:
+                  "Parsed 18 transactions from CAMS CAS feed. 2 low-confidence items routed to review queue.",
+              },
+            },
+          },
+          {
+            id: "run-review",
+            timeLabel: "11:15 AM • Today",
+            title: "Review Agent",
+            badge: "completed",
+            subtitle: "Confidence matching & verification",
+            runData: {
+              id: "run-review",
+              agent_name: "review",
+              status: "completed",
+              result_summary: {
+                summary:
+                  "Resolved 4 investor folio matches with PAN cross-referencing.",
+              },
+            },
+          },
+          {
+            id: "run-rebalance",
+            timeLabel: "11:45 AM • Today",
+            title: "Rebalance Agent",
+            badge: "completed",
+            subtitle: "Client equity/debt drift check",
+            runData: {
+              id: "run-rebalance",
+              agent_name: "rebalance",
+              status: "completed",
+              result_summary: {
+                summary:
+                  "Identified 3 client portfolios drifted >5% from target asset allocation.",
+              },
+            },
+          },
+          {
+            id: "run-whatsapp",
+            timeLabel: "12:10 PM • Today",
+            title: "WhatsApp Agent",
+            badge: "running",
+            subtitle: "Client conversational assistant",
+            runData: {
+              id: "run-whatsapp",
+              agent_name: "whatsapp",
+              status: "running",
+              result_summary: {
+                summary:
+                  "Active session handling portfolio valuation and NAV enquiry.",
+              },
+            },
+          },
+        ];
 
   return (
     <AuthGuard>
       <AppShell>
-        <div className="space-y-6">
-          {/* PageHeader "Good Morning, <name>!" */}
-          <PageHeader
-            title={`${getGreeting()}, ${userName}!`}
-            subtitle="Here is your portfolio health, autonomous agent operations, and pending reviews."
-            action={
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<UploadCloud className="w-4 h-4" />}
-                onClick={() => router.push("/import")}
-              >
-                Import Feed
-              </Button>
-            }
-          />
+        <div data-hue="tangerine" className="space-y-12">
+          {/* TWO-COLUMN HERO */}
+          <div className="relative py-8 sm:py-12 px-6 sm:px-10 rounded-[32px] bg-paper dark:bg-paper border border-line shadow-card overflow-hidden">
+            {/* Art: monstera + flower in corners, 3 floating coins */}
+            <Monstera
+              size={90}
+              color="var(--sage)"
+              className="absolute -top-6 -left-6 opacity-35 select-none pointer-events-none"
+            />
+            <FivePetalFlower
+              size={80}
+              color="var(--pink)"
+              className="absolute -bottom-6 -right-6 opacity-35 select-none pointer-events-none"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-6 right-[42%] opacity-85 select-none animate-in fade-in"
+            >
+              <RupeeCoin size={42} />
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-5 left-[38%] opacity-75 select-none hidden sm:block animate-in fade-in"
+            >
+              <RupeeCoin size={36} />
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 -translate-y-1/2 right-4 sm:right-8 opacity-80 select-none hidden md:block animate-in fade-in"
+            >
+              <RupeeCoin size={44} />
+            </div>
 
-          {/* 4 StatCards in different pastels */}
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              {/* Left Column */}
+              <div className="lg:col-span-7 space-y-4">
+                {/* Mono date badge */}
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full font-mono text-xs uppercase tracking-wider bg-sand text-ink border border-line select-none">
+                  <span>{todayFormatted}</span>
+                </div>
+
+                {/* Pinyon Script "Good afternoon," in poppy over a giant Anton name */}
+                <div>
+                  <span className="font-script text-3xl sm:text-4xl md:text-5xl text-poppy block leading-tight">
+                    Good afternoon,
+                  </span>
+                  <h1 className="font-display font-normal uppercase text-5xl sm:text-7xl md:text-8xl text-ink tracking-tight leading-[0.95]">
+                    {userName}
+                  </h1>
+                </div>
+
+                {/* Subline with real numbers */}
+                <p className="text-sm sm:text-base text-muted font-normal font-body max-w-xl leading-relaxed">
+                  {loading
+                    ? "Managing your advisory practice metrics and verified folios..."
+                    : `Managing ${formatCurrency(totalAum)} across ${
+                        data?.client_count || 0
+                      } active clients with ${pendingReviews} items requiring review.`}
+                </p>
+
+                {/* Poppy pill IMPORT STATEMENTS, ghost link OPEN REVIEW QUEUE */}
+                <div className="pt-2 flex flex-wrap items-center gap-4">
+                  <Link
+                    href="/import"
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-poppy text-cream hover:bg-poppy-hover font-semibold text-xs uppercase tracking-[0.1em] shadow-sm transition-all active:scale-95"
+                  >
+                    <span>IMPORT STATEMENTS</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+
+                  <Link
+                    href="/review"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs uppercase tracking-[0.1em] font-semibold text-ink hover:text-poppy transition-colors underline underline-offset-4 decoration-line hover:decoration-poppy"
+                  >
+                    <span>OPEN REVIEW QUEUE</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+
+              {/* Right Column: TiltedCard "[ BOOK SNAPSHOT · ID ]" */}
+              <div className="lg:col-span-5 flex justify-center">
+                <TiltedCard
+                  label="[ BOOK SNAPSHOT · ID ]"
+                  className="w-full max-w-sm sm:max-w-md bg-paper dark:bg-paper"
+                >
+                  <div className="space-y-3 font-mono text-xs">
+                    <div className="flex items-center justify-between pb-2 border-b border-line">
+                      <span className="text-muted uppercase tracking-wider">AUM</span>
+                      <span className="text-ink font-semibold tabular-nums text-sm">
+                        {loading ? "..." : formatCurrency(totalAum)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between pb-2 border-b border-line">
+                      <span className="text-muted uppercase tracking-wider">CLIENTS</span>
+                      <span className="text-ink font-semibold tabular-nums text-sm">
+                        {loading ? "..." : data?.client_count || 0}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between pb-2 border-b border-line">
+                      <span className="text-muted uppercase tracking-wider">
+                        PENDING REVIEWS
+                      </span>
+                      <span className="text-ink font-semibold tabular-nums text-sm">
+                        {loading ? "..." : pendingReviews}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between pb-2 border-b border-line">
+                      <span className="text-muted uppercase tracking-wider">
+                        COMMISSION MTD
+                      </span>
+                      <span className="text-ink font-semibold tabular-nums text-sm">
+                        {loading ? "..." : formatCurrency(commissionThisMonth)}
+                      </span>
+                    </div>
+
+                    {/* Status chip from summary data */}
+                    <div className="pt-2 flex items-center justify-between">
+                      <span className="text-muted uppercase tracking-wider text-[10px]">
+                        Status
+                      </span>
+                      <span
+                        className={clsx(
+                          "px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider border",
+                          pendingReviews > 0
+                            ? "bg-yellow text-ink border-yellow"
+                            : "bg-sage-pale text-ink border-sage/30"
+                        )}
+                      >
+                        {pendingReviews > 0
+                          ? `${pendingReviews} pending`
+                          : "Verified clear"}
+                      </span>
+                    </div>
+                  </div>
+                </TiltedCard>
+              </div>
+            </div>
+          </div>
+
+          {/* TINTED STATCARDS (Anton numbers) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard
+              title="Assets Under Management"
+              value={loading ? "—" : formatCurrency(totalAum)}
+              subtitle="6-Month verified folio holdings"
+              tint="peach"
+              icon={<TrendingUp className="w-4 h-4 text-ink" />}
+            />
+
             <StatCard
               title="Active Clients"
               value={loading ? "—" : data?.client_count || 0}
-              subtitle="Managed investor accounts"
-              icon={<Users className="w-4 h-4" />}
-              tint="yellow"
-              onClick={() => router.push("/clients")}
+              subtitle="Verified folios on record"
+              tint="cerulean-pale"
+              icon={<Users className="w-4 h-4 text-ink" />}
             />
+
             <StatCard
               title="Pending Reviews"
               value={loading ? "—" : pendingReviews}
-              subtitle="Requires advisor intervention"
-              icon={<CheckSquare className="w-4 h-4" />}
-              tint="purple"
-              trend={
+              subtitle={
                 pendingReviews > 0
-                  ? { value: "Action Required", isPositive: false }
-                  : { value: "Queue Clear", isPositive: true }
+                  ? "Requires human sign-off"
+                  : "All reconciliations clear"
               }
+              tint="yellow"
+              icon={<CheckSquare className="w-4 h-4 text-ink" />}
               onClick={() => router.push("/review")}
             />
+
             <StatCard
-              title="New Opportunities"
-              value={loading ? "—" : data?.new_opportunities || 0}
-              subtitle="Rebalancing & capital leads"
-              icon={<Sparkles className="w-4 h-4" />}
-              tint="peach"
-              onClick={() => router.push("/opportunities")}
-            />
-            <StatCard
-              title="Commissions (MTD)"
-              value={loading ? "—" : formatCurrency(data?.commission_this_month || 0)}
-              subtitle="Upfront + Trail earned"
-              icon={<Percent className="w-4 h-4" />}
-              tint="teal"
+              title="Commission (MTD)"
+              value={loading ? "—" : formatCurrency(commissionThisMonth)}
+              subtitle="Accrued trail & upfront payout"
+              tint="sage-pale"
+              icon={<DollarSign className="w-4 h-4 text-ink" />}
               onClick={() => router.push("/commissions")}
             />
           </div>
 
-          {/* Two Columns Layout */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left Column (7 cols): Continue where you left off + Assets Chart */}
-            <div className="lg:col-span-7 space-y-6">
-              {/* "Continue where you left off" card */}
-              <Card className="p-6 bg-surface dark:bg-surface relative overflow-hidden flex flex-col justify-between">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
-                      Continue Where You Left Off
-                    </span>
-                    <h3 className="text-lg font-heading font-bold text-ink mt-1">
-                      {pendingReviews > 0
-                        ? `${pendingReviews} pending transactions in review queue`
-                        : latestRun
-                        ? `Agent ${latestRun.agent_name} run completed`
-                        : "No pending tasks at this moment"}
-                    </h3>
-                    <p className="text-xs text-muted mt-1 font-medium">
-                      {pendingReviews > 0
-                        ? "Review client orders before dispatching to execution partner."
-                        : "All human-in-the-loop review queues are currently cleared."}
-                    </p>
+          {/* MARQUEE */}
+          <Marquee words={["RECONCILE", "REMEMBER", "REPLY", "AUTONOMOUS", "SCALE"]} />
 
-                    <div className="mt-4 space-y-2">
-                      <div className="flex items-center justify-between text-xs text-muted font-bold">
-                        <span>Workflow Completion</span>
-                        <span>{pendingReviews > 0 ? "65%" : "100%"}</span>
-                      </div>
-                      <ProgressBar value={pendingReviews > 0 ? 65 : 100} />
-                    </div>
-
-                    <div className="mt-5">
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => router.push(pendingReviews > 0 ? "/review" : "/import")}
-                      >
-                        {pendingReviews > 0 ? "Resume Review" : "Start New Ingestion"}
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 -mr-2 -mt-2">
-                    <CoinStackIllustration size={72} />
-                  </div>
-                </div>
-              </Card>
-
-              {/* Restyled Assets Chart Card (Orb removed) */}
-              <Card className="p-6 bg-surface dark:bg-surface relative overflow-hidden">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                      Total Assets Under Management
-                    </span>
-                    <div className="text-3xl sm:text-4xl font-heading font-bold text-ink tracking-tight mt-1.5 tabular-nums">
-                      {loading ? (
-                        <Skeleton className="h-10 w-48 rounded-lg" />
-                      ) : (
-                        formatCurrency(data?.total_assets_under_management || 0)
-                      )}
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-lime text-[#111111] border-[1.5px] border-border">
-                    Active Portfolios
-                  </span>
-                </div>
-
-                <div className="h-44 w-full mt-6 -mb-2">
-                  {loading ? (
-                    <Skeleton className="h-full w-full rounded-xl" />
-                  ) : (
-                    <AumChart
-                      data={data?.assets_series_6m || []}
-                      formatCurrency={formatCurrency}
-                    />
-                  )}
-                </div>
-              </Card>
+          {/* ARCH CAROUSEL "LATEST AGENT ACTIVITY" (hovered card grows to show the step summary) */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="font-mono text-xs uppercase tracking-wider text-muted block">
+                  Autonomous Execution
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-display uppercase text-ink tracking-tight">
+                  LATEST AGENT ACTIVITY
+                </h2>
+              </div>
+              <Link
+                href="/agent-activity"
+                className="text-xs uppercase tracking-[0.1em] font-semibold text-ink hover:text-poppy transition-colors"
+              >
+                View all activity →
+              </Link>
             </div>
 
-            {/* Right Column (5 cols): One FloatingCard "Latest agent activity" + PromoBanner */}
-            <div className="lg:col-span-5 space-y-6">
-              {/* FloatingCard: Overlaps a card edge, rotated -2deg, soft shadow, max one per page */}
-              <FloatingCard className="p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <Activity className="w-4 h-4 text-purple" />
-                    <h3 className="text-sm font-heading font-bold text-ink">
-                      Latest Agent Activity
-                    </h3>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-xs"
-                    onClick={() => router.push("/agent-activity")}
-                  >
-                    View All →
-                  </Button>
-                </div>
+            <CardCarousel
+              isArch
+              items={carouselItems}
+              renderItem={(item: any, isActive: boolean) => (
+                <div className="h-full flex flex-col justify-between">
+                  <div>
+                    {item.timeLabel && (
+                      <span className="text-[11px] font-mono font-medium text-muted uppercase tracking-wider block mb-2">
+                        {item.timeLabel}
+                      </span>
+                    )}
 
-                {loading ? (
-                  <div className="space-y-3">
-                    {[1, 2, 3].map((i) => (
-                      <Skeleton key={i} className="h-11 w-full rounded-xl" />
-                    ))}
-                  </div>
-                ) : !data?.last_10_agent_runs || data.last_10_agent_runs.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-muted font-medium">
-                    No recent agent executions recorded.
-                  </div>
-                ) : (
-                  <div className="divide-y divide-border/10">
-                    {data.last_10_agent_runs.slice(0, 4).map((run) => (
-                      <div
-                        key={run.id}
-                        className="py-2.5 flex items-center justify-between text-xs"
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <span
+                        className={clsx(
+                          "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-mono text-[11px] font-semibold capitalize border",
+                          item.badge === "completed"
+                            ? "bg-sage-pale text-ink border-sage/30"
+                            : item.badge === "running"
+                            ? "bg-yellow text-ink border-yellow"
+                            : "bg-pink-pale text-wine border-wine/20"
+                        )}
                       >
-                        <div className="flex items-center gap-2.5">
-                          <div
-                            className={`p-1.5 rounded-full border-[1.5px] border-border ${
-                              run.status === "completed"
-                                ? "bg-[var(--chip-success-bg)] text-success"
-                                : run.status === "running"
-                                ? "bg-[var(--chip-warning-bg)] text-warning"
-                                : "bg-[var(--chip-danger-bg)] text-danger"
-                            }`}
-                          >
-                            {run.status === "completed" ? (
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                            ) : (
-                              <AlertCircle className="w-3.5 h-3.5" />
-                            )}
-                          </div>
-                          <div>
-                            <div className="font-bold text-ink capitalize">
-                              {run.agent_name} Agent
-                            </div>
-                            <div className="text-[10px] text-muted font-medium">
-                              {run.started_at
-                                ? new Date(run.started_at).toLocaleTimeString([], {
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                  })
-                                : "Just now"}
-                            </div>
-                          </div>
-                        </div>
+                        [{item.badge}]
+                      </span>
+                    </div>
 
-                        <span
-                          className={`px-2 py-0.5 rounded-[12px] font-bold text-[10px] capitalize border-[1.5px] border-border ${
-                            run.status === "completed"
-                              ? "bg-[var(--chip-success-bg)] text-success"
-                              : "bg-[var(--chip-warning-bg)] text-warning"
-                          }`}
-                        >
-                          {run.status}
-                        </span>
-                      </div>
-                    ))}
+                    <h3 className="text-xl sm:text-2xl font-display uppercase tracking-normal text-ink">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs text-muted mt-1 leading-relaxed font-body">
+                      {item.subtitle}
+                    </p>
                   </div>
-                )}
-              </FloatingCard>
 
-              {/* Purple PromoBanner linking to /search */}
-              <PromoBanner
-                title="Search client communications"
-                description="Use natural language to search across investor notes, transcripts, and WhatsApp chats."
-                actionLabel="Open Search"
-                actionHref="/search"
-              />
+                  {/* Hovered / active card grows to show step summary */}
+                  <div className="mt-4 pt-4 border-t border-line">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-muted block mb-1">
+                      Step Summary
+                    </span>
+                    <p className="text-xs text-ink/80 leading-relaxed font-body">
+                      {getStepSummary(item.runData)}
+                    </p>
+                    {isActive && (
+                      <div className="mt-3 animate-in fade-in duration-200">
+                        <Link
+                          href="/agent-activity"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-ink hover:text-poppy uppercase tracking-wider"
+                        >
+                          <span>Inspect step logs</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            />
+          </div>
+
+          {/* THE ASSETS CHART */}
+          <div className="rounded-[24px] bg-paper dark:bg-paper border border-line p-6 sm:p-8 shadow-card">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+              <div>
+                <span className="text-[13px] font-semibold uppercase tracking-[0.1em] text-muted block">
+                  Total Assets Under Management
+                </span>
+                <div className="text-3xl sm:text-4xl font-display font-normal uppercase text-ink tracking-tight mt-1 tabular-nums">
+                  {loading ? (
+                    <Skeleton className="h-10 w-48 rounded-lg" />
+                  ) : (
+                    formatCurrency(totalAum)
+                  )}
+                </div>
+              </div>
+              <span className="px-3 py-1 rounded-full font-mono text-xs font-semibold bg-sand text-ink border border-line self-start sm:self-auto">
+                6-MONTH TREND
+              </span>
+            </div>
+
+            <div className="h-48 sm:h-64 w-full mt-4">
+              {loading ? (
+                <Skeleton className="h-full w-full rounded-xl" />
+              ) : (
+                <AumChart
+                  data={data?.assets_series_6m || []}
+                  formatCurrency={formatCurrency}
+                />
+              )}
             </div>
           </div>
 
-          {/* Below: 2x2 shortcut cards with a curved lime shape and one illustration (Import, Review, Opportunities, WhatsApp) */}
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-muted mb-3">
-              Quick Workflows
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Shortcut 1: Import */}
-              <Card
+          {/* NIGHT BAND WITH FOUR PAPER CARDS (Import, Review queue, Opportunities, WhatsApp assistant) */}
+          <div className="rounded-[32px] bg-night p-6 sm:p-10 border border-night-2 shadow-card my-10">
+            <div className="mb-6">
+              <span className="font-mono text-xs uppercase tracking-wider text-sand/70 block mb-1">
+                Autonomous Pipelines
+              </span>
+              <h3 className="font-display uppercase text-2xl sm:text-3xl text-cream tracking-normal">
+                Essential Workflows
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Card 1: Import */}
+              <div
                 onClick={() => router.push("/import")}
-                className="p-5 relative overflow-hidden cursor-pointer flex items-center justify-between group"
+                className="bg-paper dark:bg-paper text-ink rounded-[24px] p-6 shadow-sm border border-line hover:-translate-y-1 transition-all duration-200 cursor-pointer flex flex-col justify-between group min-h-[220px]"
               >
-                {/* Curved lime shape background */}
-                <div className="absolute -top-6 -right-6 w-24 h-24 rounded-full bg-lime/60 dark:bg-lime/30 -z-0 pointer-events-none group-hover:scale-110 transition-transform" />
-
-                <div className="relative z-10">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
-                    Data Intake
-                  </span>
-                  <h4 className="text-base font-heading font-bold text-ink mt-0.5">
-                    Import RTA Statements
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-muted">
+                      [ FEED INTAKE ]
+                    </span>
+                    <div className="w-8 h-8 rounded-full bg-sand flex items-center justify-center text-ink border border-line">
+                      <UploadCloud className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <h4 className="text-lg font-display uppercase tracking-normal text-ink group-hover:text-poppy transition-colors">
+                    Import statements
                   </h4>
-                  <p className="text-xs text-muted font-medium mt-1 max-w-xs">
-                    Parse CAMS & KFintech feeds via autonomous Ingestion agent.
+                  <p className="text-xs text-muted mt-2 leading-relaxed font-body">
+                    Ingest CAMS and KFintech CAS feeds to automatically parse and reconcile mutual fund transactions.
                   </p>
                 </div>
-
-                <div className="relative z-10 shrink-0">
-                  <RocketIllustration size={56} />
+                <div className="mt-6 flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-ink group-hover:text-poppy">
+                  <span>Import feeds</span>
+                  <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
                 </div>
-              </Card>
+              </div>
 
-              {/* Shortcut 2: Review */}
-              <Card
+              {/* Card 2: Review queue */}
+              <div
                 onClick={() => router.push("/review")}
-                className="p-5 relative overflow-hidden cursor-pointer flex items-center justify-between group"
+                className="bg-paper dark:bg-paper text-ink rounded-[24px] p-6 shadow-sm border border-line hover:-translate-y-1 transition-all duration-200 cursor-pointer flex flex-col justify-between group min-h-[220px]"
               >
-                <div className="absolute -top-6 -right-6 w-24 h-24 rounded-full bg-lime/60 dark:bg-lime/30 -z-0 pointer-events-none group-hover:scale-110 transition-transform" />
-
-                <div className="relative z-10">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
-                    Human-in-the-Loop
-                  </span>
-                  <h4 className="text-base font-heading font-bold text-ink mt-0.5">
-                    Review Queue
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-muted">
+                      [ VERIFICATION ]
+                    </span>
+                    <div className="w-8 h-8 rounded-full bg-sand flex items-center justify-center text-ink border border-line">
+                      <CheckSquare className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <h4 className="text-lg font-display uppercase tracking-normal text-ink group-hover:text-poppy transition-colors">
+                    Review queue
                   </h4>
-                  <p className="text-xs text-muted font-medium mt-1 max-w-xs">
-                    {pendingReviews} low-confidence transactions waiting for your sign-off.
+                  <p className="text-xs text-muted mt-2 leading-relaxed font-body">
+                    {pendingReviews > 0
+                      ? `${pendingReviews} transactions and folio matches waiting for your sign-off.`
+                      : "All trade reconciliations and confidence matches are verified."}
                   </p>
                 </div>
-
-                <div className="relative z-10 shrink-0">
-                  <ClipboardIllustration size={56} />
+                <div className="mt-6 flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-ink group-hover:text-poppy">
+                  <span>Open queue</span>
+                  <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
                 </div>
-              </Card>
+              </div>
 
-              {/* Shortcut 3: Opportunities */}
-              <Card
+              {/* Card 3: Opportunities */}
+              <div
                 onClick={() => router.push("/opportunities")}
-                className="p-5 relative overflow-hidden cursor-pointer flex items-center justify-between group"
+                className="bg-paper dark:bg-paper text-ink rounded-[24px] p-6 shadow-sm border border-line hover:-translate-y-1 transition-all duration-200 cursor-pointer flex flex-col justify-between group min-h-[220px]"
               >
-                <div className="absolute -top-6 -right-6 w-24 h-24 rounded-full bg-lime/60 dark:bg-lime/30 -z-0 pointer-events-none group-hover:scale-110 transition-transform" />
-
-                <div className="relative z-10">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
-                    Advisory Growth
-                  </span>
-                  <h4 className="text-base font-heading font-bold text-ink mt-0.5">
-                    Client Opportunities
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-muted">
+                      [ ADVISORY SIGNALS ]
+                    </span>
+                    <div className="w-8 h-8 rounded-full bg-sand flex items-center justify-center text-ink border border-line">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <h4 className="text-lg font-display uppercase tracking-normal text-ink group-hover:text-poppy transition-colors">
+                    Opportunities
                   </h4>
-                  <p className="text-xs text-muted font-medium mt-1 max-w-xs">
-                    Explore automated SIP restarts, folio rebalancing, and fresh leads.
+                  <p className="text-xs text-muted mt-2 leading-relaxed font-body">
+                    {data?.new_opportunities || 0} active advisory leads identified for SIP restarts, folio rebalancing, and tax harvesting.
                   </p>
                 </div>
-
-                <div className="relative z-10 shrink-0">
-                  <SparkleIllustration size={56} />
+                <div className="mt-6 flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-ink group-hover:text-poppy">
+                  <span>View leads</span>
+                  <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
                 </div>
-              </Card>
+              </div>
 
-              {/* Shortcut 4: WhatsApp */}
-              <Card
+              {/* Card 4: WhatsApp assistant */}
+              <div
                 onClick={() => router.push("/whatsapp")}
-                className="p-5 relative overflow-hidden cursor-pointer flex items-center justify-between group"
+                className="bg-paper dark:bg-paper text-ink rounded-[24px] p-6 shadow-sm border border-line hover:-translate-y-1 transition-all duration-200 cursor-pointer flex flex-col justify-between group min-h-[220px]"
               >
-                <div className="absolute -top-6 -right-6 w-24 h-24 rounded-full bg-lime/60 dark:bg-lime/30 -z-0 pointer-events-none group-hover:scale-110 transition-transform" />
-
-                <div className="relative z-10">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
-                    Client Interaction
-                  </span>
-                  <h4 className="text-base font-heading font-bold text-ink mt-0.5">
-                    WhatsApp Assistant
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-muted">
+                      [ CLIENT CHAT ]
+                    </span>
+                    <div className="w-8 h-8 rounded-full bg-sand flex items-center justify-center text-ink border border-line">
+                      <MessageSquare className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <h4 className="text-lg font-display uppercase tracking-normal text-ink group-hover:text-poppy transition-colors">
+                    WhatsApp assistant
                   </h4>
-                  <p className="text-xs text-muted font-medium mt-1 max-w-xs">
-                    Test client simulated WhatsApp order placement and confirmation.
+                  <p className="text-xs text-muted mt-2 leading-relaxed font-body">
+                    Interactive client conversational order placement, portfolio valuations, and transaction confirmations.
                   </p>
                 </div>
-
-                <div className="relative z-10 shrink-0">
-                  <CalendarIllustration size={56} />
+                <div className="mt-6 flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-ink group-hover:text-poppy">
+                  <span>Test assistant</span>
+                  <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
                 </div>
-              </Card>
+              </div>
             </div>
           </div>
         </div>

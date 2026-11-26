@@ -3,12 +3,14 @@
 import React, { useState } from "react";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
-import { Card } from "@/components/ui/Card";
+import { GlassCard } from "@/components/ui/GlassCard";
+import { GradientPanel } from "@/components/ui/GradientPanel";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Drawer } from "@/components/ui/Drawer";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { HeroHeader } from "@/components/ui/HeroHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { RingGraphic } from "@/components/ui/Art";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import {
@@ -97,34 +99,33 @@ export default function SearchPage() {
   return (
     <AuthGuard>
       <AppShell>
-        <div className="space-y-6 max-w-5xl mx-auto">
-          {/* Header */}
-          <PageHeader
-            title="Ask Your Clients (Semantic Search)"
-            subtitle="Search across all client conversations, audio call transcripts, WhatsApp interactions, and notes."
-            action={
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<Plus className="w-4 h-4" />}
-                onClick={() => setDrawerOpen(true)}
-              >
-                Index Note / Call
-              </Button>
+        <div data-hue="cerulean" className="space-y-6 max-w-4xl mx-auto">
+          {/* Compact HeroHeader */}
+          <HeroHeader
+            compact
+            align="center"
+            badge="[ SEMANTIC · MEMORY ]"
+            title={
+              <>
+                ASK YOUR <span className="font-script text-poppy lowercase">clients</span>
+              </>
             }
+            subtitle="Search across all client conversations, audio call transcripts, WhatsApp interactions, and notes."
+            ctaLabel="Index Note / Call"
+            onCta={() => setDrawerOpen(true)}
           />
 
-          {/* Search Input Bar */}
-          <Card className="p-4 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs">
-            <form onSubmit={handleSearch} className="flex gap-2.5 items-center">
-              <div className="relative flex-1">
-                <SearchIcon className="w-4 h-4 text-muted absolute left-4 top-3.5" />
+          {/* Big Centered Search Field in GlassCard */}
+          <GlassCard className="p-6 sm:p-8 border border-line bg-paper dark:bg-paper">
+            <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-3 items-center">
+              <div className="relative flex-1 w-full">
+                <SearchIcon className="w-5 h-5 text-muted absolute left-4 top-3.5" />
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="e.g. Which clients expressed worry about capital gains tax changes?"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-full text-xs sm:text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-purple font-medium"
+                  className="w-full pl-12 pr-4 py-3 rounded-full text-sm sm:text-base bg-paper border border-line text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-poppy font-normal shadow-xs transition-all"
                 />
               </div>
               <Button
@@ -132,13 +133,14 @@ export default function SearchPage() {
                 variant="primary"
                 size="md"
                 loading={loading}
+                className="w-full sm:w-auto px-8 py-3 rounded-full bg-poppy text-cream hover:bg-poppy-hover font-semibold uppercase text-xs tracking-wider"
               >
                 Search
               </Button>
             </form>
 
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted font-medium">
-              <span className="font-bold text-ink">Try asking:</span>
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted font-normal">
+              <span className="font-semibold text-ink">Try asking:</span>
               {[
                 "Who wanted to pause their SIPs?",
                 "Clients wanting to deploy festive bonus",
@@ -149,37 +151,37 @@ export default function SearchPage() {
                   key={sample}
                   type="button"
                   onClick={() => setQuery(sample)}
-                  className="px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-xs text-ink hover:border-border transition-colors font-medium"
+                  className="px-3 py-1 rounded-full bg-sand border border-line text-xs text-ink hover:text-poppy hover:border-poppy/40 transition-colors font-medium"
                 >
                   {sample}
                 </button>
               ))}
             </div>
-          </Card>
+          </GlassCard>
 
-          {/* AI Synthesis Answer Box */}
+          {/* AI Synthesis Answer Box on a WINE PANEL */}
           {searchResponse?.ai_answer && (
-            <Card className="p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs animate-in fade-in duration-200">
-              <div className="flex items-center gap-2 mb-2">
-                <Sparkles className="w-4 h-4 text-purple" />
-                <h3 className="text-xs font-heading font-bold uppercase tracking-wider text-muted">
+            <div className="p-6 sm:p-8 bg-wine text-cream rounded-[28px] border border-wine/40 shadow-card animate-in fade-in duration-200">
+              <div className="flex items-center gap-2 mb-3">
+                <Sparkles className="w-4 h-4 text-cream" />
+                <h3 className="text-xs font-mono font-semibold uppercase tracking-wider text-cream/90">
                   AgentCRM Synthesis Answer
                 </h3>
               </div>
-              <p className="text-sm text-ink leading-relaxed font-medium">
+              <p className="text-sm sm:text-base text-cream leading-relaxed font-normal">
                 {searchResponse.ai_answer}
               </p>
-              <div className="mt-3 pt-3 border-t-[1.5px] border-border/10 flex items-center justify-between text-[11px] text-muted font-medium">
+              <div className="mt-4 pt-3 border-t border-cream/20 flex items-center justify-between text-xs font-mono text-cream/70 font-normal">
                 <span>Vector Model: Ada-002 (1536 dims)</span>
-                <span className="capitalize font-bold text-ink">Mode: {searchResponse.search_mode}</span>
+                <span className="capitalize font-medium text-cream">Mode: {searchResponse.search_mode}</span>
               </div>
-            </Card>
+            </div>
           )}
 
           {/* Search Results List */}
           {searchResponse && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between text-xs text-muted font-bold">
+              <div className="flex items-center justify-between text-xs text-muted font-medium px-1">
                 <span>
                   Found {searchResponse.results.length} relevant interaction snippet(s)
                 </span>
@@ -194,23 +196,23 @@ export default function SearchPage() {
               ) : (
                 <div className="space-y-3">
                   {searchResponse.results.map((item) => (
-                    <Card
+                    <GlassCard
                       key={item.interaction_id}
-                      className="p-5 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card transition-all"
+                      className="p-5"
                     >
-                      <div className="flex items-center justify-between text-xs mb-2">
+                      <div className="flex items-center justify-between text-xs mb-2.5">
                         <div className="flex items-center gap-2">
-                          <Badge variant="purple" size="sm">
+                          <Badge variant="info" size="sm">
                             {item.channel_source}
                           </Badge>
                           {item.similarity_score !== undefined && (
-                            <span className="text-[11px] font-bold text-success tabular-nums px-2 py-0.5 rounded-full bg-[var(--chip-success-bg)] border-[1.5px] border-border">
+                            <span className="text-[11px] font-semibold text-success tabular-nums px-2.5 py-0.5 rounded-full bg-success-light border border-success/20">
                               {(item.similarity_score * 100).toFixed(0)}% Match
                             </span>
                           )}
                         </div>
 
-                        <div className="flex items-center gap-1.5 text-[11px] text-muted font-medium">
+                        <div className="flex items-center gap-1.5 text-xs text-muted font-normal">
                           <Calendar className="w-3.5 h-3.5" />
                           <span>
                             {new Date(item.logged_timestamp).toLocaleDateString()}
@@ -218,24 +220,24 @@ export default function SearchPage() {
                         </div>
                       </div>
 
-                      <p className="text-xs sm:text-sm text-ink leading-relaxed font-medium whitespace-pre-wrap">
+                      <p className="text-xs sm:text-sm text-ink leading-relaxed font-normal whitespace-pre-wrap">
                         {item.raw_content_text}
                       </p>
 
                       {/* Topics / Tags */}
                       {item.summary_json?.topics && (
-                        <div className="flex flex-wrap gap-1.5 mt-3 pt-2 border-t-[1.5px] border-border/10">
+                        <div className="flex flex-wrap gap-1.5 mt-3 pt-2.5 border-t border-border">
                           {item.summary_json.topics.map((t: string, idx: number) => (
                             <span
                               key={idx}
-                              className="text-[10px] px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-ink font-bold"
+                              className="text-[11px] px-2.5 py-0.5 rounded-full bg-surface-2 border border-border text-ink font-medium"
                             >
                               #{t}
                             </span>
                           ))}
                         </div>
                       )}
-                    </Card>
+                    </GlassCard>
                   ))}
                 </div>
               )}
@@ -260,7 +262,7 @@ export default function SearchPage() {
           >
             <form onSubmit={handleAddConversation} className="space-y-4 mt-3">
               <div>
-                <label className="block text-xs font-bold text-ink mb-1">
+                <label className="block text-xs font-semibold text-ink mb-1.5">
                   Client ID *
                 </label>
                 <input
@@ -269,18 +271,18 @@ export default function SearchPage() {
                   value={convClientId}
                   onChange={(e) => setConvClientId(e.target.value)}
                   placeholder="Paste UUID or Client ID"
-                  className="w-full px-4 py-2 rounded-[14px] text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink font-mono font-medium focus:outline-none"
+                  className="w-full px-4 py-2.5 rounded-[14px] text-sm bg-surface border border-border text-ink font-mono font-medium focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-ink mb-1">
+                <label className="block text-xs font-semibold text-ink mb-1.5">
                   Channel Source
                 </label>
                 <select
                   value={convChannel}
                   onChange={(e) => setConvChannel(e.target.value as any)}
-                  className="w-full px-4 py-2 rounded-[14px] text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink focus:outline-none font-medium cursor-pointer"
+                  className="w-full px-4 py-2.5 rounded-[14px] text-sm bg-surface border border-border text-ink focus:outline-none focus:ring-2 focus:ring-primary font-normal cursor-pointer"
                 >
                   <option value="VoiceCall">Phone Call</option>
                   <option value="WhatsApp">WhatsApp Message</option>
@@ -289,7 +291,7 @@ export default function SearchPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-ink mb-1">
+                <label className="block text-xs font-semibold text-ink mb-1.5">
                   Conversation Content *
                 </label>
                 <textarea
@@ -298,11 +300,11 @@ export default function SearchPage() {
                   value={convText}
                   onChange={(e) => setConvText(e.target.value)}
                   placeholder="Enter notes, call transcript, or meeting memo..."
-                  className="w-full px-4 py-2.5 rounded-[14px] text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink placeholder:text-muted focus:outline-none font-medium"
+                  className="w-full px-4 py-2.5 rounded-[14px] text-sm bg-surface border border-border text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary font-normal"
                 />
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2.5">
+              <div className="pt-3 border-t border-border flex items-center justify-end gap-2.5">
                 <Button
                   type="button"
                   variant="ghost"

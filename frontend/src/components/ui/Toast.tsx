@@ -70,7 +70,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
             key={toast.id}
             role="alert"
             className={clsx(
-              "pointer-events-auto flex items-start gap-3 p-4 rounded-[16px] shadow-xl border-[1.5px] border-border dark:border-border-card bg-surface/98 dark:bg-surface/98 backdrop-blur-md transition-all animate-in slide-in-from-bottom-2 duration-150"
+              "pointer-events-auto flex items-start gap-3 p-4 rounded-[16px] shadow-modal border border-border bg-surface text-ink transition-all animate-in slide-in-from-bottom-2 duration-150"
             )}
           >
             <div className="shrink-0 mt-0.5">
@@ -81,28 +81,29 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
                 <XCircle className="w-5 h-5 text-danger" />
               )}
               {toast.type === "warning" && (
-                <AlertTriangle className="w-5 h-5 text-warning" />
+                <AlertTriangle className="w-5 h-5 text-yellow-text" />
               )}
               {toast.type === "info" && (
-                <Info className="w-5 h-5 text-purple" />
+                <Info className="w-5 h-5 text-primary" />
               )}
             </div>
 
             <div className="flex-1 text-xs">
               {toast.title && (
-                <h4 className="font-heading font-bold text-ink dark:text-ink mb-0.5">
+                <h4 className="font-heading font-semibold text-ink mb-0.5">
                   {toast.title}
                 </h4>
               )}
-              <p className="text-muted dark:text-muted leading-relaxed font-medium">
+              <p className="text-muted leading-relaxed font-normal">
                 {toast.message}
               </p>
             </div>
 
             <button
+              type="button"
               onClick={() => removeToast(toast.id)}
               aria-label="Dismiss notification"
-              className="p-1 rounded-full text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+              className="p-1 rounded-full text-muted hover:text-ink hover:bg-surface-2 transition-colors"
             >
               <X className="w-3.5 h-3.5" />
             </button>

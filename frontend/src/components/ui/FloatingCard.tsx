@@ -6,6 +6,9 @@ export interface FloatingCardProps extends React.HTMLAttributes<HTMLDivElement> 
   className?: string;
 }
 
+/**
+ * FloatingCard: Calm unrotated card with hairline border and soft shadow.
+ */
 export const FloatingCard: React.FC<FloatingCardProps> = ({
   children,
   className,
@@ -14,7 +17,7 @@ export const FloatingCard: React.FC<FloatingCardProps> = ({
   return (
     <div
       className={clsx(
-        "relative rounded-[20px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card p-5 shadow-[0_12px_24px_-8px_rgba(17,17,17,0.18)] dark:shadow-[0_12px_24px_-8px_rgba(0,0,0,0.5)] transform -rotate-2 hover:rotate-0 transition-all duration-200 z-10",
+        "relative rounded-[24px] bg-surface border border-border p-6 shadow-card transition-all duration-150 hover:-translate-y-[2px]",
         className
       )}
       {...props}

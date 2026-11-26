@@ -37,9 +37,9 @@ export const Dialog: React.FC<DialogProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
+      {/* Backdrop: simple darkened backdrop, NO blur (blur only on navbar and drawers) */}
       <div
-        className="fixed inset-0 bg-ink/60 dark:bg-black/75 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-ink/50 dark:bg-black/75 transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -49,7 +49,7 @@ export const Dialog: React.FC<DialogProps> = ({
         role="dialog"
         aria-modal="true"
         className={clsx(
-          "relative w-full rounded-[20px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-2xl p-6 sm:p-7 z-10 max-h-[90vh] overflow-y-auto transition-all animate-in fade-in zoom-in-95 duration-150",
+          "relative w-full rounded-[24px] bg-paper border border-line shadow-modal p-6 sm:p-7 z-10 max-h-[90vh] overflow-y-auto transition-all animate-in fade-in zoom-in-95 duration-150",
           maxWidth === "sm" && "max-w-sm",
           maxWidth === "md" && "max-w-lg",
           maxWidth === "lg" && "max-w-2xl",
@@ -59,20 +59,21 @@ export const Dialog: React.FC<DialogProps> = ({
         <div className="flex items-start justify-between mb-4">
           <div>
             {title && (
-              <h2 className="text-xl font-heading font-bold text-ink dark:text-ink">
+              <h2 className="text-xl font-display uppercase text-ink tracking-normal leading-[0.95]">
                 {title}
               </h2>
             )}
             {description && (
-              <p className="text-xs text-muted dark:text-muted mt-1 font-medium">
+              <p className="text-xs text-muted mt-1 font-normal">
                 {description}
               </p>
             )}
           </div>
           <button
+            type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="p-1.5 rounded-full text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5 border-[1.5px] border-border dark:border-border-card transition-colors"
+            className="p-1.5 rounded-full text-muted hover:text-ink hover:bg-sand/40 border border-line transition-colors"
           >
             <X className="w-4 h-4" />
           </button>

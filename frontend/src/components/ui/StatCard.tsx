@@ -11,7 +11,18 @@ export interface StatCardProps {
     value: string;
     isPositive?: boolean;
   };
-  tint?: "default" | "plum" | "mauve" | "rose" | "cream" | "lime" | "teal" | "purple" | "yellow" | "peach";
+  tint?:
+    | "default"
+    | "accent-soft"
+    | "peach"
+    | "cerulean-pale"
+    | "sage-pale"
+    | "pink-pale"
+    | "yellow"
+    | "cream"
+    | "cerulean-soft"
+    | "cerulean"
+    | "surface";
   className?: string;
   onClick?: () => void;
 }
@@ -28,23 +39,25 @@ export const StatCard: React.FC<StatCardProps> = ({
 }) => {
   const getTintBg = () => {
     switch (tint) {
-      case "plum":
-      case "purple":
-        return "bg-[#E4DDFF] dark:bg-surface";
-      case "cream":
-      case "yellow":
-        return "bg-[#FFE9A8] dark:bg-surface";
-      case "rose":
+      case "accent-soft":
+        return "bg-accent-soft/50 dark:bg-accent-soft/20";
       case "peach":
-        return "bg-[#FFD9C7] dark:bg-surface";
-      case "teal":
-        return "bg-[#CCFBF1] dark:bg-surface";
-      case "lime":
-        return "bg-[#D7F23C] dark:bg-surface";
-      case "mauve":
+        return "bg-peach dark:bg-peach/20";
+      case "cerulean-pale":
+      case "cerulean-soft":
+      case "cerulean":
+        return "bg-cerulean-pale dark:bg-cerulean/20";
+      case "sage-pale":
+        return "bg-sage-pale dark:bg-sage/20";
+      case "pink-pale":
+        return "bg-pink-pale dark:bg-pink/20";
+      case "yellow":
+      case "cream":
+        return "bg-yellow dark:bg-yellow/20";
+      case "surface":
       case "default":
       default:
-        return "bg-surface dark:bg-surface";
+        return "bg-paper dark:bg-paper";
     }
   };
 
@@ -52,51 +65,39 @@ export const StatCard: React.FC<StatCardProps> = ({
     <Card
       onClick={onClick}
       className={clsx(
-        "p-6 flex flex-col justify-between relative overflow-hidden border-[1.5px] border-border dark:border-border-card",
+        "p-6 flex flex-col justify-between relative overflow-hidden border border-line shadow-card rounded-[24px]",
         getTintBg(),
-        onClick && "cursor-pointer",
+        onClick && "cursor-pointer hover:-translate-y-1 transition-transform",
         className
       )}
     >
-      {/* Faint circle pattern */}
-      <svg
-        className="absolute -right-6 -bottom-6 w-32 h-32 opacity-15 pointer-events-none text-ink dark:text-muted"
-        viewBox="0 0 100 100"
-        fill="none"
-        aria-hidden="true"
-      >
-        <circle cx="50" cy="50" r="42" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 3" />
-        <circle cx="50" cy="50" r="28" stroke="currentColor" strokeWidth="1.5" />
-        <circle cx="50" cy="50" r="14" stroke="currentColor" strokeWidth="1" />
-      </svg>
-
       <div className="flex items-center justify-between mb-3 relative z-10">
-        <span className="text-xs font-bold tracking-wider uppercase text-muted dark:text-muted">
+        <span className="text-[13px] font-semibold tracking-[0.1em] uppercase text-muted">
           {title}
         </span>
         {icon && (
-          <div className="p-2.5 rounded-[14px] bg-white/80 dark:bg-black/30 text-ink dark:text-ink border-[1.5px] border-border dark:border-border-card shadow-xs">
+          <div className="p-2.5 rounded-full bg-sand text-ink border border-line shadow-xs">
             {icon}
           </div>
         )}
       </div>
 
       <div className="my-1 relative z-10">
-        <div className="text-3xl sm:text-4xl font-heading font-bold tracking-tight text-ink dark:text-ink tabular-nums">
+        <div className="text-3xl sm:text-4xl font-display font-normal tracking-normal uppercase text-ink tabular-nums leading-none">
           {value}
         </div>
       </div>
 
       {(subtitle || trend) && (
-        <div className="mt-3 flex items-center justify-between text-xs text-muted dark:text-muted relative z-10">
-          {subtitle && <span className="font-medium">{subtitle}</span>}
+        <div className="mt-3 flex items-center justify-between text-xs text-muted relative z-10">
+          {subtitle && <span className="font-normal font-body">{subtitle}</span>}
           {trend && (
             <span
               className={clsx(
-                "font-bold px-2.5 py-0.5 rounded-[14px] border-[1.5px] tabular-nums",
+                "font-mono font-medium px-2.5 py-0.5 rounded-full border tabular-nums text-xs",
                 trend.isPositive
-                  ? "bg-[var(--chip-success-bg)] text-[var(--chip-success-text)] border-border dark:border-border-card"
-                  : "bg-[var(--chip-danger-bg)] text-[var(--chip-danger-text)] border-border dark:border-border-card"
+                  ? "bg-sage-pale text-ink border-sage/30 dark:bg-sage/20 dark:text-ink"
+                  : "bg-wine/15 text-wine border-wine/30 dark:bg-wine/20 dark:text-pink-pale"
               )}
             >
               {trend.value}

@@ -4,11 +4,12 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
-import { Card } from "@/components/ui/Card";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { PageHeader } from "@/components/ui/PageHeader";
-import { RocketIllustration } from "@/components/ui/Illustrations";
+import { HeroHeader } from "@/components/ui/HeroHeader";
+import { StatStrip } from "@/components/ui/StatStrip";
+import { BarsGraphic } from "@/components/ui/Art";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import {
@@ -18,6 +19,8 @@ import {
   ArrowRight,
   Database,
   XCircle,
+  Clock,
+  Sparkles,
 } from "lucide-react";
 
 interface AuditorRunResult {
@@ -171,62 +174,83 @@ export default function ImportPage() {
   return (
     <AuthGuard>
       <AppShell>
-        <div className="space-y-6 max-w-4xl mx-auto">
-          {/* Header */}
-          <PageHeader
-            title="Ingest RTA Transaction Feeds"
-            subtitle="Autonomous AgentAuditor maps schema headers, matches investor folios, audits commission rules, and routes ambiguities to the review queue."
+        <div data-hue="sage" className="space-y-6 max-w-4xl mx-auto">
+          {/* Compact HeroHeader */}
+          <HeroHeader
+            compact
+            align="left"
+            badge="[ INTAKE · PIPELINE ]"
+            title={
+              <>
+                STATEMENT <span className="font-script text-poppy lowercase">intake</span>
+              </>
+            }
+            subtitle="Autonomous schema mapping, investor folio matching, commission rule audits, and ambiguity routing."
           />
 
-          {/* Stepper */}
-          <div className="flex items-center justify-between p-4 rounded-[20px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs">
-            {steps.map((st, i) => (
-              <React.Fragment key={st.number}>
-                <div className="flex items-center gap-2">
-                  <div
-                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-[1.5px] border-border transition-all ${
-                      activeStep > st.number
-                        ? "bg-lime text-[#111111]"
-                        : activeStep === st.number
-                        ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111]"
-                        : "bg-surface text-muted"
-                    }`}
-                  >
-                    {activeStep > st.number ? "✓" : st.number}
-                  </div>
-                  <span
-                    className={`text-xs hidden sm:inline font-bold ${
-                      activeStep >= st.number
-                        ? "text-ink dark:text-ink"
-                        : "text-muted"
-                    }`}
-                  >
-                    {st.label}
-                  </span>
-                </div>
-                {i < steps.length - 1 && (
-                  <div
-                    className={`flex-1 h-0.5 mx-2 rounded-full transition-all ${
-                      activeStep > i + 1 ? "bg-lime" : "bg-black/10 dark:bg-white/10"
-                    }`}
-                  />
-                )}
-              </React.Fragment>
-            ))}
-          </div>
+          {/* Step tracker */}
+          <GlassCard className="p-4 sm:p-5 border border-line bg-paper dark:bg-paper">
+            <div className="flex items-center justify-between gap-2 overflow-x-auto select-none">
+              {steps.map((st, i) => {
+                const isComplete = activeStep > st.number;
+                const isCurrent = activeStep === st.number;
+                return (
+                  <React.Fragment key={st.number}>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <div
+                        className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-mono font-semibold border transition-all ${
+                          isComplete
+                            ? "bg-ink text-paper border-ink"
+                            : isCurrent
+                            ? "bg-sand text-ink border-poppy ring-2 ring-poppy/30"
+                            : "bg-paper text-muted border-line"
+                        }`}
+                      >
+                        {isComplete ? "✓" : st.number}
+                      </div>
+                      <span
+                        className={`text-xs font-semibold uppercase tracking-wider whitespace-nowrap transition-colors ${
+                          isCurrent
+                            ? "text-ink underline decoration-poppy decoration-2 underline-offset-4"
+                            : isComplete
+                            ? "text-ink"
+                            : "text-muted"
+                        }`}
+                      >
+                        {st.label}
+                      </span>
+                    </div>
+                    {i < steps.length - 1 && (
+                      <div
+                        className={`flex-1 min-w-[20px] h-[1px] mx-2 transition-all ${
+                          activeStep > i + 1 ? "bg-poppy" : "bg-line"
+                        }`}
+                      />
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+            {loading && (
+              <div className="mt-3 pt-3 border-t border-line flex items-center justify-center gap-2 text-xs text-poppy font-medium animate-pulse">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>AgentAuditor is processing transactions & calculating commissions...</span>
+              </div>
+            )}
+          </GlassCard>
 
           {/* Error State */}
           {errorMessage && !result && (
-            <Card className="p-6 bg-surface dark:bg-surface border-[1.5px] border-danger/60 shadow-xs">
+            <GlassCard className="p-6 border-wine/40 bg-pink-pale/30">
               <div className="flex items-center gap-3">
-                <div className="p-3 rounded-full bg-danger/10 text-danger border-[1.5px] border-danger">
-                  <XCircle className="w-6 h-6" />
+                <div className="p-3 rounded-full bg-pink-pale text-wine border border-wine/20">
+                  <XCircle className="w-6 h-6 text-wine" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-heading font-bold text-ink">
+                  <h3 className="text-base font-display uppercase text-ink">
                     Ingestion Failed
                   </h3>
-                  <p className="text-xs text-danger mt-0.5 font-medium" role="alert">
+                  <p className="text-xs text-wine mt-0.5 font-normal" role="alert">
                     {errorMessage}
                   </p>
                 </div>
@@ -244,36 +268,36 @@ export default function ImportPage() {
                   Try Again
                 </Button>
               </div>
-            </Card>
+            </GlassCard>
           )}
 
-          {/* Drag & Drop Zone with rocket illustration */}
+          {/* Large Dashed Drop Zone on a GlassCard */}
           {!result && !errorMessage && (
-            <Card className="p-8 sm:p-12 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card">
+            <GlassCard className="p-6 sm:p-10 border border-line bg-paper dark:bg-paper">
               <div
                 onDragEnter={handleDrag}
                 onDragLeave={handleDrag}
                 onDragOver={handleDrag}
                 onDrop={handleDrop}
-                className={`border-2 border-dashed rounded-[20px] p-8 sm:p-12 text-center transition-all ${
+                className={`border-2 border-dashed rounded-[28px] p-8 sm:p-14 text-center transition-all ${
                   dragActive
-                    ? "border-purple bg-purple-light/30 scale-[1.01]"
-                    : "border-border/40 hover:border-border bg-black/[0.02] dark:bg-white/[0.02]"
+                    ? "border-poppy bg-sand/50 scale-[1.01]"
+                    : "border-line hover:border-poppy/60 bg-paper/60"
                 }`}
               >
                 <div className="flex justify-center mb-4">
-                  <RocketIllustration size={72} />
+                  <BarsGraphic size={56} />
                 </div>
 
-                <h3 className="text-base font-heading font-bold text-ink dark:text-ink mb-1">
+                <h3 className="text-lg font-display uppercase tracking-normal text-ink mb-1">
                   Drag & Drop CAMS / KFintech Statement
                 </h3>
-                <p className="text-xs text-muted mb-5 max-w-sm mx-auto font-medium">
+                <p className="text-xs text-muted mb-5 max-w-sm mx-auto font-normal font-body">
                   Supports .csv, .txt, .xlsx, and .dbf raw transaction or commission statement feeds.
                 </p>
 
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-                  <label className="cursor-pointer inline-flex items-center justify-center px-5 py-2.5 rounded-full text-xs font-bold bg-[#111111] text-white hover:bg-black/85 dark:bg-[#F2F2F2] dark:text-[#111111] border-[1.5px] border-transparent shadow-xs transition-all">
+                  <label className="cursor-pointer inline-flex items-center justify-center px-6 py-2.5 rounded-full text-xs font-semibold uppercase tracking-[0.1em] bg-poppy text-cream hover:bg-poppy-hover shadow-sm transition-all hover:-translate-y-0.5">
                     <span>Browse Local Files</span>
                     <input
                       type="file"
@@ -283,7 +307,7 @@ export default function ImportPage() {
                     />
                   </label>
                   {selectedFile && (
-                    <span className="text-xs font-mono font-bold text-ink px-3 py-1 bg-surface rounded-full border-[1.5px] border-border">
+                    <span className="text-xs font-mono font-medium text-ink px-3 py-1.5 bg-sand rounded-full border border-line shadow-xs">
                       {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
                     </span>
                   )}
@@ -291,7 +315,7 @@ export default function ImportPage() {
               </div>
 
               {selectedFile && (
-                <div className="mt-6 flex items-center justify-end gap-3 pt-4 border-t-[1.5px] border-border dark:border-border-card">
+                <div className="mt-6 flex items-center justify-end gap-3 pt-4 border-t border-line">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -306,28 +330,29 @@ export default function ImportPage() {
                     loading={loading}
                     onClick={handleStartIngestion}
                     icon={<FileCheck className="w-4 h-4" />}
+                    className="rounded-full bg-poppy text-cream hover:bg-poppy-hover"
                   >
                     Execute AgentAuditor
                   </Button>
                 </div>
               )}
-            </Card>
+            </GlassCard>
           )}
 
           {/* Result Cards Display */}
           {result && statusCfg && (
             <div className="space-y-5 animate-in fade-in duration-200">
               {/* Status Header */}
-              <Card className="p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card">
+              <GlassCard className="p-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
                     <div
-                      className={`p-3 rounded-full border-[1.5px] border-border ${
+                      className={`p-3 rounded-full border ${
                         displayStatus === "completed"
-                          ? "bg-[var(--chip-success-bg)] text-success"
+                          ? "bg-success-light text-success border-success/20"
                           : displayStatus === "failed"
-                          ? "bg-[var(--chip-danger-bg)] text-danger"
-                          : "bg-[var(--chip-warning-bg)] text-warning"
+                          ? "bg-danger-light text-danger-text border-danger/20"
+                          : "bg-yellow text-ink border-gold/30"
                       }`}
                     >
                       {displayStatus === "completed" ? (
@@ -340,17 +365,17 @@ export default function ImportPage() {
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="text-lg font-heading font-bold text-ink capitalize">
+                        <h3 className="text-lg font-heading font-semibold text-ink capitalize">
                           Ingestion {statusCfg.label}
                         </h3>
                         <Badge variant={statusCfg.variant}>
                           {statusCfg.label}
                         </Badge>
                       </div>
-                      <p className="text-xs text-muted mt-0.5 font-medium">
+                      <p className="text-xs text-muted mt-0.5 font-normal">
                         Completed in {(result.duration_seconds ?? 0).toFixed(2)}s • {displayNum(result.ai_calls)} AI inference calls
                         {result.time_budget_hit && (
-                          <span className="text-warning font-bold"> • Time budget exceeded</span>
+                          <span className="text-warning font-semibold"> • Time budget exceeded</span>
                         )}
                       </p>
                     </div>
@@ -385,122 +410,114 @@ export default function ImportPage() {
 
                 {/* All-duplicates note */}
                 {allDuplicates && (
-                  <div className="mt-4 p-3 rounded-[14px] bg-[var(--chip-yellow-bg)] border-[1.5px] border-border text-xs text-ink flex items-center gap-2 font-medium">
-                    <Database className="w-4 h-4 shrink-0" />
+                  <div className="mt-4 p-3.5 rounded-[16px] bg-yellow text-ink border border-gold/30 text-xs flex items-center gap-2 font-normal">
+                    <Database className="w-4 h-4 shrink-0 text-ink" />
                     <span>
-                      <strong>All rows were already imported.</strong> Every row in the uploaded file is a duplicate — no new transactions were applied.
+                      <strong className="font-semibold">All rows were already imported.</strong> Every row in the uploaded file is a duplicate — no new transactions were applied.
                     </span>
                   </div>
                 )}
-              </Card>
+              </GlassCard>
 
-              {/* Metrics Grid */}
+              {/* Result numbers as StatCards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <Card className="p-4 bg-surface dark:bg-surface text-center">
-                  <span className="text-[11px] font-bold uppercase text-muted">
-                    Rows Read
-                  </span>
-                  <div className="text-2xl font-heading font-bold text-ink mt-1 tabular-nums" data-testid="rows-read">
+                <div className="p-5 rounded-[24px] bg-sand/50 dark:bg-sand/20 border border-line shadow-card flex flex-col justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted">Rows Read</span>
+                  <div className="text-3xl sm:text-4xl font-display font-normal uppercase text-ink mt-2 tabular-nums" data-testid="rows-read">
                     {displayNum(result.rows_read)}
                   </div>
-                </Card>
+                </div>
 
-                <Card className="p-4 bg-surface dark:bg-surface text-center">
-                  <span className="text-[11px] font-bold uppercase text-success">
-                    Applied to Ledger
-                  </span>
-                  <div className="text-2xl font-heading font-bold text-success mt-1 tabular-nums" data-testid="auto-applied">
+                <div className="p-5 rounded-[24px] bg-sage-pale dark:bg-sage/20 border border-sage/30 shadow-card flex flex-col justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted">Applied to Ledger</span>
+                  <div className="text-3xl sm:text-4xl font-display font-normal uppercase text-ink mt-2 tabular-nums" data-testid="auto-applied">
                     {displayNum(result.auto_applied)}
                   </div>
-                </Card>
+                </div>
 
-                <Card className="p-4 bg-surface dark:bg-surface text-center">
-                  <span className="text-[11px] font-bold uppercase text-warning">
-                    Queued for Review
-                  </span>
-                  <div className="text-2xl font-heading font-bold text-warning mt-1 tabular-nums" data-testid="queued">
+                <div className="p-5 rounded-[24px] bg-yellow dark:bg-yellow/20 border border-gold/30 shadow-card flex flex-col justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted">Queued for Review</span>
+                  <div className="text-3xl sm:text-4xl font-display font-normal uppercase text-ink mt-2 tabular-nums" data-testid="queued">
                     {displayNum(result.queued)}
                   </div>
-                </Card>
+                </div>
 
-                <Card className="p-4 bg-surface dark:bg-surface text-center">
-                  <span className="text-[11px] font-bold uppercase text-muted">
-                    Duplicates Skipped
-                  </span>
-                  <div className="text-2xl font-heading font-bold text-ink mt-1 tabular-nums" data-testid="duplicates-skipped">
+                <div className="p-5 rounded-[24px] bg-peach dark:bg-peach/20 border border-peach/40 shadow-card flex flex-col justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted">Duplicates Skipped</span>
+                  <div className="text-3xl sm:text-4xl font-display font-normal uppercase text-ink mt-2 tabular-nums" data-testid="duplicates-skipped">
                     {displayNum(result.duplicates_skipped)}
                   </div>
-                </Card>
+                </div>
               </div>
 
               {/* Duplicates Breakdown & Failed Rows */}
               {(result.duplicates_skipped > 0 || result.rows_failed > 0) && (
-                <Card className="p-4 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-3">
+                <GlassCard className="p-5 border border-line bg-paper dark:bg-paper">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted mb-3">
                     Detailed Breakdown
                   </h4>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-mono">
                     <div>
-                      <span className="text-muted font-medium">Duplicates in File</span>
-                      <div className="text-base font-heading font-bold text-ink mt-0.5 tabular-nums" data-testid="duplicates-in-file">
+                      <span className="text-muted font-normal uppercase">Duplicates in File</span>
+                      <div className="text-base font-semibold text-ink mt-0.5 tabular-nums" data-testid="duplicates-in-file">
                         {displayNum(result.duplicates_in_file)}
                       </div>
                     </div>
                     <div>
-                      <span className="text-muted font-medium">Already in System</span>
-                      <div className="text-base font-heading font-bold text-ink mt-0.5 tabular-nums" data-testid="duplicates-existing">
+                      <span className="text-muted font-normal uppercase">Already in System</span>
+                      <div className="text-base font-semibold text-ink mt-0.5 tabular-nums" data-testid="duplicates-existing">
                         {displayNum(result.duplicates_existing)}
                       </div>
                     </div>
                     <div>
-                      <span className="text-muted font-medium">Rows Failed</span>
-                      <div className="text-base font-heading font-bold text-danger mt-0.5 tabular-nums" data-testid="rows-failed">
+                      <span className="text-muted font-normal uppercase">Failed / Corrupt</span>
+                      <div className={`text-base font-semibold mt-0.5 tabular-nums ${result.rows_failed > 0 ? "text-wine" : "text-ink"}`} data-testid="rows-failed">
                         {displayNum(result.rows_failed)}
                       </div>
                     </div>
                     <div>
-                      <span className="text-muted font-medium">AI Unavailable Rows</span>
-                      <div className="text-base font-heading font-bold text-ink mt-0.5 tabular-nums" data-testid="ai-unavailable">
+                      <span className="text-muted font-normal uppercase">AI Inference Fallbacks</span>
+                      <div className="text-base font-semibold text-ink mt-0.5 tabular-nums" data-testid="ai-unavailable">
                         {displayNum(result.ai_unavailable_rows)}
                       </div>
                     </div>
                   </div>
-                </Card>
+                </GlassCard>
               )}
 
-              {/* Commission Accruals Card */}
+              {/* Commission Accruals Section */}
               {result.commission_totals && (
-                <Card className="p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-3">
+                <GlassCard className="p-5">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted mb-3">
                     Calculated Commission Accruals
                   </h4>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
                     <div>
-                      <span className="text-muted font-medium">Upfront</span>
-                      <div className="text-base font-heading font-bold text-ink mt-0.5 tabular-nums">
-                        {formatCurrency(result.commission_totals.upfront ?? 0)}
+                      <span className="text-muted font-normal">Upfront Accrued</span>
+                      <div className="text-base font-heading font-semibold text-ink mt-0.5 tabular-nums">
+                        {formatCurrency(result.commission_totals.upfront)}
                       </div>
                     </div>
                     <div>
-                      <span className="text-muted font-medium">Trail</span>
-                      <div className="text-base font-heading font-bold text-ink mt-0.5 tabular-nums">
-                        {formatCurrency(result.commission_totals.trail ?? 0)}
+                      <span className="text-muted font-normal">Trail Accrued</span>
+                      <div className="text-base font-heading font-semibold text-success mt-0.5 tabular-nums">
+                        {formatCurrency(result.commission_totals.trail)}
                       </div>
                     </div>
                     <div>
-                      <span className="text-muted font-medium">Clawback</span>
-                      <div className="text-base font-heading font-bold text-danger mt-0.5 tabular-nums">
-                        {formatCurrency(result.commission_totals.clawback ?? 0)}
+                      <span className="text-muted font-normal">Clawbacks Deducted</span>
+                      <div className="text-base font-heading font-semibold text-accent mt-0.5 tabular-nums">
+                        {formatCurrency(result.commission_totals.clawback)}
                       </div>
                     </div>
                     <div>
-                      <span className="text-muted font-medium">Net Credited</span>
-                      <div className="text-base font-heading font-bold text-success mt-0.5 tabular-nums">
-                        {formatCurrency(result.commission_totals.net ?? 0)}
+                      <span className="text-muted font-normal">Net Commission</span>
+                      <div className="text-base font-heading font-semibold text-primary mt-0.5 tabular-nums">
+                        {formatCurrency(result.commission_totals.net)}
                       </div>
                     </div>
                   </div>
-                </Card>
+                </GlassCard>
               )}
             </div>
           )}

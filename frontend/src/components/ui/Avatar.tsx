@@ -16,20 +16,19 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-// Generate deterministic pastel background from palette based on name
-function getAvatarPastel(name: string): string {
-  const pastels = [
-    "bg-[#E4DDFF] text-[#111111]",
-    "bg-[#FFE9A8] text-[#111111]",
-    "bg-[#FFD9C7] text-[#111111]",
-    "bg-[#CCFBF1] text-[#0F766E]",
-    "bg-[#D7F23C] text-[#111111]",
+function getAvatarColor(name: string): string {
+  const colors = [
+    "bg-peach text-ink border-peach/40",
+    "bg-cerulean-pale text-ink border-cerulean/40",
+    "bg-sage-pale text-ink border-sage/40",
+    "bg-pink-pale text-ink border-pink/40",
+    "bg-sand text-ink border-line",
   ];
   let sum = 0;
   for (let i = 0; i < name.length; i++) {
     sum += name.charCodeAt(i);
   }
-  return pastels[sum % pastels.length];
+  return colors[sum % colors.length];
 }
 
 export const Avatar: React.FC<AvatarProps> = ({
@@ -38,18 +37,18 @@ export const Avatar: React.FC<AvatarProps> = ({
   className,
 }) => {
   const initials = getInitials(name);
-  const pastelClass = getAvatarPastel(name);
+  const colorClass = getAvatarColor(name);
 
   return (
     <div
       aria-label={name}
       className={clsx(
-        "rounded-full inline-flex items-center justify-center font-heading font-bold uppercase select-none shrink-0 border-[1.5px] border-border dark:border-border-card shadow-xs",
-        pastelClass,
-        size === "sm" && "w-7 h-7 text-[11px]",
-        size === "md" && "w-9 h-9 text-xs",
-        size === "lg" && "w-12 h-12 text-sm",
-        size === "xl" && "w-16 h-16 text-lg",
+        "rounded-full inline-flex items-center justify-center font-display font-normal uppercase select-none shrink-0 border shadow-xs",
+        colorClass,
+        size === "sm" && "w-7 h-7 text-xs",
+        size === "md" && "w-9 h-9 text-sm",
+        size === "lg" && "w-12 h-12 text-base",
+        size === "xl" && "w-16 h-16 text-xl",
         className
       )}
     >

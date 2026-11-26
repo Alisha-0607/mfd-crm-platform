@@ -1,5 +1,7 @@
 export const APP_NAME = "Anvesh";
 export const TAGLINE = "AI-Native Wealth & Enterprise Support Hub";
+export const DEMO_URL = "/login";
+export const API_DOCS_URL = "#";
 
 export const AGENT_NAMES = {
   auditor: "AgentAuditor",
@@ -10,20 +12,35 @@ export const AGENT_NAMES = {
 } as const;
 
 export const BRAND_COLORS = {
-  ink: "#111111",
-  page: "#EFEBFF",
-  surface: "#FFFFFF",
-  lime: "#D7F23C",
-  purple: "#7B5CFA",
-  lightPurple: "#E4DDFF",
-  yellow: "#FFE9A8",
-  peach: "#FFD9C7",
-  teal: "#2DD4BF",
-  muted: "#6B6B7B",
-  // Legacy aliases
-  indigo: "#7B5CFA",
-  plum: "#7B5CFA",
-  mauve: "#6B6B7B",
-  rose: "#FFD9C7",
-  cream: "#FFE9A8",
+  bg: "#FBF4DC",
+  paper: "#FFFBEF",
+  sand: "#F1E6C8",
+  ink: "#1E1512",
+  muted: "#6B5E55",
+  line: "rgba(30,21,18,0.12)",
+  poppy: "#D7261E",
+  poppyHover: "#B01E17",
+  poppyText: "#FFF8E8",
+  tangerine: "#F28C28",
+  gold: "#E8B923",
+  cerulean: "#A5BCD6",
+  ceruleanDeep: "#5F86B5",
+  teal: "#1F7A87",
+  tealText: "#FFF8E8",
+  sage: "#8FA05A",
+  sagePale: "#E3E9C9",
+  pink: "#F29CC0",
+  pinkPale: "#FBDDEA",
+  peach: "#F8D9BC",
+  yellow: "#F5EFC6",
+  wine: "#5C1118",
+  night: "#0F1A30",
+  night2: "#16264A",
+  // Aliases for compatibility
+  primary: "#D7261E",
+  primaryHover: "#B01E17",
+  surface: "#FFFBEF",
+  surface2: "#F1E6C8",
+  danger: "#5C1118",
+  success: "#8FA05A",
 } as const;

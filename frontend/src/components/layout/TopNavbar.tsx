@@ -22,7 +22,6 @@ import {
   Sun,
   Moon,
   LogOut,
-  Menu,
   X,
   MoreHorizontal,
 } from "lucide-react";
@@ -31,6 +30,7 @@ import { useTheme } from "./ThemeContext";
 import { supabase } from "@/lib/supabase";
 import { Avatar } from "../ui/Avatar";
 import { CommandPalette } from "./CommandPalette";
+import { formatDisplayName } from "@/lib/displayName";
 
 interface TopNavbarProps {
   reviewCount?: number;
@@ -44,7 +44,7 @@ interface NavItem {
 }
 
 export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
-  const pathname = usePathname();
+  const pathname = usePathname() || "";
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
 
@@ -53,8 +53,8 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [moreDrawerOpen, setMoreDrawerOpen] = useState(false);
 
-  const [userEmail, setUserEmail] = useState<string>("advisor@mfd.local");
-  const [userName, setUserName] = useState<string>("Advisor");
+  const [userEmail, setUserEmail] = useState<string>("");
+  const [profileName, setProfileName] = useState<string>("");
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -62,11 +62,11 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (user) {
-        setUserEmail(user.email || "advisor@mfd.local");
-        setUserName(
+        setUserEmail(user.email || "");
+        setProfileName(
           (user.user_metadata?.full_name as string) ||
-            user.email?.split("@")[0] ||
-            "Advisor"
+            (user.user_metadata?.name as string) ||
+            ""
         );
       }
     });
@@ -94,13 +94,15 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
     };
   }, []);
 
+  const displayName = formatDisplayName(profileName, userEmail);
+
   const handleSignOut = async () => {
     try {
       await supabase.auth.signOut();
     } catch {
       // ignore
     }
-    router.push("/login");
+    router.push("/");
   };
 
   const primaryItems: NavItem[] = [
@@ -156,23 +158,25 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
     <>
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
 
-      {/* Top Navbar: Inside a rounded white panel on the lavender page */}
-      <header className="mx-4 sm:mx-6 lg:mx-8 mt-4 rounded-[20px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card px-4 sm:px-5 py-2.5 shadow-xs relative z-30">
-        <div className="flex items-center justify-between gap-2">
-          {/* Left: Logo */}
-          <Link href="/dashboard" className="flex items-center gap-2.5 group shrink-0">
-            <div className="w-8 h-8 rounded-full bg-lime border-[1.5px] border-border flex items-center justify-center font-heading font-black text-xs text-[#111111] shadow-xs group-hover:scale-105 transition-transform">
-              M
-            </div>
-            <span className="font-heading font-bold text-sm sm:text-base text-ink tracking-tight">
+      {/* Floating Pill Navbar: identical to homepage styling (paper 80% + blur, Anton logo, uppercase links, active = poppy underline) */}
+      <header className="sticky top-4 z-40 w-full px-4 sm:px-6 pointer-events-none">
+        <div className="mx-auto max-w-[1200px] h-[58px] rounded-full bg-paper/80 dark:bg-paper/80 backdrop-blur-md border border-line px-4 sm:px-6 py-2 shadow-card flex items-center justify-between gap-4 pointer-events-auto">
+          {/* Brand: Anton Logo with poppy dot */}
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-2 group shrink-0 select-none cursor-pointer"
+            aria-label={`${APP_NAME} home`}
+          >
+            <span className="font-display font-normal text-2xl text-ink tracking-[0.04em] uppercase leading-none">
               {APP_NAME}
             </span>
+            <span className="w-2 h-2 rounded-full bg-poppy inline-block shadow-[0_0_8px_rgba(215,38,30,0.5)]" />
           </Link>
 
-          {/* Center: Nav center (icon + label, active = dark pill) */}
+          {/* Center Links (Desktop): Archivo 600, 13px, uppercase, tracking 0.1em; active = poppy underline */}
           <nav
             ref={dropdownRef}
-            className="hidden lg:flex items-center gap-1 xl:gap-1.5"
+            className="hidden lg:flex items-center gap-4 xl:gap-6 mx-auto"
             aria-label="Main Navigation"
           >
             {primaryItems.map((item) => {
@@ -186,24 +190,23 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
                   key={item.name}
                   href={item.href}
                   className={clsx(
-                    "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all duration-150 select-none whitespace-nowrap",
+                    "flex items-center gap-1.5 py-1 text-[13px] font-semibold uppercase tracking-[0.1em] transition-colors select-none whitespace-nowrap",
                     isActive
-                      ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] border-[1.5px] border-transparent shadow-xs"
-                      : "text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5 border-[1.5px] border-transparent"
+                      ? "text-ink border-b-2 border-poppy pb-0.5"
+                      : "text-muted hover:text-ink pb-0.5 border-b-2 border-transparent"
                   )}
                 >
-                  <span className="shrink-0">{item.icon}</span>
                   <span>{item.name}</span>
                   {item.badge !== undefined && (
-                    <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-lime text-[#111111] border-[1px] border-border">
-                      {item.badge}
+                    <span className="ml-1 px-1.5 py-0.2 rounded-full font-mono text-[10px] font-semibold bg-sand text-ink border border-line">
+                      [{item.badge}]
                     </span>
                   )}
                 </Link>
               );
             })}
 
-            {/* Dropdowns */}
+            {/* Dropdowns: Agents, Business, Build, Settings */}
             {dropdownGroups.map((group) => {
               const isGroupActive = group.items.some((i) => pathname.startsWith(i.href));
               const isOpen = activeDropdown === group.id;
@@ -211,25 +214,26 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
               return (
                 <div key={group.id} className="relative">
                   <button
+                    type="button"
                     onClick={() => setActiveDropdown(isOpen ? null : group.id)}
                     className={clsx(
-                      "flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition-all duration-150 select-none",
+                      "flex items-center gap-1 py-1 text-[13px] font-semibold uppercase tracking-[0.1em] transition-colors select-none whitespace-nowrap",
                       isGroupActive
-                        ? "text-ink bg-black/5 dark:bg-white/10"
-                        : "text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5"
+                        ? "text-ink border-b-2 border-poppy pb-0.5"
+                        : "text-muted hover:text-ink pb-0.5 border-b-2 border-transparent"
                     )}
                   >
                     <span>{group.label}</span>
                     <ChevronDown
                       className={clsx(
-                        "w-3 h-3 transition-transform duration-150",
+                        "w-3 h-3 text-muted transition-transform duration-150",
                         isOpen && "rotate-180"
                       )}
                     />
                   </button>
 
                   {isOpen && (
-                    <div className="absolute top-full left-0 mt-2 w-48 rounded-[16px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xl p-1.5 z-40 animate-in fade-in zoom-in-95 duration-100">
+                    <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-52 rounded-[24px] bg-paper dark:bg-paper border border-line shadow-dropdown p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
                       {group.items.map((subItem) => {
                         const isSubActive = pathname === subItem.href;
                         return (
@@ -238,14 +242,14 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
                             href={subItem.href}
                             onClick={() => setActiveDropdown(null)}
                             className={clsx(
-                              "flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-xs font-bold transition-colors",
+                              "flex items-center gap-2.5 px-3 py-2 rounded-full text-[13px] uppercase tracking-[0.1em] transition-colors",
                               isSubActive
-                                ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111]"
-                                : "text-ink hover:bg-black/5 dark:hover:bg-white/5"
+                                ? "bg-sand text-ink font-semibold"
+                                : "text-ink hover:bg-sand/40 font-medium"
                             )}
                           >
-                            <span className="shrink-0">{subItem.icon}</span>
-                            <span>{subItem.name}</span>
+                            <span className="shrink-0 text-muted">{subItem.icon}</span>
+                            <span className="truncate">{subItem.name}</span>
                           </Link>
                         );
                       })}
@@ -256,77 +260,81 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
             })}
           </nav>
 
-          {/* Right side: Ctrl+K, review badge, theme toggle, avatar menu */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Ctrl+K Button */}
+          {/* Right side: search, review badge, theme toggle, avatar pill */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Search button */}
             <button
+              type="button"
               onClick={() => setCmdOpen(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border-[1.5px] border-border dark:border-border-card bg-surface hover:bg-black/5 dark:hover:bg-white/5 text-xs text-muted font-bold transition-colors shadow-xs"
+              className="w-8 h-8 rounded-full border border-line flex items-center justify-center text-muted hover:text-ink hover:bg-sand/40 transition-colors"
               title="Search commands (Ctrl+K)"
+              aria-label="Search commands"
             >
-              <Search className="w-3.5 h-3.5 text-muted" />
-              <span className="hidden xl:inline text-[11px]">Search</span>
-              <kbd className="hidden sm:inline text-[10px] px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 font-mono text-muted border border-border/30">
-                Ctrl+K
-              </kbd>
+              <Search className="w-3.5 h-3.5" />
             </button>
 
-            {/* Review Badge */}
-            {reviewCount > 0 && (
-              <Link
-                href="/review"
-                className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-lime border-[1.5px] border-border text-xs font-bold text-[#111111] hover:scale-105 active:scale-95 transition-transform shadow-xs"
-                title={`${reviewCount} items in review queue`}
-              >
-                <CheckSquare className="w-3.5 h-3.5" />
-                <span className="tabular-nums">{reviewCount}</span>
-              </Link>
-            )}
+            {/* Review badge */}
+            <Link
+              href="/review"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sand text-ink border border-line text-xs font-semibold hover:opacity-90 active:scale-95 transition-all shadow-xs"
+              title={`${reviewCount} items in review queue`}
+            >
+              <CheckSquare className="w-3.5 h-3.5 text-muted" />
+              <span className="font-mono text-[11px] font-semibold tabular-nums">
+                [{reviewCount}]
+              </span>
+            </Link>
 
-            {/* Theme Toggle */}
+            {/* Theme toggle */}
             <button
+              type="button"
               onClick={toggleTheme}
               aria-label="Toggle theme"
-              className="p-1.5 rounded-full border-[1.5px] border-border dark:border-border-card hover:bg-black/5 dark:hover:bg-white/5 text-ink transition-colors"
+              className="w-8 h-8 rounded-full border border-line flex items-center justify-center text-muted hover:text-ink hover:bg-sand/40 transition-colors"
             >
               {theme === "dark" ? (
-                <Sun className="w-4 h-4 text-lime" />
+                <Sun className="w-3.5 h-3.5 text-poppy" />
               ) : (
-                <Moon className="w-4 h-4 text-ink" />
+                <Moon className="w-3.5 h-3.5 text-ink" />
               )}
             </button>
 
-            {/* Avatar Menu */}
+            {/* Avatar Pill */}
             <div ref={profileRef} className="relative">
               <button
+                type="button"
                 onClick={() => setProfileOpen(!profileOpen)}
-                className="flex items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-purple active:scale-95 transition-transform"
+                className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full border border-line hover:bg-sand/40 transition-colors text-ink select-none focus:outline-none"
                 aria-label="User menu"
               >
-                <Avatar name={userName} size="sm" />
+                <Avatar name={displayName} size="sm" />
+                <span className="text-xs font-semibold text-ink max-w-[110px] truncate">
+                  {displayName}
+                </span>
               </button>
 
               {profileOpen && (
-                <div className="absolute right-0 top-full mt-2 w-56 rounded-[16px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xl p-2 z-40 animate-in fade-in zoom-in-95 duration-100">
-                  <div className="px-3 py-2 border-b-[1.5px] border-border dark:border-border-card mb-1">
-                    <p className="text-xs font-heading font-bold text-ink truncate">
-                      {userName}
+                <div className="absolute right-0 top-full mt-2 w-56 rounded-[24px] bg-paper dark:bg-paper border border-line shadow-dropdown p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
+                  <div className="px-3 py-2 border-b border-line mb-1">
+                    <p className="font-display uppercase text-sm text-ink truncate">
+                      {displayName}
                     </p>
-                    <p className="text-[11px] text-muted truncate">
-                      {userEmail}
+                    <p className="text-[11px] font-mono text-muted truncate">
+                      {userEmail || "advisor@brokerage.com"}
                     </p>
                   </div>
                   <Link
                     href="/settings"
                     onClick={() => setProfileOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2 rounded-[10px] text-xs font-bold text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                    className="flex items-center gap-2 px-3 py-2 rounded-full text-xs font-medium text-ink hover:bg-sand/40 transition-colors"
                   >
-                    <Settings className="w-3.5 h-3.5" />
+                    <Settings className="w-3.5 h-3.5 text-muted" />
                     <span>Settings</span>
                   </Link>
                   <button
+                    type="button"
                     onClick={handleSignOut}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-[10px] text-xs font-bold text-danger hover:bg-danger/10 transition-colors text-left"
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-full text-xs font-medium text-wine hover:bg-wine/10 transition-colors text-left"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Sign Out</span>
@@ -338,8 +346,8 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
         </div>
       </header>
 
-      {/* Below 768px: Bottom Tab Bar (5 primary items + "More" sheet) */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-surface dark:bg-surface border-t-[1.5px] border-border dark:border-border-card px-2 py-1.5 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+      {/* Phones: Bottom Tab Bar (5 + More sheet) */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-paper/95 dark:bg-paper/95 backdrop-blur-md border-t border-line px-2 py-1.5">
         <div className="flex items-center justify-around">
           {primaryItems.map((item) => {
             const isActive =
@@ -352,23 +360,21 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
                 key={item.name}
                 href={item.href}
                 className={clsx(
-                  "flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-full transition-colors relative",
+                  "flex flex-col items-center gap-0.5 py-1 px-2 rounded-full transition-colors relative",
                   isActive
-                    ? "text-[#111111] dark:text-[#F2F2F2] font-bold"
+                    ? "text-ink font-semibold"
                     : "text-muted hover:text-ink font-medium"
                 )}
               >
-                <div
-                  className={clsx(
-                    "p-1 rounded-full",
-                    isActive ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111]" : ""
-                  )}
-                >
-                  {item.icon}
-                </div>
-                <span className="text-[10px]">{item.name}</span>
+                <div className="p-1">{item.icon}</div>
+                <span className="text-[10px] uppercase tracking-wider flex items-center gap-1 font-semibold">
+                  {item.name}
+                </span>
+                {isActive && (
+                  <span className="w-3 h-0.5 rounded-full bg-poppy mt-0.5" />
+                )}
                 {item.badge !== undefined && (
-                  <span className="absolute top-0 right-1 px-1 py-0.2 rounded-full text-[9px] font-bold bg-lime text-[#111111] border border-border">
+                  <span className="absolute top-0 right-1 px-1 py-0.2 rounded-full font-mono text-[9px] font-semibold bg-sand text-ink border border-line">
                     {item.badge}
                   </span>
                 )}
@@ -376,41 +382,47 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
             );
           })}
 
-          {/* "More" button */}
           <button
+            type="button"
             onClick={() => setMoreDrawerOpen(true)}
-            className="flex flex-col items-center gap-0.5 py-1 px-2.5 text-muted hover:text-ink font-medium rounded-full"
+            className="flex flex-col items-center gap-0.5 py-1 px-2 text-muted hover:text-ink font-medium rounded-full"
+            aria-label="More navigation options"
           >
             <div className="p-1">
               <MoreHorizontal className="w-4 h-4" />
             </div>
-            <span className="text-[10px]">More</span>
+            <span className="text-[10px] uppercase tracking-wider font-semibold">More</span>
           </button>
         </div>
       </div>
 
-      {/* "More" Sheet Modal for mobile */}
+      {/* "More" Sheet for Phones */}
       {moreDrawerOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex flex-col justify-end">
+        <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end">
           <div
-            className="fixed inset-0 bg-ink/60 backdrop-blur-xs transition-opacity"
+            className="fixed inset-0 bg-ink/60 transition-opacity"
             onClick={() => setMoreDrawerOpen(false)}
           />
-          <div className="relative bg-surface dark:bg-surface border-t-[1.5px] border-border dark:border-border-card rounded-t-[24px] p-5 max-h-[80vh] overflow-y-auto animate-in slide-in-from-bottom duration-200">
-            <div className="flex items-center justify-between pb-3 border-b-[1.5px] border-border dark:border-border-card mb-4">
-              <h3 className="font-heading font-bold text-base text-ink">All Modules</h3>
+          <div className="relative bg-paper dark:bg-paper border-t border-line rounded-t-[28px] p-6 max-h-[80vh] overflow-y-auto animate-in slide-in-from-bottom duration-200">
+            <div className="flex items-center justify-between pb-3 border-b border-line mb-4">
+              <div className="flex items-center gap-2">
+                <span className="font-display uppercase text-lg text-ink">{APP_NAME}</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-poppy" />
+              </div>
               <button
+                type="button"
                 onClick={() => setMoreDrawerOpen(false)}
-                className="p-1 rounded-full text-muted hover:text-ink border-[1.5px] border-border"
+                className="w-7 h-7 rounded-full border border-line flex items-center justify-center text-muted hover:text-ink"
+                aria-label="Close sheet"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-5">
               {dropdownGroups.map((group) => (
                 <div key={group.id}>
-                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-muted mb-2">
+                  <h4 className="text-[13px] font-semibold uppercase tracking-[0.1em] text-muted mb-2">
                     {group.label}
                   </h4>
                   <div className="grid grid-cols-2 gap-2">
@@ -420,10 +432,10 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
                         href={item.href}
                         onClick={() => setMoreDrawerOpen(false)}
                         className={clsx(
-                          "flex items-center gap-2 p-2.5 rounded-[14px] border-[1.5px] border-border dark:border-border-card text-xs font-bold transition-all",
+                          "flex items-center gap-2 p-2.5 rounded-full border border-line text-xs font-semibold uppercase tracking-wider transition-all",
                           pathname === item.href
-                            ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111]"
-                            : "bg-surface text-ink hover:bg-black/5"
+                            ? "bg-sand text-ink"
+                            : "bg-paper text-ink hover:bg-sand/40"
                         )}
                       >
                         {item.icon}
@@ -433,6 +445,27 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
                   </div>
                 </div>
               ))}
+
+              <div className="pt-4 border-t border-line flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <Avatar name={displayName} size="sm" />
+                  <div className="text-left">
+                    <p className="font-display uppercase text-sm text-ink leading-tight">
+                      {displayName}
+                    </p>
+                    <p className="text-[11px] font-mono text-muted truncate max-w-[150px]">
+                      {userEmail}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="text-xs font-semibold uppercase tracking-wider text-wine px-3 py-1.5 rounded-full border border-wine/30 hover:bg-wine/10 transition-colors"
+                >
+                  Sign Out
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -3,10 +3,10 @@
 import React, { useState, useRef, useEffect } from "react";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
-import { Card } from "@/components/ui/Card";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { HeroHeader } from "@/components/ui/HeroHeader";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { PendingAction } from "@/types";
@@ -69,29 +69,29 @@ function ToolResultsRenderer({ results }: { results: ToolResultData[] }) {
         // 1. Clients List/Table
         if (Array.isArray(res.clients) && res.clients.length > 0) {
           return (
-            <div key={idx} className="rounded-[14px] border-[1.5px] border-border dark:border-border-card overflow-hidden bg-surface" data-testid="clients-table">
-              <div className="px-3 py-2 bg-black/5 dark:bg-white/5 font-bold text-[11px] flex items-center gap-1.5 text-ink">
-                <Users className="w-3.5 h-3.5 text-purple" />
+            <div key={idx} className="rounded-[16px] border border-border overflow-hidden bg-surface" data-testid="clients-table">
+              <div className="px-3.5 py-2 bg-surface-2 font-semibold text-xs flex items-center gap-1.5 text-ink border-b border-border">
+                <Users className="w-3.5 h-3.5 text-primary" />
                 <span>Clients ({res.clients.length})</span>
               </div>
               <div className="overflow-x-auto max-h-48">
-                <table className="w-full text-left text-[11px]">
-                  <thead className="border-b-[1.5px] border-border/10 text-muted">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-border text-muted">
                     <tr>
-                      <th className="px-3 py-1.5 font-bold uppercase">Name</th>
-                      <th className="px-3 py-1.5 font-bold uppercase">Email / Mobile</th>
-                      <th className="px-3 py-1.5 font-bold uppercase">Risk Profile</th>
-                      <th className="px-3 py-1.5 font-bold uppercase">KYC</th>
+                      <th className="px-3 py-1.5 font-medium uppercase text-[10px]">Name</th>
+                      <th className="px-3 py-1.5 font-medium uppercase text-[10px]">Email / Mobile</th>
+                      <th className="px-3 py-1.5 font-medium uppercase text-[10px]">Risk Profile</th>
+                      <th className="px-3 py-1.5 font-medium uppercase text-[10px]">KYC</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border/10">
+                  <tbody className="divide-y divide-border">
                     {res.clients.map((c: any, i: number) => (
-                      <tr key={i} className="hover:bg-black/5">
-                        <td className="px-3 py-1.5 font-bold">{c.full_name}</td>
-                        <td className="px-3 py-1.5 text-muted">{c.email || c.mobile_number || "—"}</td>
-                        <td className="px-3 py-1.5">{c.risk_profile || "Unassigned"}</td>
-                        <td className="px-3 py-1.5">
-                          <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold border-[1.5px] border-border ${c.kyc_status === "Verified" ? "bg-[var(--chip-success-bg)] text-success" : "bg-[var(--chip-warning-bg)] text-warning"}`}>
+                      <tr key={i} className="hover:bg-surface-2/60 transition-colors">
+                        <td className="px-3 py-2 font-medium text-ink">{c.full_name}</td>
+                        <td className="px-3 py-2 text-muted">{c.email || c.mobile_number || "—"}</td>
+                        <td className="px-3 py-2 text-ink">{c.risk_profile || "Unassigned"}</td>
+                        <td className="px-3 py-2">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-medium border ${c.kyc_status === "Verified" ? "bg-sage-pale text-ink border-sage/40" : "bg-yellow text-ink border-gold/30"}`}>
                             {c.kyc_status || "Pending"}
                           </span>
                         </td>
@@ -107,18 +107,18 @@ function ToolResultsRenderer({ results }: { results: ToolResultData[] }) {
         // 2. Review Items List
         if (Array.isArray(res.items) && res.items.length > 0) {
           return (
-            <div key={idx} className="rounded-[14px] border-[1.5px] border-border dark:border-border-card overflow-hidden bg-surface" data-testid="review-items-table">
-              <div className="px-3 py-2 bg-black/5 dark:bg-white/5 font-bold text-[11px] flex items-center gap-1.5 text-ink">
+            <div key={idx} className="rounded-[16px] border border-border overflow-hidden bg-surface" data-testid="review-items-table">
+              <div className="px-3.5 py-2 bg-surface-2 font-semibold text-xs flex items-center gap-1.5 text-ink border-b border-border">
                 <span>Pending Review Queue ({res.items.length})</span>
               </div>
               <div className="p-2 space-y-1.5 max-h-48 overflow-y-auto">
                 {res.items.map((item: any, i: number) => (
-                  <div key={i} className="p-2 rounded-[10px] border-[1.5px] border-border/20 text-[11px] flex items-center justify-between">
+                  <div key={i} className="p-2.5 rounded-[12px] border border-border text-xs flex items-center justify-between">
                     <div>
-                      <span className="font-bold">{item.entity_type}</span>
-                      <p className="text-[10px] text-muted">{item.ambiguity_reason || "Low confidence"}</p>
+                      <span className="font-semibold text-ink">{item.entity_type}</span>
+                      <p className="text-[11px] text-muted">{item.ambiguity_reason || "Low confidence"}</p>
                     </div>
-                    <span className="px-2 py-0.5 rounded-full bg-lime text-[#111111] border-[1.5px] border-border font-bold text-[10px]">
+                    <span className="px-2 py-0.5 rounded-full bg-primary-soft text-primary-deep border border-primary/20 font-semibold text-[10px]">
                       {item.confidence}%
                     </span>
                   </div>
@@ -186,7 +186,7 @@ export default function CommandCenterPage() {
       const orchMsg: Message = {
         id: Math.random().toString(36).substring(2, 9),
         sender: "orchestrator",
-        text: res.message || res.answer || "Command processed.",
+        text: res.message || res.answer || res.final_output || "Command processed.",
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         traces: res.step_traces || res.traces,
         toolResults: res.tool_results,
@@ -236,16 +236,24 @@ export default function CommandCenterPage() {
   return (
     <AuthGuard>
       <AppShell>
-        <div className="space-y-4 max-w-5xl mx-auto flex flex-col h-[calc(100vh-170px)] min-h-[550px]">
-          <PageHeader
-            title="Command Center (Orchestrator)"
-            subtitle="Autonomous multi-agent execution pipeline. Route intents, supervise sub-agents, and review confirmation barriers."
-            className="mb-0"
-          />
+        <div data-hue="night" className="space-y-4 max-w-5xl mx-auto flex flex-col h-[calc(100vh-160px)] min-h-[560px]">
+          {/* Night Hero Header */}
+          <div className="rounded-[32px] bg-night p-6 sm:p-8 border border-night-2 text-cream shadow-card shrink-0">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-medium border border-cream/20 bg-cream/10 text-cream mb-3">
+              <span className="w-1.5 h-1.5 rounded-full bg-poppy" />
+              <span>[ ORCHESTRATOR · PIPELINE ]</span>
+            </div>
+            <h1 className="font-display font-normal uppercase text-3xl sm:text-4xl text-cream tracking-normal leading-[0.95]">
+              COMMAND <span className="font-script text-poppy lowercase">center</span>
+            </h1>
+            <p className="text-sand/80 text-xs sm:text-sm mt-2 max-w-2xl font-normal font-body leading-relaxed">
+              Autonomous multi-agent execution pipeline. Route intents, supervise sub-agents, and review confirmation barriers.
+            </p>
+          </div>
 
           {/* Quick Prompt Chips */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1 shrink-0">
-            <span className="text-[11px] font-bold text-muted shrink-0 uppercase tracking-wider">
+            <span className="text-[11px] font-semibold text-muted shrink-0 uppercase tracking-wider">
               Quick prompts:
             </span>
             {QUICK_PROMPTS.map((q, idx) => (
@@ -253,15 +261,15 @@ export default function CommandCenterPage() {
                 key={idx}
                 disabled={loading}
                 onClick={() => handleSendMessage(q)}
-                className="text-xs whitespace-nowrap px-3.5 py-1.5 rounded-full bg-surface border-[1.5px] border-border dark:border-border-card text-ink hover:border-purple transition-all shadow-xs font-medium"
+                className="text-xs whitespace-nowrap px-3.5 py-1.5 rounded-full bg-paper border border-line text-ink hover:text-poppy hover:border-poppy/40 transition-all shadow-xs font-medium"
               >
                 {q}
               </button>
             ))}
           </div>
 
-          {/* Chat Messages Log */}
-          <Card className="flex-1 p-4 sm:p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card overflow-y-auto space-y-4 shadow-xs">
+          {/* Chat Messages Log in GlassCard */}
+          <GlassCard className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-4 shadow-card border border-line bg-paper dark:bg-paper">
             {messages.map((msg) => (
               <div
                 key={msg.id}
@@ -269,15 +277,15 @@ export default function CommandCenterPage() {
                   msg.sender === "user" ? "ml-auto items-end" : "mr-auto items-start"
                 }`}
               >
-                {/* Chat bubbles: user = black with white text, assistant = white outlined */}
+                {/* Chat bubbles: user = poppy with cream text, assistant = paper */}
                 <div
-                  className={`p-4 text-xs leading-relaxed ${
+                  className={`p-4 text-xs sm:text-sm leading-relaxed ${
                     msg.sender === "user"
-                      ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] rounded-[18px] rounded-br-xs font-medium"
-                      : "bg-surface text-ink border-[1.5px] border-border dark:border-border-card rounded-[18px] rounded-bl-xs shadow-xs font-medium"
+                      ? "bg-poppy text-cream rounded-[22px] rounded-br-xs font-normal shadow-xs"
+                      : "bg-paper dark:bg-paper text-ink border border-line rounded-[22px] rounded-bl-xs shadow-xs font-normal"
                   }`}
                 >
-                  <div className="whitespace-pre-wrap font-sans" data-testid="message-text">
+                  <div className="whitespace-pre-wrap font-body" data-testid="message-text">
                     {msg.text}
                   </div>
 
@@ -288,31 +296,31 @@ export default function CommandCenterPage() {
 
                   {/* Expandable Step Traces */}
                   {msg.traces && msg.traces.length > 0 && (
-                    <div className="mt-3 pt-2.5 border-t-[1.5px] border-border/15">
+                    <div className="mt-3 pt-2.5 border-t border-line">
                       <button
                         onClick={() => toggleTrace(msg.id)}
-                        className="flex items-center gap-1.5 text-[11px] font-bold text-muted hover:text-ink"
+                        className="flex items-center gap-1.5 text-[11px] font-semibold text-muted hover:text-ink transition-colors uppercase tracking-wider"
                         data-testid="toggle-traces-button"
                       >
                         {openTraces[msg.id] ? (
-                          <ChevronDown className="w-3.5 h-3.5" />
+                          <ChevronDown className="w-3.5 h-3.5 text-poppy" />
                         ) : (
-                          <ChevronRight className="w-3.5 h-3.5" />
+                          <ChevronRight className="w-3.5 h-3.5 text-poppy" />
                         )}
                         <span>{msg.traces.length} Execution Steps</span>
                       </button>
 
                       {openTraces[msg.id] && (
-                        <div className="mt-2 space-y-1.5 pl-2 border-l-2 border-border/40" data-testid="step-traces-list">
+                        <div className="mt-2 space-y-1.5 p-3 rounded-[18px] bg-night border border-night-2 text-cream font-mono text-[11px]" data-testid="step-traces-list">
                           {msg.traces.map((trace, i) => (
-                            <div key={i} className="text-[10px] text-muted font-mono" data-testid="step-trace-item">
-                              <span className="font-bold text-ink">
+                            <div key={i} className="leading-relaxed" data-testid="step-trace-item">
+                              <span className="font-semibold text-sand">
                                 [{trace.tool || trace.agent || `Step ${trace.step || i + 1}`}]
                               </span>{" "}
                               {trace.outcome || trace.output || `Executed step ${trace.step}`}
                               {trace.input_summary ? ` (${trace.input_summary})` : ""}
                               {trace.duration_ms !== undefined && (
-                                <span className="text-[9px] text-muted ml-1">
+                                <span className="text-[10px] text-sand/60 ml-1">
                                   ({trace.duration_ms}ms)
                                 </span>
                               )}
@@ -323,33 +331,31 @@ export default function CommandCenterPage() {
                     </div>
                   )}
 
-                  {/* Confirmation Card for Pending Action with lime header strip */}
+                  {/* Confirmation Card on a Night Band */}
                   {msg.pendingAction && (
-                    <div className="mt-3 rounded-[16px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs overflow-hidden" data-testid="confirmation-card">
-                      <div className="h-1.5 w-full bg-lime" />
-                      <div className="p-3">
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="flex items-center gap-1.5 font-bold text-ink">
-                            <AlertCircle className="w-4 h-4 text-warning" />
-                            <span>Confirmation Required</span>
-                          </div>
-                          <Badge
-                            variant={
-                              msg.pendingAction.status === "confirmed"
-                                ? "success"
-                                : msg.pendingAction.status === "cancelled"
-                                ? "danger"
-                                : "warning"
-                            }
-                            size="sm"
-                          >
-                            {msg.pendingAction.status}
-                          </Badge>
+                    <div className="mt-3.5 rounded-[18px] bg-night text-cream border border-night-2 shadow-xs overflow-hidden" data-testid="confirmation-card">
+                      <div className="bg-night-2 border-b border-night-2 px-3.5 py-2.5 flex items-center justify-between">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-cream">
+                          <AlertCircle className="w-4 h-4 text-poppy" />
+                          <span>Confirmation Required</span>
                         </div>
-
-                        <p className="text-[11px] text-muted mb-3 font-medium">
+                        <Badge
+                          variant={
+                            msg.pendingAction.status === "confirmed"
+                              ? "success"
+                              : msg.pendingAction.status === "cancelled"
+                              ? "danger"
+                              : "warning"
+                          }
+                          size="sm"
+                        >
+                          {msg.pendingAction.status}
+                        </Badge>
+                      </div>
+                      <div className="p-3.5">
+                        <p className="text-xs text-sand/80 mb-3 font-normal">
                           Action:{" "}
-                          <span className="font-bold text-ink">
+                          <span className="font-semibold text-cream font-mono">
                             {msg.pendingAction.action_type}
                           </span>
                           {" • "}
@@ -359,7 +365,7 @@ export default function CommandCenterPage() {
                         {msg.pendingAction.status === "awaiting_confirmation" && (
                           <div className="flex items-center gap-2">
                             <Button
-                              variant="danger"
+                              variant="outline"
                               size="sm"
                               icon={<XCircle className="w-3.5 h-3.5" />}
                               onClick={() =>
@@ -392,13 +398,13 @@ export default function CommandCenterPage() {
             ))}
 
             {loading && (
-              <div className="mr-auto flex items-center gap-2 p-3 rounded-[18px] bg-surface border-[1.5px] border-border text-xs text-muted font-medium animate-pulse">
-                <Sparkles className="w-4 h-4 animate-spin text-purple" />
+              <div className="mr-auto flex items-center gap-2 p-3.5 rounded-[20px] bg-surface border border-border text-xs text-muted font-normal animate-pulse shadow-xs">
+                <Sparkles className="w-4 h-4 animate-spin text-primary" />
                 <span>AgentOrchestrator reasoning & executing sub-agents...</span>
               </div>
             )}
             <div ref={chatEndRef} />
-          </Card>
+          </GlassCard>
 
           {/* Input & File Composer */}
           <form
@@ -406,9 +412,9 @@ export default function CommandCenterPage() {
               e.preventDefault();
               handleSendMessage();
             }}
-            className="flex items-center gap-2 p-1.5 rounded-full bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs"
+            className="flex items-center gap-2 p-2 rounded-full bg-surface border border-border shadow-xs"
           >
-            <label className="p-2 text-muted hover:text-ink cursor-pointer rounded-full hover:bg-black/5 transition-colors">
+            <label className="p-2 text-muted hover:text-ink cursor-pointer rounded-full hover:bg-surface-2 transition-colors">
               <Paperclip className="w-4 h-4" />
               <input
                 type="file"
@@ -418,7 +424,7 @@ export default function CommandCenterPage() {
             </label>
 
             {file && (
-              <span className="text-[11px] font-mono font-bold px-2.5 py-1 bg-lime text-[#111111] rounded-full max-w-[140px] truncate border-[1.5px] border-border">
+              <span className="text-[11px] font-mono font-medium px-2.5 py-1 bg-primary-soft text-primary-deep rounded-full max-w-[140px] truncate border border-primary/20">
                 {file.name}
               </span>
             )}
@@ -428,7 +434,7 @@ export default function CommandCenterPage() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Give AgentOrchestrator a directive... (e.g. 'Audit commissions for March 2024')"
-              className="flex-1 bg-transparent border-0 text-xs sm:text-sm text-ink placeholder:text-muted focus:outline-none px-2 font-medium"
+              className="flex-1 bg-transparent border-0 text-xs sm:text-sm text-ink placeholder:text-muted focus:outline-none px-2 font-normal"
             />
 
             <Button
@@ -438,6 +444,7 @@ export default function CommandCenterPage() {
               loading={loading}
               disabled={!input.trim() && !file}
               icon={<Send className="w-3.5 h-3.5" />}
+              className="px-4 py-2"
             >
               Execute
             </Button>

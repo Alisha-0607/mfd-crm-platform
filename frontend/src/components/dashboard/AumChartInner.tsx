@@ -21,25 +21,26 @@ export default function AumChartInner({ data, formatCurrency }: AumChartProps) {
       <AreaChart data={data} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
         <defs>
           <linearGradient id="aumGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor="#7B5CFA" stopOpacity={0.4} />
-            <stop offset="95%" stopColor="#E4DDFF" stopOpacity={0.0} />
+            <stop offset="5%" stopColor="var(--accent)" stopOpacity={0.4} />
+            <stop offset="95%" stopColor="var(--cerulean-deep)" stopOpacity={0.0} />
           </linearGradient>
         </defs>
-        <XAxis dataKey="month" stroke="#6B6B7B" fontSize={11} tickLine={false} axisLine={false} />
+        <XAxis dataKey="month" stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
         <YAxis hide />
         <Tooltip
           formatter={(val: any) => [formatCurrency(Number(val)), "AUM"]}
           contentStyle={{
-            backgroundColor: "#FFFFFF",
-            borderColor: "#111111",
-            borderWidth: "1.5px",
+            backgroundColor: "var(--paper)",
+            borderColor: "var(--line)",
+            borderWidth: "1px",
             borderRadius: "14px",
-            color: "#111111",
+            color: "var(--ink)",
             fontSize: "12px",
-            fontWeight: "bold",
+            fontWeight: "600",
+            boxShadow: "var(--shadow-card)",
           }}
         />
-        <Area type="monotone" dataKey="aum" stroke="#7B5CFA" strokeWidth={2.5} fillOpacity={1} fill="url(#aumGrad)" />
+        <Area type="monotone" dataKey="aum" stroke="var(--accent)" strokeWidth={2.5} fillOpacity={1} fill="url(#aumGrad)" />
       </AreaChart>
     </ResponsiveContainer>
   );

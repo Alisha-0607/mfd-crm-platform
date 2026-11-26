@@ -15,6 +15,7 @@ import { useTheme } from "./ThemeContext";
 import { supabase } from "@/lib/supabase";
 import { Avatar } from "../ui/Avatar";
 import { CommandPalette } from "./CommandPalette";
+import { formatDisplayName } from "@/lib/displayName";
 
 const PAGE_TITLES: Record<string, string> = {
   "/": "Executive Dashboard",
@@ -75,9 +76,11 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
       if (user) {
         setUserEmail(user.email || "advisor@mfd.local");
         setUserName(
-          (user.user_metadata?.full_name as string) ||
-            user.email?.split("@")[0] ||
-            "Advisor"
+          formatDisplayName(
+            (user.user_metadata?.full_name as string) ||
+              (user.user_metadata?.name as string),
+            user.email
+          )
         );
       }
     });
@@ -100,7 +103,7 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
     } catch {
       // Ignore
     }
-    router.push("/login");
+    router.push("/");
   };
 
   return (
@@ -118,11 +121,11 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
           {/* Ctrl+K Search Shortcut */}
           <button
             onClick={() => setCmdOpen(true)}
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-purple-light/40 dark:bg-purple/20 border-[1.5px] border-border dark:border-border-card text-xs font-bold text-ink dark:text-ink hover:opacity-90 transition-opacity focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none"
+            className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary-soft/40 dark:bg-primary/20 border border-border dark:border-border-card text-xs font-bold text-ink dark:text-ink hover:opacity-90 transition-opacity focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
           >
             <Search className="w-3.5 h-3.5 text-muted" />
             <span className="hidden sm:inline">Search or jump to...</span>
-            <kbd className="hidden sm:inline px-1.5 py-0.5 text-[10px] font-bold bg-surface rounded-full border-[1.5px] border-border dark:border-border-card text-ink">
+            <kbd className="hidden sm:inline px-1.5 py-0.5 text-[10px] font-bold bg-surface rounded-full border border-border dark:border-border-card text-ink">
               Ctrl K
             </kbd>
           </button>
@@ -131,7 +134,7 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
           <button
             onClick={() => router.push("/review")}
             title="Pending reviews"
-            className="relative p-2 rounded-full text-ink dark:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none"
+            className="relative p-2 rounded-full text-ink dark:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
           >
             <Bell className="w-4 h-4" />
             {reviewCount > 0 && (
@@ -145,7 +148,7 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
           <button
             onClick={toggleTheme}
             aria-label="Toggle theme"
-            className="p-2 rounded-full text-ink dark:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none"
+            className="p-2 rounded-full text-ink dark:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
           >
             {theme === "light" ? (
               <Moon className="w-4 h-4" />
@@ -158,7 +161,7 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
           <div className="relative">
             <button
               onClick={() => setProfileOpen(!profileOpen)}
-              className="flex items-center gap-2 pl-1.5 pr-2 py-1 rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none"
+              className="flex items-center gap-2 pl-1.5 pr-2 py-1 rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
             >
               <Avatar name={userName} size="sm" />
               <span className="hidden md:inline text-xs font-bold text-ink dark:text-ink max-w-[120px] truncate">
@@ -168,7 +171,7 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
 
             {profileOpen && (
               <div
-                className="absolute right-0 mt-2 w-56 rounded-[20px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-dropdown py-2 z-50 animate-in fade-in zoom-in-95 duration-100"
+                className="absolute right-0 mt-2 w-56 rounded-[20px] bg-surface dark:bg-surface border border-border dark:border-border-card shadow-dropdown py-2 z-50 animate-in fade-in zoom-in-95 duration-100"
                 onClick={() => setProfileOpen(false)}
               >
                 <div className="px-4 py-2 border-b-[1.5px] border-border dark:border-border-card">

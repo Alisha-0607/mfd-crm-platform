@@ -25,8 +25,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
       setTheme(saved);
       if (saved === "dark") {
         document.documentElement.classList.add("dark");
+        document.documentElement.setAttribute("data-theme", "dark");
       } else {
         document.documentElement.classList.remove("dark");
+        document.documentElement.setAttribute("data-theme", "light");
       }
     }
   }, []);
@@ -37,8 +39,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
     localStorage.setItem("mfd_theme", next);
     if (next === "dark") {
       document.documentElement.classList.add("dark");
+      document.documentElement.setAttribute("data-theme", "dark");
     } else {
       document.documentElement.classList.remove("dark");
+      document.documentElement.setAttribute("data-theme", "light");
     }
   };
 

@@ -24,11 +24,11 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       )}
     >
       <div>
-        <h1 className="text-2xl sm:text-3xl font-heading font-bold text-ink dark:text-ink tracking-tight">
+        <h1 className="text-2xl sm:text-3xl font-heading font-semibold text-ink tracking-tight">
           {title}
         </h1>
         {subtitle && (
-          <p className="text-sm text-muted dark:text-muted mt-1 font-medium">
+          <p className="text-sm text-muted mt-1 font-normal">
             {subtitle}
           </p>
         )}

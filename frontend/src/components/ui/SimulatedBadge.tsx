@@ -1,5 +1,6 @@
 import React from "react";
 import clsx from "clsx";
+import { Sticker } from "./Art";
 
 export interface SimulatedBadgeProps {
   className?: string;
@@ -11,16 +12,15 @@ export const SimulatedBadge: React.FC<SimulatedBadgeProps> = ({
   size = "sm",
 }) => {
   return (
-    <span
+    <Sticker
       className={clsx(
-        "inline-flex items-center rounded-full font-bold bg-[#FFD9C7] text-[#111111] border-[1.5px] border-border dark:border-border-card shadow-xs",
-        size === "sm" && "text-[10px] px-2.5 py-0.5 gap-1",
-        size === "md" && "text-xs px-3 py-1 gap-1.5",
+        "bg-yellow text-ink border-gold/40 shadow-xs",
+        size === "sm" ? "text-[10px] px-2.5 py-0.5" : "text-xs px-3 py-1",
         className
       )}
     >
-      <span className="w-1.5 h-1.5 rounded-full bg-[#111111] animate-pulse" />
-      Simulated
-    </span>
+      <span className="w-1.5 h-1.5 rounded-full bg-poppy" />
+      [ SIMULATED ]
+    </Sticker>
   );
 };

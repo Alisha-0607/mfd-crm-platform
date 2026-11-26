@@ -4,16 +4,18 @@ import React, { Suspense, useState, useEffect, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
-import { Card } from "@/components/ui/Card";
+import { GlassCard } from "@/components/ui/GlassCard";
+import { HeroHeader } from "@/components/ui/HeroHeader";
+import { GradientPanel } from "@/components/ui/GradientPanel";
 import { Button } from "@/components/ui/Button";
-import { Tabs } from "@/components/ui/Tabs";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { SegmentedTabs } from "@/components/ui/SegmentedTabs";
 import { Badge, KYCBadge, RiskBadge } from "@/components/ui/Badge";
 import { Avatar } from "@/components/ui/Avatar";
 import { DataTable, Column } from "@/components/ui/DataTable";
 import { Dialog } from "@/components/ui/Dialog";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { RingGraphic } from "@/components/ui/Art";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import {
@@ -40,13 +42,14 @@ import {
   Tooltip,
 } from "recharts";
 
+// Chart order: accent, cerulean-deep, tangerine, sage, pink
 const ALLOCATION_COLORS = [
-  "#7B5CFA",
-  "#2DD4BF",
-  "#D7F23C",
-  "#FFE9A8",
-  "#FFD9C7",
-  "#111111",
+  "#1F7A87", // teal accent for /clients
+  "#5F86B5", // cerulean-deep
+  "#F28C28", // tangerine
+  "#8FA05A", // sage
+  "#F29CC0", // pink
+  "#E8B923", // gold
 ];
 
 function ClientDetailContent() {
@@ -192,7 +195,7 @@ function ClientDetailContent() {
       header: "Current Value",
       sortable: true,
       render: (h) => (
-        <span className="font-bold tabular-nums">
+        <span className="font-semibold tabular-nums text-ink">
           {formatCurrency(Number(h.total_units) * Number(h.current_nav))}
         </span>
       ),
@@ -205,7 +208,7 @@ function ClientDetailContent() {
       header: "Date",
       sortable: true,
       render: (t) => (
-        <span className="tabular-nums text-xs font-medium">
+        <span className="tabular-nums text-xs font-normal">
           {t.txn_date ? new Date(t.txn_date).toLocaleDateString() : "—"}
         </span>
       ),
@@ -215,7 +218,7 @@ function ClientDetailContent() {
       key: "txn_type",
       header: "Type",
       render: (t) => (
-        <Badge variant="purple" size="sm">
+        <Badge variant="info" size="sm">
           {t.txn_type}
         </Badge>
       ),
@@ -229,7 +232,7 @@ function ClientDetailContent() {
       key: "amount",
       header: "Amount",
       sortable: true,
-      render: (t) => <span className="font-bold tabular-nums">{formatCurrency(t.amount)}</span>,
+      render: (t) => <span className="font-semibold tabular-nums text-ink">{formatCurrency(t.amount)}</span>,
     },
   ];
 
@@ -243,80 +246,83 @@ function ClientDetailContent() {
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Back button & PageHeader */}
-      <div className="flex items-center gap-3">
-        <button
-          onClick={() => router.push("/clients")}
-          className="p-2 rounded-full border-[1.5px] border-border dark:border-border-card text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-          title="Back to Clients"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </button>
-        <PageHeader
-          title={client?.full_name || "Client Details"}
-          subtitle="Consolidated portfolio holdings, transactions, and communication memory."
-          className="mb-0"
-        />
-      </div>
+    <div data-hue="teal" className="space-y-6">
+      {/* Compact HeroHeader */}
+      <HeroHeader
+        compact
+        align="left"
+        badge="[ CLIENT · DOSSIER ]"
+        title={
+          <>
+            INVESTOR <span className="font-script text-poppy lowercase">portfolio</span>
+          </>
+        }
+        subtitle="Comprehensive folio holdings, AMFI allocations, and relationship memory."
+        ghostLabel="Back to Directory"
+        ghostHref="/clients"
+      />
 
-      {/* Header Info Bento Card */}
-      <Card className="p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs">
+      {/* Header Info strip in the accent colour (Teal) */}
+      <div className="p-6 sm:p-8 bg-teal text-cream rounded-[28px] sm:rounded-[32px] shadow-card">
         {loading || !client ? (
           <div className="space-y-3">
-            <Skeleton className="h-8 w-60" />
-            <Skeleton className="h-4 w-96" />
+            <Skeleton className="h-8 w-60 bg-cream/20" />
+            <Skeleton className="h-4 w-96 bg-cream/10" />
           </div>
         ) : (
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="flex items-center gap-4">
-              <Avatar name={client.full_name} size="lg" />
+              <Avatar name={client.full_name} size="lg" className="ring-2 ring-cream/30" />
               <div>
-                <div className="flex items-center gap-2.5">
-                  <h2 className="text-xl sm:text-2xl font-heading font-bold text-ink">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-2xl sm:text-3xl font-display uppercase text-cream tracking-normal">
                     {client.full_name}
-                  </h2>
+                  </h1>
                   <KYCBadge status={client.kyc_status} />
                   <RiskBadge risk={client.risk_profile} />
                 </div>
-                <div className="flex flex-wrap items-center gap-4 mt-2 text-xs text-muted font-medium">
+                <div className="flex flex-wrap items-center gap-4 mt-2 text-xs text-cream/80 font-normal">
                   {client.email && (
-                    <span className="flex items-center gap-1">
-                      <Mail className="w-3.5 h-3.5 text-muted" />
+                    <span className="flex items-center gap-1.5">
+                      <Mail className="w-3.5 h-3.5 text-cream/70" />
                       {client.email}
                     </span>
                   )}
                   {client.mobile_number && (
-                    <span className="flex items-center gap-1">
-                      <Phone className="w-3.5 h-3.5 text-muted" />
+                    <span className="flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-cream/70" />
                       {client.mobile_number}
                     </span>
                   )}
-                  <span className="text-[11px] text-muted">
-                    Client ID: {client.client_id.substring(0, 8)}...
+                  <span className="text-[11px] font-mono text-cream/70">
+                    ID: {client.client_id.substring(0, 8)}...
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="text-right border-t md:border-t-0 pt-3 md:pt-0 border-border/10 flex flex-col md:items-end">
-              <span className="text-xs uppercase font-bold text-muted">
+            <div className="text-left md:text-right border-t md:border-t-0 pt-4 md:pt-0 border-cream/15 flex flex-col md:items-end">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-cream/70">
                 Consolidated Portfolio Value
               </span>
-              <span className="text-2xl sm:text-3xl font-heading font-bold text-ink tabular-nums mt-0.5">
+              <span className="text-3xl sm:text-4xl font-display uppercase text-cream tabular-nums mt-0.5">
                 {formatCurrency(totalValuation)}
               </span>
-              <span className="text-[11px] text-muted mt-0.5 font-medium">
+              <span className="text-xs text-cream/75 mt-0.5 font-normal">
                 {holdings.length} Active Scheme Holdings
               </span>
             </div>
           </div>
         )}
-      </Card>
+      </div>
 
-      {/* Pill Tabs */}
-      <div className="flex items-center justify-between overflow-x-auto pb-1">
-        <Tabs tabs={tabsList} activeTab={activeTab} onChange={setActiveTab} />
+      {/* Pill Tabs with SegmentedTabs */}
+      <div className="flex items-center justify-start overflow-x-auto pb-1">
+        <SegmentedTabs
+          tabs={tabsList}
+          activeTab={activeTab}
+          onChange={setActiveTab}
+        />
       </div>
 
       {/* Main Grid: Content Tabs + Right Panel AI Summary */}
@@ -327,13 +333,13 @@ function ClientDetailContent() {
           {activeTab === "overview" && (
             <div className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                {/* Allocation Donut Card */}
-                <Card className="p-5 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card flex flex-col justify-between">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
+                {/* Allocation Donut Card in guide chart colors */}
+                <GlassCard className="p-5 flex flex-col justify-between">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted mb-2">
                     AMC Asset Allocation
                   </h4>
                   {allocationData.length === 0 ? (
-                    <div className="p-8 text-center text-xs text-muted font-medium">
+                    <div className="p-8 text-center text-xs text-muted font-normal">
                       No holding valuations available.
                     </div>
                   ) : (
@@ -346,8 +352,8 @@ function ClientDetailContent() {
                             nameKey="name"
                             cx="50%"
                             cy="50%"
-                            innerRadius={45}
-                            outerRadius={70}
+                            innerRadius={48}
+                            outerRadius={72}
                             paddingAngle={3}
                           >
                             {allocationData.map((entry, index) => (
@@ -360,60 +366,61 @@ function ClientDetailContent() {
                           <Tooltip
                             formatter={(v: any) => formatCurrency(Number(v))}
                             contentStyle={{
-                              backgroundColor: "#FFFFFF",
-                              borderColor: "#111111",
-                              borderWidth: "1.5px",
-                              borderRadius: "14px",
-                              color: "#111111",
-                              fontSize: "11px",
-                              fontWeight: "bold",
+                              backgroundColor: "rgba(255, 255, 255, 0.95)",
+                              borderColor: "rgba(35, 24, 21, 0.12)",
+                              borderWidth: "1px",
+                              borderRadius: "16px",
+                              boxShadow: "0 12px 32px rgba(35, 24, 21, 0.08)",
+                              color: "var(--ink)",
+                              fontSize: "12px",
+                              fontWeight: "600",
                             }}
                           />
                         </PieChart>
                       </ResponsiveContainer>
                     </div>
                   )}
-                  <div className="flex flex-wrap gap-2 pt-2 border-t-[1.5px] border-border dark:border-border-card text-[11px]">
+                  <div className="flex flex-wrap gap-2 pt-3 border-t border-line text-[11px]">
                     {allocationData.slice(0, 4).map((item, idx) => (
-                      <span key={item.name} className="flex items-center gap-1 text-muted font-bold">
+                      <span key={item.name} className="flex items-center gap-1.5 text-muted font-medium">
                         <span
-                          className="w-2 h-2 rounded-full border border-border"
+                          className="w-2 h-2 rounded-full border border-line"
                           style={{ backgroundColor: ALLOCATION_COLORS[idx % ALLOCATION_COLORS.length] }}
                         />
                         {item.name}: {formatCurrency(item.value)}
                       </span>
                     ))}
                   </div>
-                </Card>
+                </GlassCard>
 
                 {/* Portfolio Snapshot Summary Card */}
-                <Card className="p-5 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card flex flex-col justify-between">
+                <GlassCard className="p-5 flex flex-col justify-between">
                   <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-3">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted mb-3">
                       Advisory Parameters
                     </h4>
                     <div className="space-y-3 text-xs">
-                      <div className="flex justify-between py-1.5 border-b-[1.5px] border-border/10">
-                        <span className="text-muted font-medium">Risk Horizon</span>
-                        <span className="font-bold text-ink">
+                      <div className="flex justify-between py-1.5 border-b border-line">
+                        <span className="text-muted font-normal">Risk Horizon</span>
+                        <span className="font-semibold text-ink">
                           {client?.risk_profile}
                         </span>
                       </div>
-                      <div className="flex justify-between py-1.5 border-b-[1.5px] border-border/10">
-                        <span className="text-muted font-medium">KYC Status</span>
-                        <span className="font-bold text-ink">
+                      <div className="flex justify-between py-1.5 border-b border-line">
+                        <span className="text-muted font-normal">KYC Status</span>
+                        <span className="font-semibold text-ink">
                           {client?.kyc_status}
                         </span>
                       </div>
-                      <div className="flex justify-between py-1.5 border-b-[1.5px] border-border/10">
-                        <span className="text-muted font-medium">Logged Conversations</span>
-                        <span className="font-bold text-ink tabular-nums">
+                      <div className="flex justify-between py-1.5 border-b border-line">
+                        <span className="text-muted font-normal">Logged Conversations</span>
+                        <span className="font-semibold text-ink tabular-nums">
                           {interactions.length} interactions
                         </span>
                       </div>
-                      <div className="flex justify-between py-1.5 border-b-[1.5px] border-border/10">
-                        <span className="text-muted font-medium">Surfaced Opportunities</span>
-                        <span className="font-bold text-ink tabular-nums">
+                      <div className="flex justify-between py-1.5 border-b border-line">
+                        <span className="text-muted font-normal">Surfaced Opportunities</span>
+                        <span className="font-semibold text-ink tabular-nums">
                           {opportunities.length} leads
                         </span>
                       </div>
@@ -428,13 +435,13 @@ function ClientDetailContent() {
                   >
                     View Communication Timeline
                   </Button>
-                </Card>
+                </GlassCard>
               </div>
 
               {/* Latest Holdings Preview */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted">
+              <GlassCard className="p-4 sm:p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted">
                     Current Holdings Snapshot
                   </h4>
                   <Button variant="ghost" size="sm" onClick={() => setActiveTab("holdings")}>
@@ -448,37 +455,41 @@ function ClientDetailContent() {
                   emptyTitle="No holdings found"
                   emptyDescription="No mutual fund holdings recorded for this client folio."
                 />
-              </div>
+              </GlassCard>
             </div>
           )}
 
           {/* HOLDINGS TAB */}
           {activeTab === "holdings" && (
-            <DataTable
-              columns={holdingsColumns}
-              data={holdings}
-              loading={loading}
-              emptyTitle="No Mutual Fund Holdings"
-              emptyDescription="Ingest RTA statement to populate client holdings."
-            />
+            <GlassCard className="p-4 sm:p-5">
+              <DataTable
+                columns={holdingsColumns}
+                data={holdings}
+                loading={loading}
+                emptyTitle="No Mutual Fund Holdings"
+                emptyDescription="Ingest RTA statement to populate client holdings."
+              />
+            </GlassCard>
           )}
 
           {/* TRANSACTIONS TAB */}
           {activeTab === "transactions" && (
-            <DataTable
-              columns={txColumns}
-              data={transactions}
-              loading={loading}
-              emptyTitle="No Transaction Records"
-              emptyDescription="No transactions found for this investor profile."
-            />
+            <GlassCard className="p-4 sm:p-5">
+              <DataTable
+                columns={txColumns}
+                data={transactions}
+                loading={loading}
+                emptyTitle="No Transaction Records"
+                emptyDescription="No transactions found for this investor profile."
+              />
+            </GlassCard>
           )}
 
           {/* CONVERSATIONS TAB */}
           {activeTab === "conversations" && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-heading font-bold text-ink">
+                <h3 className="text-sm font-body font-semibold font-semibold text-ink">
                   Client Communication Timeline
                 </h3>
                 <Button
@@ -502,13 +513,13 @@ function ClientDetailContent() {
               ) : (
                 <div className="space-y-3">
                   {interactions.map((inter) => (
-                    <Card
+                    <GlassCard
                       key={inter.interaction_id}
-                      className="p-4 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs"
+                      className="p-4 sm:p-5"
                     >
                       <div className="flex items-center justify-between text-xs mb-2">
                         <div className="flex items-center gap-2">
-                          <Badge variant="purple" size="sm">
+                          <Badge variant="info" size="sm">
                             {inter.channel_source}
                           </Badge>
                           {inter.interaction_sentiment && (
@@ -526,26 +537,26 @@ function ClientDetailContent() {
                             </Badge>
                           )}
                         </div>
-                        <span className="text-[11px] text-muted tabular-nums font-medium">
+                        <span className="text-[11px] text-muted tabular-nums font-normal">
                           {new Date(inter.logged_timestamp).toLocaleString()}
                         </span>
                       </div>
-                      <p className="text-xs text-ink leading-relaxed whitespace-pre-wrap font-medium">
+                      <p className="text-xs text-ink leading-relaxed whitespace-pre-wrap font-normal">
                         {inter.raw_content_text}
                       </p>
                       {inter.summary_json?.topics && (
-                        <div className="flex flex-wrap gap-1 mt-2.5 pt-2 border-t-[1.5px] border-border/10">
+                        <div className="flex flex-wrap gap-1.5 mt-3 pt-2.5 border-t border-line">
                           {inter.summary_json.topics.map((t, idx) => (
                             <span
                               key={idx}
-                              className="text-[10px] px-2.5 py-0.5 rounded-full bg-black/5 dark:bg-white/10 text-ink font-bold border-[1.5px] border-border/30"
+                              className="text-[11px] px-2.5 py-0.5 rounded-full bg-sand/40 text-ink font-medium border border-line"
                             >
                               #{t}
                             </span>
                           ))}
                         </div>
                       )}
-                    </Card>
+                    </GlassCard>
                   ))}
                 </div>
               )}
@@ -563,23 +574,23 @@ function ClientDetailContent() {
                 />
               ) : (
                 opportunities.map((opp) => (
-                  <Card
+                  <GlassCard
                     key={opp.id}
-                    className="p-4 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card"
+                    className="p-5"
                   >
-                    <div className="flex items-center justify-between text-xs mb-1.5">
-                      <span className="font-heading font-bold text-ink capitalize">
+                    <div className="flex items-center justify-between text-xs mb-2">
+                      <span className="font-body font-semibold font-semibold text-ink capitalize">
                         {opp.opportunity_type}
                       </span>
-                      <Badge variant="cream" size="sm">{opp.status}</Badge>
+                      <Badge variant="yellow" size="sm">{opp.status}</Badge>
                     </div>
-                    <p className="text-xs text-muted mb-3 font-medium">
+                    <p className="text-xs text-muted mb-3 font-normal leading-relaxed">
                       {opp.reason}
                     </p>
-                    <div className="p-3 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-xs text-ink font-mono">
+                    <div className="p-3.5 rounded-[14px] bg-sand/40 border border-line text-xs text-ink font-mono">
                       "{opp.suggested_message}"
                     </div>
-                  </Card>
+                  </GlassCard>
                 ))
               )}
             </div>
@@ -597,23 +608,23 @@ function ClientDetailContent() {
                   onAction={() => router.push("/whatsapp")}
                 />
               ) : (
-                <div className="space-y-2.5 p-4 rounded-[20px] bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card max-h-96 overflow-y-auto">
+                <GlassCard className="p-4 space-y-2.5 max-h-96 overflow-y-auto">
                   {waMessages.map((msg) => (
                     <div
                       key={msg.id}
-                      className={`flex flex-col max-w-[80%] p-3 text-xs ${
+                      className={`flex flex-col max-w-[80%] p-3.5 text-xs ${
                         msg.direction === "out"
-                          ? "ml-auto bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] rounded-[18px] rounded-br-xs font-medium"
-                          : "mr-auto bg-surface text-ink border-[1.5px] border-border dark:border-border-card rounded-[18px] rounded-bl-xs shadow-xs font-medium"
+                          ? "ml-auto bg-poppy text-white rounded-[20px] rounded-br-xs font-normal shadow-xs"
+                          : "mr-auto bg-sand/40 text-ink border border-line rounded-[20px] rounded-bl-xs font-normal"
                       }`}
                     >
                       <span>{msg.body_text}</span>
-                      <span className="text-[10px] opacity-60 self-end mt-1 tabular-nums">
+                      <span className="text-[10px] opacity-70 self-end mt-1 tabular-nums">
                         {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>
                   ))}
-                </div>
+                </GlassCard>
               )}
             </div>
           )}
@@ -621,15 +632,15 @@ function ClientDetailContent() {
 
         {/* Right Column (4 cols): AI Summary & Client Memory */}
         <div className="lg:col-span-4 space-y-4">
-          <Card className="p-5 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card shadow-xs">
+          <GlassCard className="p-5">
             <div className="flex items-center gap-2 mb-3">
-              <Sparkles className="w-4 h-4 text-purple" />
-              <h3 className="text-xs font-heading font-bold uppercase tracking-wider text-muted">
+              <Sparkles className="w-4 h-4 text-muted" />
+              <h3 className="text-xs font-body font-semibold font-semibold uppercase tracking-wider text-muted">
                 Autonomous AI Memory
               </h3>
             </div>
 
-            <p className="text-xs text-ink leading-relaxed mb-4 font-medium">
+            <p className="text-xs text-ink leading-relaxed mb-4 font-normal">
               {interactions.length > 0 && interactions[0].summary_json?.summary
                 ? interactions[0].summary_json.summary
                 : `Investor holds ${holdings.length} active positions totaling ${formatCurrency(
@@ -641,17 +652,17 @@ function ClientDetailContent() {
                   }.`}
             </p>
 
-            <div className="space-y-2 pt-3 border-t-[1.5px] border-border/10 text-xs font-medium">
+            <div className="space-y-2.5 pt-3 border-t border-line text-xs font-normal">
               <div className="flex items-center justify-between text-muted">
                 <span>Vector Dimension</span>
-                <span className="font-mono font-bold text-ink">1536 (Ada-002)</span>
+                <span className="font-mono font-semibold text-ink">1536 (Ada-002)</span>
               </div>
               <div className="flex items-center justify-between text-muted">
                 <span>Similarity Search</span>
-                <span className="text-success font-bold">Indexed</span>
+                <span className="text-success font-semibold">Indexed</span>
               </div>
             </div>
-          </Card>
+          </GlassCard>
         </div>
       </div>
 
@@ -664,13 +675,13 @@ function ClientDetailContent() {
       >
         <form onSubmit={handleAddConversation} className="space-y-4 mt-3">
           <div>
-            <label className="block text-xs font-bold text-ink mb-1">
+            <label className="block text-xs font-semibold text-ink mb-1.5">
               Communication Channel
             </label>
             <select
               value={convChannel}
               onChange={(e) => setConvChannel(e.target.value as any)}
-              className="w-full px-4 py-2 rounded-[14px] text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink focus:outline-none font-medium cursor-pointer"
+              className="w-full px-4 py-2.5 rounded-[14px] text-sm bg-paper border border-line text-ink focus:outline-none focus:ring-2 focus:ring-poppy font-normal cursor-pointer"
             >
               <option value="VoiceCall">Phone Call / Voice Note</option>
               <option value="WhatsApp">WhatsApp Message Exchange</option>
@@ -679,7 +690,7 @@ function ClientDetailContent() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-ink mb-1">
+            <label className="block text-xs font-semibold text-ink mb-1.5">
               Notes / Text Transcription
             </label>
             <textarea
@@ -687,23 +698,23 @@ function ClientDetailContent() {
               value={convText}
               onChange={(e) => setConvText(e.target.value)}
               placeholder="e.g. Discussed deploying ₹2,00,000 bonus into flexi-cap funds. Client expressed interest in long-term capital compounding."
-              className="w-full px-4 py-2.5 rounded-[14px] text-sm bg-surface border-[1.5px] border-border dark:border-border-card text-ink placeholder:text-muted focus:outline-none font-medium"
+              className="w-full px-4 py-2.5 rounded-[14px] text-sm bg-paper border border-line text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-poppy font-normal"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-ink mb-1">
+            <label className="block text-xs font-semibold text-ink mb-1.5">
               Optional Voice File (.mp3, .ogg, .wav, .m4a)
             </label>
             <input
               type="file"
               accept=".mp3,.ogg,.wav,.m4a"
               onChange={(e) => setConvAudioFile(e.target.files?.[0] || null)}
-              className="w-full text-xs text-muted file:mr-3 file:py-1.5 file:px-4 file:rounded-full file:border-[1.5px] file:border-border file:text-xs file:font-bold file:bg-[#111111] file:text-white hover:file:bg-black/85 cursor-pointer font-medium"
+              className="w-full text-xs text-muted file:mr-3 file:py-1.5 file:px-4 file:rounded-full file:border file:border-line file:text-xs file:font-semibold file:bg-paper file:text-ink hover:file:bg-sand/40 cursor-pointer font-normal"
             />
           </div>
 
-          <div className="pt-2 flex items-center justify-end gap-2.5">
+          <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-line">
             <Button
               type="button"
               variant="ghost"
@@ -734,7 +745,7 @@ export default function ClientDetailPage() {
       <AppShell>
         <Suspense
           fallback={
-            <div className="p-8 text-center text-xs text-muted animate-pulse font-medium">
+            <div className="p-8 text-center text-xs text-muted animate-pulse font-normal">
               Loading client details...
             </div>
           }

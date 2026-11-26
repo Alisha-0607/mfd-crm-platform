@@ -1,26 +1,13 @@
-"use client";
+import type { Metadata } from "next";
+import { APP_NAME, TAGLINE } from "@/config/brand";
+import { Landing } from "@/components/landing/Landing";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+export const metadata: Metadata = {
+  title: `${APP_NAME} | ${TAGLINE}`,
+  description:
+    "An AI-native workspace for mutual fund distributors: reconciliation, client memory and a WhatsApp assistant, run by AI agents.",
+};
 
-export default function RootPage() {
-  const router = useRouter();
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
-        router.replace("/dashboard");
-      } else {
-        // Redirect to static landing page
-        window.location.replace("/landing.html");
-      }
-    });
-  }, [router]);
-
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-cream-page dark:bg-ink">
-      <div className="w-8 h-8 border-3 border-plum dark:border-rose border-t-transparent rounded-full animate-spin" />
-    </div>
-  );
+export default function HomePage() {
+  return <Landing />;
 }

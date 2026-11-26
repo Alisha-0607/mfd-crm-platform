@@ -3,11 +3,13 @@
 import React, { useState, useEffect } from "react";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
-import { Card } from "@/components/ui/Card";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Drawer";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { HeroHeader } from "@/components/ui/HeroHeader";
+import { CardCarousel, CardCarouselItem } from "@/components/ui/CardCarousel";
+import { RowTable, RowTableColumn } from "@/components/ui/RowTable";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
@@ -67,73 +69,150 @@ export default function AgentActivityPage() {
     );
   };
 
+  // Prepare carousel items of last run per agent
+  const carouselItems: CardCarouselItem[] = AGENT_LIST.map((ag) => {
+    const lastRun = getLastRunForAgent(ag.key);
+    const isSuccess = lastRun?.status === "completed";
+    return {
+      id: ag.key,
+      title: ag.name,
+      subtitle: ag.role,
+      badge: lastRun?.status || "idle",
+      timeLabel: lastRun?.started_at
+        ? new Date(lastRun.started_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " • Today"
+        : "Awaiting Trigger",
+      content: (
+        <div className="mt-4 pt-4 border-t border-border space-y-2 text-xs">
+          <div className="text-muted leading-relaxed font-normal">
+            {lastRun?.result_summary
+              ? typeof lastRun.result_summary === "string"
+                ? lastRun.result_summary
+                : lastRun.result_summary.summary || JSON.stringify(lastRun.result_summary)
+              : "Standing by for autonomous execution triggers."}
+          </div>
+          {lastRun && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setInspectRun(lastRun);
+              }}
+              className="text-xs font-semibold text-primary hover:underline block pt-2"
+            >
+              View Step Trace →
+            </button>
+          )}
+        </div>
+      ),
+    };
+  });
+
+  const columns: RowTableColumn<AgentRun>[] = [
+    {
+      key: "agent_name",
+      header: "Agent Name",
+      render: (run) => (
+        <span className="font-semibold text-ink capitalize">
+          {run.agent_name}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (run) => (
+        <Badge
+          variant={
+            run.status === "completed"
+              ? "success"
+              : run.status === "running"
+              ? "yellow"
+              : "danger"
+          }
+          size="sm"
+        >
+          {run.status}
+        </Badge>
+      ),
+    },
+    {
+      key: "result_summary",
+      header: "Execution Summary",
+      render: (run) => (
+        <span className="text-muted max-w-xs truncate font-mono text-[11px] block">
+          {run.result_summary
+            ? JSON.stringify(run.result_summary)
+            : run.input_summary
+            ? JSON.stringify(run.input_summary)
+            : "Standard execution"}
+        </span>
+      ),
+    },
+    {
+      key: "started_at",
+      header: "Timestamp",
+      render: (run) => (
+        <span className="tabular-nums text-muted font-normal text-xs">
+          {run.started_at ? new Date(run.started_at).toLocaleString() : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "action",
+      header: "Action",
+      className: "text-right",
+      render: (run) => (
+        <span className="text-xs font-semibold text-primary hover:underline">
+          Inspect Trace →
+        </span>
+      ),
+    },
+  ];
+
   return (
     <AuthGuard>
       <AppShell>
-        <div className="space-y-6 max-w-6xl mx-auto">
-          {/* Header */}
-          <PageHeader
-            title="Autonomous Agent Run Logs & Telemetry"
+        <div data-hue="teal" className="space-y-6 max-w-6xl mx-auto">
+          {/* Compact HeroHeader */}
+          <HeroHeader
+            compact
+            align="left"
+            badge="[ SYSTEM · TELEMETRY ]"
+            title={
+              <>
+                AGENT <span className="font-script text-poppy lowercase">activity</span>
+              </>
+            }
             subtitle="Diagnostic audit trail, execution step traces, and status metrics for all five autonomous agents."
+            ctaLabel="Refresh Telemetry"
+            onCta={() => window.location.reload()}
           />
 
-          {/* Top 5 Agent Status Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-            {AGENT_LIST.map((ag) => {
-              const lastRun = getLastRunForAgent(ag.key);
-              const isSuccess = lastRun?.status === "completed";
-
-              return (
-                <Card
-                  key={ag.key}
-                  className="p-4 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card flex flex-col justify-between shadow-xs"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="p-2 rounded-full bg-black/5 dark:bg-white/10 text-ink border-[1.5px] border-border/20">
-                        {ag.icon}
-                      </div>
-                      <Badge
-                        variant={
-                          lastRun ? (isSuccess ? "success" : "warning") : "default"
-                        }
-                        size="sm"
-                      >
-                        {lastRun?.status || "Idle"}
-                      </Badge>
-                    </div>
-
-                    <h3 className="text-xs font-heading font-bold text-ink truncate">
-                      {ag.name}
-                    </h3>
-                    <p className="text-[10px] text-muted mt-0.5 line-clamp-2 font-medium">
-                      {ag.role}
-                    </p>
-                  </div>
-
-                  <div className="mt-3 pt-2 border-t-[1.5px] border-border/10 text-[10px] text-muted tabular-nums font-mono">
-                    {lastRun?.started_at
-                      ? `Last: ${new Date(lastRun.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                      : "Awaiting trigger"}
-                  </div>
-                </Card>
-              );
-            })}
+          {/* Top 5 Agent Status CardCarousel */}
+          <div className="space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted px-1">
+              Autonomous Agent Fleet (Last Run per Agent)
+            </h3>
+            <CardCarousel isArch items={carouselItems} />
           </div>
 
-          {/* Runs Audit Table with Step Traces */}
-          <Card className="bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card overflow-hidden shadow-xs">
-            <div className="p-4 sm:p-5 border-b-[1.5px] border-border/10 flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-                Execution History & Step Traces
-              </h3>
-              <span className="text-xs text-muted tabular-nums font-bold">
+          {/* Runs Audit RowTable with Step Traces */}
+          <GlassCard className="p-4 sm:p-6 overflow-hidden">
+            <div className="pb-4 mb-4 border-b border-border flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-heading font-semibold text-ink">
+                  Execution History & Step Traces
+                </h3>
+                <p className="text-xs text-muted font-normal">
+                  Click any execution row to review detailed input and output logs.
+                </p>
+              </div>
+              <span className="text-xs text-muted tabular-nums font-medium">
                 {runs.length} Runs Recorded
               </span>
             </div>
 
             {loading ? (
-              <div className="p-6 space-y-3">
+              <div className="p-4 space-y-3">
                 {[1, 2, 3, 4].map((i) => (
                   <Skeleton key={i} className="h-12 w-full rounded-[14px]" />
                 ))}
@@ -145,65 +224,13 @@ export default function AgentActivityPage() {
                 description="Execute an RTA statement import or search query to see audit logs."
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b-[1.5px] border-border/10 bg-black/[0.02] dark:bg-white/[0.02] text-muted uppercase font-bold text-[11px]">
-                      <th className="py-3 px-4">Agent Name</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4">Execution Summary</th>
-                      <th className="py-3 px-4">Timestamp</th>
-                      <th className="py-3 px-4 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/10 text-ink">
-                    {runs.map((run) => (
-                      <tr
-                        key={run.id}
-                        onClick={() => setInspectRun(run)}
-                        className="cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-                      >
-                        <td className="py-3.5 px-4 font-bold capitalize">
-                          {run.agent_name}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <Badge
-                            variant={
-                              run.status === "completed"
-                                ? "success"
-                                : run.status === "running"
-                                ? "warning"
-                                : "danger"
-                            }
-                            size="sm"
-                          >
-                            {run.status}
-                          </Badge>
-                        </td>
-                        <td className="py-3.5 px-4 text-muted max-w-xs truncate font-mono text-[11px]">
-                          {run.result_summary
-                            ? JSON.stringify(run.result_summary)
-                            : run.input_summary
-                            ? JSON.stringify(run.input_summary)
-                            : "Standard execution"}
-                        </td>
-                        <td className="py-3.5 px-4 tabular-nums text-muted font-medium">
-                          {run.started_at
-                            ? new Date(run.started_at).toLocaleString()
-                            : "—"}
-                        </td>
-                        <td className="py-3.5 px-4 text-right">
-                          <Button variant="ghost" size="sm">
-                            Inspect Trace →
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <RowTable
+                columns={columns}
+                data={runs}
+                onRowClick={(run) => setInspectRun(run)}
+              />
             )}
-          </Card>
+          </GlassCard>
         </div>
 
         {/* Step Trace Drawer */}
@@ -216,37 +243,37 @@ export default function AgentActivityPage() {
         >
           {inspectRun && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 text-xs">
+              <div className="flex items-center justify-between p-3.5 rounded-[16px] bg-surface-2 border border-border text-xs">
                 <div>
-                  <span className="font-bold text-muted">Status:</span>{" "}
-                  <span className="font-bold uppercase text-ink">
+                  <span className="font-medium text-muted">Status:</span>{" "}
+                  <span className="font-semibold uppercase text-ink">
                     {inspectRun.status}
                   </span>
                 </div>
-                <div className="tabular-nums text-muted font-medium">
+                <div className="tabular-nums text-muted font-normal">
                   {new Date(inspectRun.started_at).toLocaleString()}
                 </div>
               </div>
 
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted mb-2">
                   Input Parameters
                 </h4>
-                <pre className="p-3.5 rounded-[14px] bg-surface border-[1.5px] border-border dark:border-border-card text-ink text-[11px] font-mono overflow-x-auto max-h-40">
+                <pre className="p-4 rounded-[16px] bg-surface-2 border border-border text-ink text-[11px] font-mono overflow-x-auto max-h-40 leading-relaxed">
                   {JSON.stringify(inspectRun.input_summary || {}, null, 2)}
                 </pre>
               </div>
 
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted mb-2">
                   Execution Output & Trace
                 </h4>
-                <pre className="p-3.5 rounded-[14px] bg-surface border-[1.5px] border-border dark:border-border-card text-ink text-[11px] font-mono overflow-x-auto max-h-56">
+                <pre className="p-4 rounded-[16px] bg-surface-2 border border-border text-ink text-[11px] font-mono overflow-x-auto max-h-56 leading-relaxed">
                   {JSON.stringify(inspectRun.result_summary || inspectRun, null, 2)}
                 </pre>
               </div>
 
-              <div className="pt-3 flex justify-end">
+              <div className="pt-3 border-t border-border flex justify-end">
                 <Button variant="outline" size="sm" onClick={() => setInspectRun(null)}>
                   Close
                 </Button>

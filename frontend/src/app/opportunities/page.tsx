@@ -3,10 +3,11 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
-import { Card } from "@/components/ui/Card";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { HeroHeader } from "@/components/ui/HeroHeader";
+import { SegmentedTabs } from "@/components/ui/SegmentedTabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
@@ -96,57 +97,47 @@ export default function OpportunitiesPage() {
   return (
     <AuthGuard>
       <AppShell>
-        <div className="space-y-6">
-          {/* Header */}
-          <PageHeader
-            title="Client Opportunities & Triggers"
-            subtitle="Autonomous scanner detects SIP restarts, capital harvesting, and rebalancing leads across client portfolios."
-            action={
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Scan className="w-4 h-4" />}
-                loading={scanning}
-                onClick={handleScanNow}
-              >
-                Scan Portfolios Now
-              </Button>
+        <div data-hue="gold" className="space-y-6 max-w-5xl mx-auto">
+          {/* Compact HeroHeader */}
+          <HeroHeader
+            compact
+            align="left"
+            badge="[ ADVISORY · TRIGGERS ]"
+            title={
+              <>
+                CLIENT <span className="font-script text-poppy lowercase">opportunities</span>
+              </>
             }
+            subtitle="Autonomous scanner detects SIP restarts, capital harvesting, and rebalancing leads across client portfolios."
+            ctaLabel={scanning ? "Scanning Portfolios..." : "Scan Portfolios"}
+            onCta={handleScanNow}
           />
 
-          {/* Filter Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {[
-              { id: "new", label: "Open Leads" },
-              { id: "dismissed", label: "Dismissed" },
-              { id: "done", label: "Completed" },
-              { id: "all", label: "All Opportunities" },
-            ].map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setStatusFilter(f.id)}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
-                  statusFilter === f.id
-                    ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] shadow-xs"
-                    : "bg-surface border-[1.5px] border-border dark:border-border-card text-muted hover:text-ink"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+          {/* SegmentedTabs Filter */}
+          <div className="flex items-center justify-start overflow-x-auto pb-1">
+            <SegmentedTabs
+              tabs={[
+                { id: "new", label: "Open Leads" },
+                { id: "dismissed", label: "Dismissed" },
+                { id: "done", label: "Completed" },
+                { id: "all", label: "All Opportunities" },
+              ]}
+              activeTab={statusFilter}
+              onChange={setStatusFilter}
+            />
           </div>
 
           {/* Opportunities List */}
           {loading ? (
             <div className="space-y-4">
               {[1, 2, 3].map((i) => (
-                <Card key={i} className="p-6 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card">
+                <GlassCard key={i} className="p-6">
                   <div className="space-y-3">
                     <Skeleton className="h-6 w-1/4" />
                     <Skeleton className="h-4 w-3/4" />
                     <Skeleton className="h-16 w-full" />
                   </div>
-                </Card>
+                </GlassCard>
               ))}
             </div>
           ) : filteredOpps.length === 0 ? (
@@ -160,22 +151,22 @@ export default function OpportunitiesPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredOpps.map((opp) => (
-                <Card
+                <GlassCard
                   key={opp.id}
-                  className="p-5 bg-surface dark:bg-surface border-[1.5px] border-border dark:border-border-card flex flex-col justify-between transition-all"
+                  className="p-5 flex flex-col justify-between"
                 >
                   <div>
-                    <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center justify-between mb-2.5">
                       <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-purple" />
-                        <span className="font-heading font-bold text-sm text-ink capitalize">
+                        <Sparkles className="w-4 h-4 text-primary" />
+                        <span className="font-heading font-semibold text-sm text-ink capitalize">
                           {opp.opportunity_type.replace(/_/g, " ")}
                         </span>
                       </div>
                       <Badge
                         variant={
                           opp.status === "new"
-                            ? "peach"
+                            ? "yellow"
                             : opp.status === "done"
                             ? "success"
                             : "default"
@@ -186,13 +177,13 @@ export default function OpportunitiesPage() {
                       </Badge>
                     </div>
 
-                    <p className="text-xs text-muted mb-4 font-medium leading-relaxed">
+                    <p className="text-xs text-muted mb-4 font-normal leading-relaxed">
                       {opp.reason}
                     </p>
 
                     {/* Draft Message Card */}
-                    <div className="p-3.5 rounded-[14px] bg-black/5 dark:bg-white/5 border-[1.5px] border-border/20 relative group">
-                      <div className="text-[10px] font-bold uppercase text-muted mb-1">
+                    <div className="p-3.5 rounded-[16px] bg-surface-2 border border-border relative group">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">
                         Draft WhatsApp Advisory Message
                       </div>
                       <p className="text-xs text-ink font-mono whitespace-pre-wrap leading-relaxed">
@@ -200,17 +191,17 @@ export default function OpportunitiesPage() {
                       </p>
                       <button
                         onClick={() => handleCopyMessage(opp.id, opp.suggested_message)}
-                        className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-surface border-[1.5px] border-border text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                        className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-surface border border-border text-ink hover:text-primary transition-colors shadow-xs"
                       >
                         {copiedId === opp.id ? (
                           <>
-                            <Check className="w-3 h-3 text-success" />
+                            <Check className="w-3.5 h-3.5 text-success" />
                             <span>Copied!</span>
                           </>
                         ) : (
                           <>
-                            <Copy className="w-3 h-3 text-muted" />
-                            <span>Copy Message</span>
+                            <Copy className="w-3.5 h-3.5 text-muted" />
+                            <span>Copy Draft</span>
                           </>
                         )}
                       </button>
@@ -218,9 +209,9 @@ export default function OpportunitiesPage() {
                   </div>
 
                   {/* Actions Footer */}
-                  <div className="mt-4 pt-3 border-t-[1.5px] border-border/10 flex items-center justify-between">
-                    <span className="text-[11px] text-muted font-mono font-medium">
-                      Client ID: {opp.client_id.substring(0, 8)}...
+                  <div className="mt-4 pt-3.5 border-t border-border flex items-center justify-between">
+                    <span className="text-[11px] text-muted font-mono font-normal">
+                      Client: {opp.client_id.substring(0, 8)}...
                     </span>
                     <div className="flex items-center gap-2">
                       {opp.status === "new" && (
@@ -239,13 +230,13 @@ export default function OpportunitiesPage() {
                             onClick={() => handleUpdateStatus(opp.id, "done")}
                             icon={<CheckCircle2 className="w-3.5 h-3.5" />}
                           >
-                            Mark Done
+                            Done
                           </Button>
                         </>
                       )}
                     </div>
                   </div>
-                </Card>
+                </GlassCard>
               ))}
             </div>
           )}

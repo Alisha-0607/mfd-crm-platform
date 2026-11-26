@@ -109,7 +109,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="h-16 flex items-center justify-between px-5 border-b-[1.5px] border-border dark:border-border-card">
           {!collapsed && (
             <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="w-8 h-8 rounded-full bg-lime border-[1.5px] border-ink flex items-center justify-center text-[#111111] font-heading font-bold text-sm shrink-0">
+              <div className="w-8 h-8 rounded-full bg-primary border border-border flex items-center justify-center text-white font-heading font-bold text-sm shrink-0">
                 A
               </div>
               <span className="font-heading font-bold text-base tracking-tight text-ink dark:text-ink truncate">
@@ -118,14 +118,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
           {collapsed && (
-            <div className="w-8 h-8 mx-auto rounded-full bg-lime border-[1.5px] border-ink flex items-center justify-center text-[#111111] font-heading font-bold text-sm">
+            <div className="w-8 h-8 mx-auto rounded-full bg-primary border border-border flex items-center justify-center text-white font-heading font-bold text-sm">
               A
             </div>
           )}
           <button
             onClick={onToggleCollapse}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="p-1 rounded-full text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none"
+            className="p-1 rounded-full text-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
           >
             {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
           </button>
@@ -152,24 +152,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onMouseEnter={() => router.prefetch(item.href)}
                     title={collapsed ? item.name : undefined}
                     className={clsx(
-                      "w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-xs font-bold transition-all duration-150 relative focus-visible:ring-2 focus-visible:ring-purple focus-visible:outline-none",
+                      "w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-xs font-bold transition-all duration-150 relative focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
                       isActive
-                        ? "bg-[#111111] text-white dark:bg-[#F2F2F2] dark:text-[#111111] border-[1.5px] border-ink dark:border-transparent"
-                        : "text-muted hover:text-ink hover:bg-black/5 dark:text-muted dark:hover:text-ink dark:hover:bg-white/5 border-[1.5px] border-transparent",
+                        ? "bg-primary text-primary-text border border-transparent"
+                        : "text-muted hover:text-ink hover:bg-black/5 dark:text-muted dark:hover:text-ink dark:hover:bg-white/5 border border-transparent",
                       collapsed && "justify-center px-0"
                     )}
                   >
-                    <span className={isActive ? "text-lime dark:text-[#111111]" : "text-muted shrink-0"}>
+                    <span className={isActive ? "text-primary-text" : "text-muted shrink-0"}>
                       {item.icon}
                     </span>
                     {!collapsed && <span className="truncate">{item.name}</span>}
                     {!collapsed && item.badge !== undefined && (
                       <span
                         className={clsx(
-                          "ml-auto text-[10px] font-bold px-2 py-0.5 rounded-[14px] tabular-nums border-[1.5px]",
+                          "ml-auto text-[10px] font-bold px-2 py-0.5 rounded-[14px] tabular-nums border",
                           isActive
-                            ? "bg-lime text-[#111111] border-ink dark:border-transparent"
-                            : "bg-[var(--chip-warning-bg)] text-[var(--chip-warning-text)] border-border dark:border-border-card"
+                            ? "bg-highlight text-highlight-text border-transparent"
+                            : "bg-surface-2 text-muted border-line"
                         )}
                       >
                         {item.badge}
