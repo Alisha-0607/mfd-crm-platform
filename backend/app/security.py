@@ -4,8 +4,9 @@ from datetime import datetime, timezone
 import hashlib
 import time
 from typing import Dict, Optional, Tuple
-from fastapi import HTTPException, Request, Security, status
+from fastapi import BackgroundTasks, HTTPException, Request, Security, status
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
+from app import cache
 from app.db import supabase
 
 # Header schemes
@@ -21,8 +22,8 @@ _api_key_cache: Dict[str, Tuple[float, str]] = {}
 # Tracks last time last_used_at was written for each api key hash
 _last_used_update: Dict[str, float] = {}
 
-_API_KEY_CACHE_TTL = 60.0  # seconds
-_LAST_USED_THROTTLE = 300.0  # 5 minutes in seconds
+_API_KEY_CACHE_TTL = 300.0  # 5 minutes
+_LAST_USED_THROTTLE = 600.0  # 10 minutes
 
 
 def hash_api_key(raw_key: str) -> str:
@@ -36,9 +37,43 @@ def clear_token_cache() -> None:
 
 
 def clear_api_key_cache() -> None:
-    """Clears the API key in-memory cache (useful for tests)."""
+    """Clears the API key in-memory cache and Redis cache (useful for tests)."""
     _api_key_cache.clear()
     _last_used_update.clear()
+    try:
+        client = cache.get_redis_client()
+        if client and hasattr(client, "keys"):
+            keys = client.keys("api_key:*")
+            if keys:
+                client.delete(*keys)
+    except Exception:
+        pass
+
+
+def _bg_update_last_used(key_id_or_hash: str, is_id: bool = False) -> None:
+    """Updates last_used_at in the database safely."""
+    try:
+        query = supabase.table("api_keys").update(
+            {"last_used_at": datetime.now(timezone.utc).isoformat()}
+        )
+        if is_id:
+            query.eq("id", key_id_or_hash).execute()
+        else:
+            query.eq("key_hash", key_id_or_hash).execute()
+    except Exception:
+        pass
+
+
+def _schedule_last_used_update(
+    key_id_or_hash: str,
+    is_id: bool = False,
+    background_tasks: Optional[BackgroundTasks] = None,
+) -> None:
+    """Dispatches last_used_at update in a background task."""
+    if background_tasks is not None:
+        background_tasks.add_task(_bg_update_last_used, key_id_or_hash, is_id)
+    else:
+        _bg_update_last_used(key_id_or_hash, is_id)
 
 
 def verify_jwt_token(token: str) -> str:
@@ -113,6 +148,7 @@ def verify_jwt_token(token: str) -> str:
 
 def verify_api_key(
     request: Request,
+    background_tasks: BackgroundTasks,
     api_key: Optional[str] = Security(api_key_header),
     bearer_creds: Optional[HTTPAuthorizationCredentials] = Security(bearer_scheme),
 ) -> str:
@@ -120,28 +156,34 @@ def verify_api_key(
     Dual auth dependency:
     Accepts EITHER X-API-Key header OR Authorization: Bearer <Supabase access token>.
     Returns verified advisor_id.
+    Caches key_hash lookup for 5 minutes (in Redis if available, with in-memory fallback).
+    Updates last_used_at at most once per 10 minutes per key in a background task.
+    If Redis is unavailable, skips the cache and never raises.
     """
     # 1. Check API Key
     if api_key:
         key_hash = hash_api_key(api_key)
         now = time.time()
 
-        # Check in-memory cache first
-        if key_hash in _api_key_cache:
-            expiry, cached_advisor_id = _api_key_cache[key_hash]
+        # Check Redis cache first (TTL 5 minutes = 300s)
+        cached_advisor_id = cache.redis_get(f"api_key:{key_hash}")
+
+        # Fallback to in-memory cache if Redis missed or unavailable
+        if not cached_advisor_id and key_hash in _api_key_cache:
+            expiry, mem_advisor_id = _api_key_cache[key_hash]
             if now < expiry:
-                # Conditionally update last_used_at (throttled to once per 5 min)
-                last_update = _last_used_update.get(key_hash, 0.0)
-                if now - last_update > _LAST_USED_THROTTLE:
-                    try:
-                        supabase.table("api_keys").update(
-                            {"last_used_at": datetime.now(timezone.utc).isoformat()}
-                        ).eq("key_hash", key_hash).execute()
-                        _last_used_update[key_hash] = now
-                    except Exception:
-                        pass
-                request.state.auth_type = "api_key"
-                return cached_advisor_id
+                cached_advisor_id = mem_advisor_id
+
+        if cached_advisor_id:
+            # Update last_used_at at most once per 10 minutes in a background task
+            last_update = _last_used_update.get(key_hash, 0.0)
+            if now - last_update > _LAST_USED_THROTTLE:
+                _schedule_last_used_update(
+                    key_hash, is_id=False, background_tasks=background_tasks
+                )
+                _last_used_update[key_hash] = now
+            request.state.auth_type = "api_key"
+            return cached_advisor_id
 
         # Cache miss - hit DB
         try:
@@ -168,19 +210,17 @@ def verify_api_key(
         key_record = response.data[0]
         advisor_id = str(key_record["advisor_id"])
 
-        # Cache result for 60s
+        # Cache result for 5 minutes (300s)
+        cache.redis_set(f"api_key:{key_hash}", advisor_id, ttl=int(_API_KEY_CACHE_TTL))
         _api_key_cache[key_hash] = (now + _API_KEY_CACHE_TTL, advisor_id)
 
-        # Update last_used_at timestamp safely (throttled)
+        # Update last_used_at timestamp in background task (throttled to once per 10 min)
         last_update = _last_used_update.get(key_hash, 0.0)
         if now - last_update > _LAST_USED_THROTTLE:
-            try:
-                supabase.table("api_keys").update(
-                    {"last_used_at": datetime.now(timezone.utc).isoformat()}
-                ).eq("id", key_record["id"]).execute()
-                _last_used_update[key_hash] = now
-            except Exception:
-                pass
+            _schedule_last_used_update(
+                str(key_record["id"]), is_id=True, background_tasks=background_tasks
+            )
+            _last_used_update[key_hash] = now
 
         request.state.auth_type = "api_key"
         return advisor_id

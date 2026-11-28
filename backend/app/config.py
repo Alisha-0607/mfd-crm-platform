@@ -17,10 +17,21 @@ class Settings(BaseSettings):
     SUPABASE_URL: str = ""
     SUPABASE_SECRET_KEY: str = ""
 
+    # Redis configuration
+    REDIS_URL: str = ""
+
+    # Embedding Model (Sentence Transformers)
+    EMBEDDING_MODEL: str = "intfloat/multilingual-e5-small"
+
     # LLM API keys & Provider
     LLM_PRIMARY_PROVIDER: str = "gemini"
     GEMINI_API_KEY: str = ""
     GROQ_API_KEY: str = ""
+
+    # LiteLLM Fallback Models
+    LLM_MODEL_PRIMARY: str = ""
+    LLM_MODEL_FALLBACK_1: str = ""
+    LLM_MODEL_FALLBACK_2: str = ""
 
     # LLM & Audio Models
     GEMINI_MODEL: str = ""

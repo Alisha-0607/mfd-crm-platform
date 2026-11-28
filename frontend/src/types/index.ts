@@ -147,6 +147,7 @@ export interface AgentRun {
   started_at: string;
   finished_at?: string;
   step_trace?: any[];
+  steps?: any[];
 }
 
 export interface WhatsAppMessage {

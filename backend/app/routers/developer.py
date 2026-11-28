@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from agents.developer.github_client import create_pull_request
 from agents.developer.pipeline import run_developer_pipeline
+from app.agent_run_helper import record_agent_run
 from app.db import supabase
 from app.security import verify_api_key
 
@@ -103,11 +104,25 @@ async def create_developer_request(
     proposal_id = str(proposal["id"])
 
     # 2. Run developer generation pipeline
-    result = await run_developer_pipeline(
-        proposal_id=proposal_id,
+    with record_agent_run(
+        agent_name="AgentDeveloper",
         advisor_id=advisor_id,
-        request_text=payload.request_text,
-    )
+        input_summary={
+            "request_text": payload.request_text,
+            "proposal_id": proposal_id,
+        },
+    ) as tracker:
+        result = await run_developer_pipeline(
+            proposal_id=proposal_id,
+            advisor_id=advisor_id,
+            request_text=payload.request_text,
+        )
+        tracker.complete(
+            result_summary={
+                "proposal_id": proposal_id,
+                "status": result.get("status"),
+            }
+        )
 
     return {
         "proposal_id": proposal_id,

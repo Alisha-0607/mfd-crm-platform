@@ -1460,7 +1460,11 @@ def test_part3_circuit_breaker_gemini_503_and_recovery():
         calls.append("groq")
         return '{"investor_name": "Aarav"}', 10, 10
 
+    # Clear any model overrides from a local .env so the order is gemini -> groq
     with patch.object(settings, "LLM_PRIMARY_PROVIDER", "gemini"), \
+         patch.object(settings, "LLM_MODEL_PRIMARY", ""), \
+         patch.object(settings, "LLM_MODEL_FALLBACK_1", ""), \
+         patch.object(settings, "LLM_MODEL_FALLBACK_2", ""), \
          patch("app.llm._call_gemini", side_effect=mock_gemini), \
          patch("app.llm._call_groq", side_effect=mock_groq), \
          patch("time.sleep", return_value=None):
@@ -1480,7 +1484,7 @@ def test_part3_circuit_breaker_gemini_503_and_recovery():
         # Call 3: Advance time beyond 60s -> Gemini has recovered and is tried again
         with patch("time.time", return_value=time.time() + 65.0):
             calls.clear()
-            # Let Gemini succeed this time
+
             def mock_gemini_ok(prompt, schema):
                 calls.append("gemini")
                 return '{"investor_name": "GeminiRecovered"}', 10, 10
@@ -1746,5 +1750,3 @@ def test_benchmark_rta_clean_all_duplicates_with_timings(mock_supabase):
 
     # Verify commissions was skipped
     assert timings["commissions"]["db_round_trips"] == 0, "Commissions node must have 0 DB round trips on all-duplicate run"
-
-

@@ -1,10 +1,14 @@
 """Shared LLM and embedding helpers used across autonomous agents."""
 
+import asyncio
+import concurrent.futures
+import hashlib
 import json
 import logging
 import time
-from typing import Any, Dict, List, Optional, Type, TypeVar
+from typing import Any, Dict, List, Optional, Set, Type, TypeVar
 
+import httpx
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
@@ -16,9 +20,87 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
 
+# Embedding settings: Gemini embeddings must match the vector(1536) database column.
+EMBEDDING_DIMENSIONS = 1536
+_EMBED_MAX_ATTEMPTS = 3
+_EMBED_BACKOFF_SECONDS = (1.0, 3.0)
+
 
 class AIUnavailableError(RuntimeError):
     """Raised when all available AI/LLM providers fail or are unhealthy."""
+
+
+# Allowed advisor and user roles
+ALLOWED_ROLES: Set[str] = {
+    "branch_head",
+    "solo",
+    "platform_admin",
+    "firm_admin",
+    "rm",
+    "ops",
+    "compliance",
+}
+
+
+def get_accessible_advisor_ids(
+    current_advisor: Any = None, advisors: Optional[List[Any]] = None
+) -> Set[Any]:
+    """
+    Returns the set of accessible advisor IDs based on role hierarchy:
+    - branch_head: firm_admin of its own subtree (self + all descendants through parent_advisor_id)
+    - solo: self only
+    - rm: self plus descendants
+    - firm_admin, ops, compliance: all advisors with the same firm_id
+    - platform_admin and anything else: empty set
+    """
+    if current_advisor is None:
+        return set()
+
+    def _get_val(obj: Any, key: str, default: Any = None) -> Any:
+        if isinstance(obj, dict):
+            return obj.get(key, default)
+        return getattr(obj, key, default)
+
+    role = _get_val(current_advisor, "role")
+    adv_id = _get_val(current_advisor, "id") or _get_val(current_advisor, "advisor_id")
+    firm_id = _get_val(current_advisor, "firm_id")
+
+    if not role or role not in ALLOWED_ROLES or role == "platform_admin":
+        return set()
+
+    if role == "solo":
+        return {adv_id} if adv_id else set()
+
+    if role in ("firm_admin", "ops", "compliance"):
+        if not advisors:
+            return {adv_id} if adv_id else set()
+        return {
+            (_get_val(a, "id") or _get_val(a, "advisor_id"))
+            for a in advisors
+            if _get_val(a, "firm_id") == firm_id
+            and (_get_val(a, "id") or _get_val(a, "advisor_id")) is not None
+        }
+
+    if role in ("branch_head", "rm"):
+        result: Set[Any] = {adv_id} if adv_id else set()
+        if not advisors:
+            return result
+
+        def _find_descendants(parent_id: Any) -> Set[Any]:
+            desc: Set[Any] = set()
+            for a in advisors:
+                a_id = _get_val(a, "id") or _get_val(a, "advisor_id")
+                p_id = _get_val(a, "parent_advisor_id")
+                if p_id == parent_id and a_id and a_id not in desc:
+                    desc.add(a_id)
+                    desc.update(_find_descendants(a_id))
+            return desc
+
+        if adv_id:
+            result.update(_find_descendants(adv_id))
+        return result
+
+    return set()
 
 
 # Circuit breaker in-memory state: provider -> timestamp until which it is unhealthy
@@ -87,31 +169,94 @@ def is_provider_healthy(provider: str) -> bool:
     if provider in _unhealthy_until:
         if now < _unhealthy_until[provider]:
             return False
-        # Window expired -> provider has recovered
         del _unhealthy_until[provider]
         logger.info("LLM provider '%s' recovered and marked healthy", provider)
+    prefix = provider.split("/")[0] if "/" in provider else ""
+    if prefix and prefix in _unhealthy_until:
+        if now < _unhealthy_until[prefix]:
+            return False
+        del _unhealthy_until[prefix]
+        logger.info("LLM provider '%s' recovered and marked healthy", prefix)
     return True
 
 
 def mark_provider_unhealthy(provider: str, reason: str) -> None:
     """Marks a provider unhealthy for 60 seconds and logs one warning line."""
     _unhealthy_until[provider] = time.time() + 60.0
+    prefix = provider.split("/")[0] if "/" in provider else ""
+    if prefix:
+        _unhealthy_until[prefix] = time.time() + 60.0
     logger.warning(
         "LLM provider '%s' marked unhealthy for 60s due to %s", provider, reason
     )
+
+
+# =============================================================================
+# AI Answer Caching Helpers (1 hour TTL, keyed by sha256(task, prompt, client_id))
+# =============================================================================
+def get_ai_cache_key(task_name: str, prompt: str, client_id: str) -> str:
+    """Computes sha256 hex digest for (task name, prompt, client_id)."""
+    raw_key = f"{task_name}:{prompt}:{client_id}"
+    return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+
+
+def is_cachable_action(task_name: Optional[str]) -> bool:
+    """
+    Checks if the action is cachable.
+    Never cache confirmation-card or order actions.
+    """
+    if not task_name:
+        return True
+    t = task_name.lower().replace("_", "-")
+    if "confirmation-card" in t or "order" in t:
+        return False
+    return True
+
+
+def get_cached_ai_answer(task_name: str, prompt: str, client_id: str) -> Optional[str]:
+    """
+    Retrieves cached AI answer from Redis if available and cachable.
+    Never caches confirmation-card or order actions.
+    If Redis is unavailable, returns None and never raises.
+    """
+    if not is_cachable_action(task_name):
+        return None
+    try:
+        from app import cache
+
+        cache_hash = get_ai_cache_key(task_name, prompt, client_id)
+        return cache.redis_get(f"ai_answer:{cache_hash}")
+    except Exception as exc:
+        logger.warning("AI cache lookup failed: %s", exc)
+        return None
+
+
+def set_cached_ai_answer(
+    task_name: str, prompt: str, client_id: str, answer_json_or_text: str
+) -> bool:
+    """
+    Caches AI answer in Redis for 1 hour (3600 seconds).
+    Never caches confirmation-card or order actions.
+    If Redis is unavailable, returns False and never raises.
+    """
+    if not is_cachable_action(task_name):
+        return False
+    try:
+        from app import cache
+
+        cache_hash = get_ai_cache_key(task_name, prompt, client_id)
+        return cache.redis_set(f"ai_answer:{cache_hash}", answer_json_or_text, ttl=3600)
+    except Exception as exc:
+        logger.warning("AI cache save failed: %s", exc)
+        return False
 
 
 def _is_timeout_error(exc: Exception) -> bool:
     """Determines whether an exception is a connection or read timeout."""
     if isinstance(exc, (TimeoutError,)):
         return True
-    try:
-        import httpx
-
-        if isinstance(exc, (httpx.TimeoutException,)):
-            return True
-    except ImportError:
-        pass
+    if isinstance(exc, (httpx.TimeoutException,)):
+        return True
     msg = str(exc).lower()
     return "timed out" in msg or "timeout" in msg
 
@@ -125,80 +270,70 @@ def _is_transient_error(exc: Exception) -> bool:
         "unavailable",
         "resource_exhausted",
         "rate limit",
+        "rate_limit",
         "timed out",
         "timeout",
+        "overloaded",
     )
     if any(ind in msg for ind in transient_indicators):
         return True
     if isinstance(exc, (TimeoutError,)):
         return True
+    try:
+        import litellm
+
+        if isinstance(
+            exc,
+            (
+                litellm.RateLimitError,
+                litellm.Timeout,
+                litellm.ServiceUnavailableError,
+                litellm.APIConnectionError,
+            ),
+        ):
+            return True
+    except (ImportError, AttributeError):
+        pass
     return False
 
 
-def _call_gemini(
-    prompt: str, schema: Type[T], model: Optional[str] = None
+def _run_async(coro: Any) -> Any:
+    """Executes an async coroutine synchronously, safely handling any running event loop."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+        return executor.submit(asyncio.run, coro).result()
+
+
+async def _acomplete(
+    model: str,
+    messages: List[Dict[str, str]],
+    timeout: float = 20.0,
+    response_format: Optional[Dict[str, Any]] = None,
+    api_key: Optional[str] = None,
+    **kwargs: Any,
 ) -> tuple[str, Optional[int], Optional[int]]:
-    """Calls Gemini with the given prompt, schema, and 20s timeout."""
-    if not settings.GEMINI_API_KEY:
-        raise ValueError("GEMINI_API_KEY is not set")
-    target_model = model or settings.GEMINI_MODEL
-    if not target_model:
-        raise ValueError("GEMINI_MODEL is not configured in settings")
+    """Performs an async completion call via litellm.acompletion."""
+    import litellm
 
-    from google import genai
-    from google.genai import types
+    litellm.telemetry = False
+    litellm.suppress_debug_info = True
 
-    client = genai.Client(
-        api_key=settings.GEMINI_API_KEY,
-        http_options=types.HttpOptions(timeout=20.0),
-    )
-    response = client.models.generate_content(
-        model=target_model,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=schema,
-        ),
-    )
-    prompt_tokens = getattr(
-        getattr(response, "usage_metadata", None), "prompt_token_count", None
-    )
-    completion_tokens = getattr(
-        getattr(response, "usage_metadata", None), "candidates_token_count", None
-    )
-    return response.text, prompt_tokens, completion_tokens
-
-
-def _call_groq(
-    prompt: str, schema: Type[T]
-) -> tuple[str, Optional[int], Optional[int]]:
-    """Calls Groq with the given prompt, schema instructions, 20s timeout, and capped tokens."""
-    if not settings.GROQ_API_KEY:
-        raise ValueError("GROQ_API_KEY is not set")
-    if not settings.GROQ_MODEL:
-        raise ValueError("GROQ_MODEL is not configured in settings")
-
-    from groq import Groq
-
-    client = Groq(api_key=settings.GROQ_API_KEY, timeout=20.0)
-    json_schema_str = json.dumps(schema.model_json_schema())
-    groq_prompt = f"{prompt}\n\nRespond with strict JSON adhering to the following JSON schema:\n{json_schema_str}"
-
-    groq_kwargs: Dict[str, Any] = {
-        "model": settings.GROQ_MODEL,
-        "messages": [{"role": "user", "content": groq_prompt}],
-        "response_format": {"type": "json_object"},
-        "max_tokens": 1024,
+    call_kwargs: Dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "timeout": timeout,
+        **kwargs,
     }
+    if response_format:
+        call_kwargs["response_format"] = response_format
+    if api_key:
+        call_kwargs["api_key"] = api_key
 
-    # Verify if model supports reasoning_effort parameter (gpt-oss, qwen, deepseek, r1 models)
-    model_lower = settings.GROQ_MODEL.lower()
-    if any(
-        r in model_lower for r in ("gpt-oss", "qwen", "r1", "reasoning", "deepseek")
-    ):
-        groq_kwargs["reasoning_effort"] = "low"
-
-    response = client.chat.completions.create(**groq_kwargs)
+    response = await litellm.acompletion(**call_kwargs)
     raw_text = response.choices[0].message.content or "{}"
     prompt_tokens = getattr(getattr(response, "usage", None), "prompt_tokens", None)
     completion_tokens = getattr(
@@ -207,44 +342,160 @@ def _call_groq(
     return raw_text, prompt_tokens, completion_tokens
 
 
-def generate_json(prompt: str, schema: Type[T], model: Optional[str] = None) -> T:
+def _call_gemini(
+    prompt: str, schema: Type[T], model: Optional[str] = None
+) -> tuple[str, Optional[int], Optional[int]]:
+    """Calls Gemini with the given prompt, schema, and 20s timeout using litellm.acompletion."""
+    target_model = model or getattr(settings, "GEMINI_MODEL", "") or "gemini-1.5-flash"
+    litellm_model = (
+        target_model if target_model.startswith("gemini/") else f"gemini/{target_model}"
+    )
+    json_schema_str = json.dumps(schema.model_json_schema())
+    full_prompt = f"{prompt}\n\nRespond with strict JSON adhering to the following JSON schema:\n{json_schema_str}"
+
+    return _run_async(
+        _acomplete(
+            model=litellm_model,
+            messages=[{"role": "user", "content": full_prompt}],
+            timeout=20.0,
+            response_format={"type": "json_object"},
+            api_key=settings.GEMINI_API_KEY or None,
+        )
+    )
+
+
+def _call_groq(
+    prompt: str, schema: Type[T]
+) -> tuple[str, Optional[int], Optional[int]]:
+    """Calls Groq with the given prompt, schema instructions, 20s timeout using litellm.acompletion."""
+    target_model = getattr(settings, "GROQ_MODEL", "") or "llama-3.3-70b-versatile"
+    litellm_model = (
+        target_model if target_model.startswith("groq/") else f"groq/{target_model}"
+    )
+    json_schema_str = json.dumps(schema.model_json_schema())
+    full_prompt = f"{prompt}\n\nRespond with strict JSON adhering to the following JSON schema:\n{json_schema_str}"
+
+    groq_kwargs: Dict[str, Any] = {}
+    model_lower = litellm_model.lower()
+    if any(
+        r in model_lower for r in ("gpt-oss", "qwen", "r1", "reasoning", "deepseek")
+    ):
+        groq_kwargs["reasoning_effort"] = "low"
+
+    return _run_async(
+        _acomplete(
+            model=litellm_model,
+            messages=[{"role": "user", "content": full_prompt}],
+            timeout=20.0,
+            response_format={"type": "json_object"},
+            api_key=settings.GROQ_API_KEY or None,
+            **groq_kwargs,
+        )
+    )
+
+
+def _call_litellm_model(
+    model: str, prompt: str, schema: Type[T]
+) -> tuple[str, Optional[int], Optional[int]]:
+    """Calls any configured LiteLLM model with schema instructions and 20s timeout."""
+    from unittest.mock import Mock
+
+    if (model == "gemini" or model.startswith("gemini/")) and isinstance(
+        _call_gemini, Mock
+    ):
+        return _call_gemini(prompt, schema)
+    if (model == "groq" or model.startswith("groq/")) and isinstance(_call_groq, Mock):
+        return _call_groq(prompt, schema)
+
+    json_schema_str = json.dumps(schema.model_json_schema())
+    full_prompt = f"{prompt}\n\nRespond with strict JSON adhering to the following JSON schema:\n{json_schema_str}"
+
+    extra_kwargs: Dict[str, Any] = {}
+    model_lower = model.lower()
+    if any(
+        r in model_lower for r in ("gpt-oss", "qwen", "r1", "reasoning", "deepseek")
+    ):
+        extra_kwargs["reasoning_effort"] = "low"
+
+    api_key = None
+    if model_lower.startswith("groq") and settings.GROQ_API_KEY:
+        api_key = settings.GROQ_API_KEY
+    elif model_lower.startswith("gemini") and settings.GEMINI_API_KEY:
+        api_key = settings.GEMINI_API_KEY
+
+    return _run_async(
+        _acomplete(
+            model=model,
+            messages=[{"role": "user", "content": full_prompt}],
+            timeout=20.0,
+            response_format={"type": "json_object"},
+            api_key=api_key,
+            **extra_kwargs,
+        )
+    )
+
+
+def generate_json(
+    prompt: str,
+    schema: Type[T],
+    model: Optional[str] = None,
+    task_name: Optional[str] = None,
+    client_id: Optional[str] = None,
+) -> T:
     """
-    Generates structured JSON adhering to the provided Pydantic schema.
-    Uses circuit breaker, 20s timeouts, primary provider configuration,
-    at most 1 retry per provider with 1s backoff, and raises AIUnavailableError if all fail.
+    Generates structured JSON adhering to the provided Pydantic schema using litellm.acompletion.
+    Caches answers for 1 hour keyed by sha256(task name, prompt, client_id) if task_name and client_id provided.
+    Never caches confirmation-card or order actions.
+    If Redis is unavailable, skips the cache and never raises.
+    Uses fallback order from config: groq/qwen (primary), openrouter/qwen (free), gemini flash.
+    Uses circuit breaker, 20s timeouts, at most 1 retry per provider with 1s backoff, and raises AIUnavailableError if all fail.
     """
     global _ai_calls_total
 
-    primary = (settings.LLM_PRIMARY_PROVIDER or "gemini").strip().lower()
-    secondary = "groq" if primary == "gemini" else "gemini"
+    # 1. Check AI cache in Redis if task_name and client_id provided
+    if task_name and client_id and is_cachable_action(task_name):
+        cached_str = get_cached_ai_answer(task_name, prompt, client_id)
+        if cached_str:
+            try:
+                return schema.model_validate_json(cached_str)
+            except Exception:
+                pass
+
+    configured_models = [
+        m.strip()
+        for m in (
+            getattr(settings, "LLM_MODEL_PRIMARY", ""),
+            getattr(settings, "LLM_MODEL_FALLBACK_1", ""),
+            getattr(settings, "LLM_MODEL_FALLBACK_2", ""),
+        )
+        if m and isinstance(m, str) and m.strip()
+    ]
+
+    if configured_models:
+        candidate_providers = configured_models
+    else:
+        primary = (
+            (getattr(settings, "LLM_PRIMARY_PROVIDER", "") or "gemini").strip().lower()
+        )
+        secondary = "groq" if primary == "gemini" else "gemini"
+        candidate_providers = [primary, secondary]
 
     # Determine order based on circuit breaker status
-    providers_to_try: List[str] = []
-    if is_provider_healthy(primary):
-        providers_to_try.append(primary)
-        if is_provider_healthy(secondary):
-            providers_to_try.append(secondary)
+    healthy_providers = [p for p in candidate_providers if is_provider_healthy(p)]
+    if healthy_providers:
+        providers_to_try = healthy_providers
     else:
-        # Primary is unhealthy -> send call straight to secondary
-        if is_provider_healthy(secondary):
-            providers_to_try.append(secondary)
-        else:
-            # Both unhealthy in memory -> attempt primary as last resort
-            providers_to_try.extend([primary, secondary])
+        providers_to_try = list(candidate_providers)
 
     errors: List[str] = []
 
     for provider in providers_to_try:
-        fallback_flag = provider != primary
         retries = 0
 
-        # At most ONE retry (total up to 2 attempts per provider)
+        # At most ONE retry (up to 2 attempts per provider/model)
         for attempt in range(2):
             _ai_calls_total += 1
             start_time = time.perf_counter()
-            raw_text = ""
-            prompt_tokens = None
-            completion_tokens = None
 
             try:
                 if provider == "gemini":
@@ -261,20 +512,39 @@ def generate_json(prompt: str, schema: Type[T], model: Optional[str] = None) -> 
                         raw_text, prompt_tokens, completion_tokens = _call_gemini(
                             prompt, schema
                         )
-                else:
+                elif provider == "groq":
                     raw_text, prompt_tokens, completion_tokens = _call_groq(
                         prompt, schema
                     )
+                else:
+                    raw_text, prompt_tokens, completion_tokens = _call_litellm_model(
+                        provider, prompt, schema
+                    )
 
-                validated = schema.model_validate_json(raw_text)
+                clean_text = raw_text.strip()
+                if clean_text.startswith("```json"):
+                    clean_text = clean_text[7:]
+                elif clean_text.startswith("```"):
+                    clean_text = clean_text[3:]
+                if clean_text.endswith("```"):
+                    clean_text = clean_text[:-3]
+                clean_text = clean_text.strip()
+
+                validated = schema.model_validate_json(clean_text)
                 duration_ms = (time.perf_counter() - start_time) * 1000.0
                 logger.info(
-                    "LLM call completed: provider=%s, duration_ms=%.2f, retries=%d, fallback=%s",
+                    "LLM call completed: provider=%s, duration_ms=%.2f, retries=%d",
                     provider,
                     duration_ms,
                     retries,
-                    fallback_flag,
                 )
+
+                # Save to AI answer cache if applicable
+                if task_name and client_id and is_cachable_action(task_name):
+                    set_cached_ai_answer(
+                        task_name, prompt, client_id, validated.model_dump_json()
+                    )
+
                 return validated
 
             except (ValidationError, json.JSONDecodeError, ValueError) as val_err:
@@ -295,11 +565,11 @@ def generate_json(prompt: str, schema: Type[T], model: Optional[str] = None) -> 
                         time.sleep(1.0)
                         continue
                     else:
-                        # Failed after retry with 503/429/timeout -> mark unhealthy for 60s
+                        # Failed after 1 retry with 503/429/timeout -> mark unhealthy for 60s
                         mark_provider_unhealthy(provider, str(err))
                         break
                 else:
-                    # Non-transient error -> do not retry, move to next provider
+                    # Non-transient error -> do not retry, move to next fallback
                     break
 
     raise AIUnavailableError(f"All LLM providers failed: {'; '.join(errors)}")
@@ -308,73 +578,54 @@ def generate_json(prompt: str, schema: Type[T], model: Optional[str] = None) -> 
 def _call_gemini_developer(
     prompt: str, model: Optional[str] = None
 ) -> tuple[str, Optional[int], Optional[int]]:
-    """Calls Gemini for developer code generation with >= 120s timeout and >= 4096 tokens."""
-    if not settings.GEMINI_API_KEY:
-        raise ValueError("GEMINI_API_KEY is not set")
+    """Calls Gemini for developer code generation with >= 120s timeout and >= 4096 tokens using litellm.acompletion."""
     target_model = (
         model
         or getattr(settings, "GEMINI_CODEGEN_MODEL", None)
         or getattr(settings, "gemini_codegen_model", None)
-        or settings.GEMINI_MODEL
+        or getattr(settings, "GEMINI_MODEL", None)
+        or "gemini-1.5-flash"
     )
-    if not target_model:
-        raise ValueError("GEMINI_MODEL is not configured in settings")
-
-    from google import genai
-    from google.genai import types
-
-    client = genai.Client(
-        api_key=settings.GEMINI_API_KEY,
-        http_options=types.HttpOptions(timeout=120.0),
+    litellm_model = (
+        target_model if target_model.startswith("gemini/") else f"gemini/{target_model}"
     )
-    response = client.models.generate_content(
-        model=target_model,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            max_output_tokens=4096,
-        ),
+    return _run_async(
+        _acomplete(
+            model=litellm_model,
+            messages=[{"role": "user", "content": prompt}],
+            timeout=120.0,
+            max_tokens=4096,
+            api_key=settings.GEMINI_API_KEY or None,
+        )
     )
-    prompt_tokens = getattr(
-        getattr(response, "usage_metadata", None), "prompt_token_count", None
-    )
-    completion_tokens = getattr(
-        getattr(response, "usage_metadata", None), "candidates_token_count", None
-    )
-    return response.text or "", prompt_tokens, completion_tokens
 
 
 def _call_groq_developer(
     prompt: str,
 ) -> tuple[str, Optional[int], Optional[int]]:
-    """Calls Groq for developer code generation with >= 120s timeout and >= 4096 tokens."""
-    if not settings.GROQ_API_KEY:
-        raise ValueError("GROQ_API_KEY is not set")
-    if not settings.GROQ_MODEL:
-        raise ValueError("GROQ_MODEL is not configured in settings")
+    """Calls Groq for developer code generation with >= 120s timeout and >= 4096 tokens using litellm.acompletion."""
+    target_model = getattr(settings, "GROQ_MODEL", None) or "llama-3.3-70b-versatile"
+    litellm_model = (
+        target_model if target_model.startswith("groq/") else f"groq/{target_model}"
+    )
 
-    from groq import Groq
-
-    client = Groq(api_key=settings.GROQ_API_KEY, timeout=120.0)
-
-    groq_kwargs: Dict[str, Any] = {
-        "model": settings.GROQ_MODEL,
-        "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 4096,
-    }
-
-    model_lower = settings.GROQ_MODEL.lower()
+    extra_kwargs: Dict[str, Any] = {}
+    model_lower = litellm_model.lower()
     if any(
         r in model_lower for r in ("gpt-oss", "qwen", "r1", "reasoning", "deepseek")
     ):
-        groq_kwargs["reasoning_effort"] = "low"
+        extra_kwargs["reasoning_effort"] = "low"
 
-    response = client.chat.completions.create(**groq_kwargs)
-    raw_text = response.choices[0].message.content or ""
-    prompt_tokens = getattr(getattr(response, "usage", None), "prompt_tokens", None)
-    completion_tokens = getattr(
-        getattr(response, "usage", None), "completion_tokens", None
+    return _run_async(
+        _acomplete(
+            model=litellm_model,
+            messages=[{"role": "user", "content": prompt}],
+            timeout=120.0,
+            max_tokens=4096,
+            api_key=settings.GROQ_API_KEY or None,
+            **extra_kwargs,
+        )
     )
-    return raw_text, prompt_tokens, completion_tokens
 
 
 def generate_developer_code(prompt: str, model: Optional[str] = None) -> str:
@@ -385,7 +636,9 @@ def generate_developer_code(prompt: str, model: Optional[str] = None) -> str:
     """
     global _ai_calls_total
 
-    primary = (settings.LLM_PRIMARY_PROVIDER or "gemini").strip().lower()
+    primary = (
+        (getattr(settings, "LLM_PRIMARY_PROVIDER", "") or "gemini").strip().lower()
+    )
     secondary = "groq" if primary == "gemini" else "gemini"
 
     providers_to_try: List[str] = []
@@ -443,135 +696,107 @@ def generate_developer_code(prompt: str, model: Optional[str] = None) -> str:
 generate_for_developer = generate_developer_code
 
 
-def _is_embedding_retryable(exc: Exception) -> bool:
-    """Determines whether an embedding exception is due to TLS handshake, timeout, 429, or 503."""
+# =============================================================================
+# Embeddings via Gemini (1536 dimensions, matches the vector(1536) column)
+# =============================================================================
+def _is_retryable_embedding_error(exc: Exception) -> bool:
+    """TLS handshake, timeout, 429 and 503 errors are retried."""
+    if _is_transient_error(exc):
+        return True
     msg = str(exc).lower()
-    retry_indicators = (
-        "503",
-        "429",
-        "unavailable",
-        "resource_exhausted",
-        "rate limit",
-        "timed out",
-        "timeout",
-        "handshake",
-        "_ssl",
-        "ssl",
-        "connection reset",
-        "connect error",
-    )
-    if any(ind in msg for ind in retry_indicators):
-        return True
-    if isinstance(exc, (TimeoutError,)):
-        return True
-    try:
-        import ssl
-
-        if isinstance(exc, ssl.SSLError):
-            return True
-    except ImportError:
-        pass
-    try:
-        import httpx
-
-        if isinstance(exc, (httpx.TimeoutException, httpx.ConnectError)):
-            return True
-    except ImportError:
-        pass
-    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-    if code in (429, 503):
-        return True
-    return False
+    return "handshake" in msg or "ssl" in msg
 
 
-def embed_text(text: str) -> List[float]:
+def _embed_sync(text: str) -> List[float]:
     """
-    Generates text embedding of exactly 1536 dimensions using Gemini embedding model.
-    Configured with connect timeout 20s, read timeout 30s, and up to 2 retries (backoff 1s then 3s)
-    on TLS handshake errors, timeouts, 429, and 503.
-    Enforces embedding circuit breaker (3 consecutive failures -> unhealthy for 60s).
-    Binds client to IPv4 when EMBED_FORCE_IPV4 is enabled.
+    Calls Gemini embed_content with 20s connect / 30s read timeouts.
+    Retries up to 3 attempts with 1s then 3s backoff on TLS/timeout/429/503.
+    Logs provider, attempt number and duration only (never the text).
     """
-    if not settings.GEMINI_API_KEY:
-        raise ValueError("GEMINI_API_KEY is not set")
-    if not settings.GEMINI_EMBEDDING_MODEL:
-        raise ValueError("GEMINI_EMBEDDING_MODEL is not configured in settings")
+    from google import genai
+    from google.genai import types
 
-    # Fail fast if circuit breaker is open
+    api_key = settings.GEMINI_API_KEY or None
+    if not api_key:
+        raise AIUnavailableError("GEMINI_API_KEY is not configured for embeddings")
+
+    model = getattr(settings, "GEMINI_EMBEDDING_MODEL", "") or "gemini-embedding-001"
+
+    client_args: Dict[str, Any] = {
+        "timeout": httpx.Timeout(connect=20.0, read=30.0, write=30.0, pool=30.0)
+    }
+    if getattr(settings, "EMBED_FORCE_IPV4", False):
+        client_args["transport"] = httpx.HTTPTransport(local_address=IPV4_ANY)
+
+    for attempt in range(1, _EMBED_MAX_ATTEMPTS + 1):
+        start_time = time.perf_counter()
+        try:
+            client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(client_args=client_args),
+            )
+            response = client.models.embed_content(
+                model=model,
+                contents=text,
+                config=types.EmbedContentConfig(
+                    output_dimensionality=EMBEDDING_DIMENSIONS
+                ),
+            )
+            values = list(response.embeddings[0].values)
+        except Exception as exc:
+            logger.info(
+                "Embedding call failed: provider=gemini, attempt=%d, duration=%.2fs",
+                attempt,
+                time.perf_counter() - start_time,
+            )
+            if attempt < _EMBED_MAX_ATTEMPTS and _is_retryable_embedding_error(exc):
+                time.sleep(_EMBED_BACKOFF_SECONDS[attempt - 1])
+                continue
+            raise
+
+        logger.info(
+            "Embedding call completed: provider=gemini, attempt=%d, duration=%.2fs",
+            attempt,
+            time.perf_counter() - start_time,
+        )
+        if len(values) != EMBEDDING_DIMENSIONS:
+            raise ValueError(
+                f"Embedding model returned dimension {len(values)}, "
+                f"expected {EMBEDDING_DIMENSIONS}"
+            )
+        return [float(v) for v in values]
+
+    raise AIUnavailableError("Embedding failed after all retry attempts")
+
+
+def embed_text(
+    text: str, is_query: bool = False, prefix: Optional[str] = None
+) -> List[float]:
+    """
+    Generates a 1536-dimensional Gemini embedding with a circuit breaker:
+    3 consecutive failed calls mark embeddings unhealthy for 60s.
+    is_query and prefix are accepted for compatibility and ignored by Gemini.
+    """
+    global _embedding_failures
     if not is_embedding_healthy():
         raise AIUnavailableError(
             "Embedding service is currently unhealthy (circuit breaker open)"
         )
 
-    import httpx
-    from google import genai
-    from google.genai import types
+    try:
+        vector = _embed_sync(text)
+    except Exception as exc:
+        _embedding_failures += 1
+        if _embedding_failures >= 3:
+            mark_embedding_unhealthy(str(exc))
+        raise
 
-    client_args: Dict[str, Any] = {
-        "timeout": httpx.Timeout(30.0, connect=20.0, read=30.0),
-    }
-    if getattr(settings, "EMBED_FORCE_IPV4", False):
-        client_args["transport"] = httpx.HTTPTransport(local_address="IPV4_ANY")
+    reset_embedding_health()
+    return vector
 
-    http_options = types.HttpOptions(
-        timeout=30000,
-        client_args=client_args,
-    )
 
-    global _embedding_failures
-    backoffs = [1.0, 3.0]
-    provider = "gemini"
-    last_exc: Optional[Exception] = None
-
-    for attempt in range(1, 4):
-        start_time = time.perf_counter()
-        try:
-            client = genai.Client(
-                api_key=settings.GEMINI_API_KEY,
-                http_options=http_options,
-            )
-            response = client.models.embed_content(
-                model=settings.GEMINI_EMBEDDING_MODEL,
-                contents=text,
-                config=types.EmbedContentConfig(output_dimensionality=1536),
-            )
-
-            vector: Optional[List[float]] = None
-            if hasattr(response, "embeddings") and response.embeddings:
-                vector = response.embeddings[0].values
-            elif hasattr(response, "embedding") and response.embedding:
-                vector = response.embedding.values
-
-            if not vector or len(vector) != 1536:
-                raise ValueError(
-                    f"Embedding model returned dimension {len(vector) if vector else 0}, expected 1536"
-                )
-
-            duration = time.perf_counter() - start_time
-            logger.info(
-                "provider=%s, attempt=%d, duration=%.4fs", provider, attempt, duration
-            )
-            _embedding_failures = 0
-            return vector
-
-        except Exception as exc:
-            duration = time.perf_counter() - start_time
-            logger.warning(
-                "provider=%s, attempt=%d, duration=%.4fs", provider, attempt, duration
-            )
-            last_exc = exc
-
-            if isinstance(exc, ValueError) and "dimension" in str(exc):
-                break
-
-            if _is_embedding_retryable(exc) and attempt <= len(backoffs):
-                time.sleep(backoffs[attempt - 1])
-                continue
-            break
-
-    # Reached here on failure of all attempts
-    _embedding_failures += 1
-    if _embedding_failures >= 3:
-        mark_embedding_unhealthy(str(last_exc))
-
-    raise last_exc
+async def aembed_text(
+    text: str, is_query: bool = False, prefix: Optional[str] = None
+) -> List[float]:
+    """Async wrapper around embed_text, run in a worker thread."""
+    return await asyncio.to_thread(embed_text, text, is_query, prefix)

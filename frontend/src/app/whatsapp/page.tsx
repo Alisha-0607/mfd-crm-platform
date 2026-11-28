@@ -145,11 +145,12 @@ export default function WhatsAppPage() {
     setInlineError(null);
 
     try {
-      const res = await api.post<WhatsAppSimulateResponse>("/v1/whatsapp/simulate", {
+      const res = await api.post<WhatsAppSimulateResponse>("/v1/agents/whatsapp/simulate", {
+        from_number: selectedClient.mobile_number || "919000000001",
         client_id: selectedClient.client_id,
-        message: text,
-        message_type: messageType,
-        button_id: buttonId,
+        text: text,
+        msg_type: messageType,
+        interactive_id: buttonId,
       });
 
       const simulatedReplies: WhatsAppMessage[] = Array.isArray(res.replies) && res.replies.length > 0

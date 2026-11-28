@@ -28,6 +28,7 @@ from agents.orchestrator import (
     run_scheduled_jobs,
 )
 from agents.whatsapp.graph import run_whatsapp_agent as execute_whatsapp_agent
+from app.agent_run_helper import record_agent_run
 from app.config import settings
 from app.db import supabase
 from app import cache
@@ -84,11 +85,22 @@ async def run_auditor_agent(
     try:
         file_bytes = await file.read()
         file_name = file.filename or "uploaded_rta_feed.csv"
-        summary = run_auditor(
-            advisor_id=advisor_id, file_name=file_name, file_bytes=file_bytes
-        )
-        cache.invalidate_all_for_advisor(advisor_id)
-        return summary
+        with record_agent_run(
+            agent_name="AgentAuditor",
+            advisor_id=advisor_id,
+            input_summary={"file_name": file_name, "file_size_bytes": len(file_bytes)},
+        ) as tracker:
+            summary = run_auditor(
+                advisor_id=advisor_id, file_name=file_name, file_bytes=file_bytes
+            )
+            cache.invalidate_all_for_advisor(advisor_id)
+            res_dict = (
+                summary.model_dump()
+                if hasattr(summary, "model_dump")
+                else (summary if isinstance(summary, dict) else {})
+            )
+            tracker.complete(result_summary=res_dict)
+            return summary
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -112,7 +124,7 @@ async def run_crm_agent_endpoint(
 ):
     """
     Trigger AgentCRM on a client conversation (raw text or recorded audio).
-    Extracts structured memory, generates 1536d semantic embeddings, and identifies draft opportunities.
+    Extracts structured memory, generates semantic embeddings, and identifies draft opportunities.
     """
     # 1. Require either text or audio file (not both, not neither)
     clean_text = (text or "").strip()
@@ -155,14 +167,25 @@ async def run_crm_agent_endpoint(
 
     # 3. Execute LangGraph CRM Agent
     try:
-        final_state = run_crm_agent(
+        with record_agent_run(
+            agent_name="AgentCRM",
             advisor_id=advisor_id,
-            client_id=str(client_id),
-            channel_source=channel,
-            raw_text=clean_text if clean_text else None,
-            audio_bytes=audio_bytes,
-            audio_filename=audio_filename,
-        )
+            input_summary={"client_id": str(client_id), "channel": channel},
+        ) as tracker:
+            final_state = run_crm_agent(
+                advisor_id=advisor_id,
+                client_id=str(client_id),
+                channel_source=channel,
+                raw_text=clean_text if clean_text else None,
+                audio_bytes=audio_bytes,
+                audio_filename=audio_filename,
+            )
+            tracker.complete(
+                result_summary={
+                    "interaction_id": final_state.get("interaction_id"),
+                    "opportunities_count": len(final_state.get("opportunities") or []),
+                }
+            )
     except Exception as exc:
         logger.error("AgentCRM workflow failed: %s", exc, exc_info=True)
         raise HTTPException(
@@ -213,7 +236,7 @@ async def backfill_crm_embeddings(
     advisor_id: str = Depends(verify_api_key),
 ):
     """
-    Backfills 1536d semantic embeddings for any interactions belonging to this advisor's clients
+    Backfills semantic embeddings for any interactions belonging to this advisor's clients
     where embedding_vector is currently null.
     Processes in small batches with rate-limit pacing.
     Stops batch early if embeddings are unhealthy.
@@ -556,18 +579,24 @@ def _to_serializable_str(val: Any) -> Optional[str]:
 
 
 class WhatsAppSimulateRequest(BaseModel):
-    from_number: str = Field(
-        ..., description="Sender WhatsApp mobile number with country code"
+    from_number: Optional[str] = Field(
+        None, description="Sender WhatsApp mobile number with country code"
     )
+    client_id: Optional[str] = Field(None, description="Client profile UUID")
     text: Optional[str] = Field(None, description="Inbound text message body")
+    message: Optional[str] = Field(None, description="Alias for text")
     msg_type: Optional[str] = Field(
         "text",
         description="Message type: text, audio, image, document, interactive",
     )
+    message_type: Optional[str] = Field(None, description="Alias for msg_type")
     media_id: Optional[str] = Field(None, description="Optional Meta media ID")
     interactive_id: Optional[str] = Field(
         None, description="Optional interactive button reply ID"
     )
+    button_id: Optional[str] = Field(None, description="Alias for interactive_id")
+
+    model_config = {"extra": "allow"}
 
 
 class WhatsAppSimulateReply(BaseModel):
@@ -591,6 +620,31 @@ class WhatsAppSimulateResponse(BaseModel):
     model_config = {"extra": "allow"}
 
 
+def _resolve_whatsapp_sender(
+    payload: WhatsAppSimulateRequest,
+) -> tuple[str, str, str, Optional[str]]:
+    """Resolves phone number, message text, message type, and button id from request."""
+    from_num = payload.from_number
+    if not from_num and payload.client_id:
+        try:
+            c_res = (
+                supabase.table("client_profiles")
+                .select("mobile_number")
+                .eq("client_id", str(payload.client_id))
+                .limit(1)
+                .execute()
+            )
+            if c_res.data:
+                from_num = c_res.data[0].get("mobile_number")
+        except Exception:
+            pass
+    from_num = from_num or "919000000001"
+    raw_text = payload.text if payload.text is not None else (payload.message or "")
+    m_type = payload.msg_type or payload.message_type or "text"
+    btn_id = payload.interactive_id or payload.button_id
+    return from_num, raw_text, m_type, btn_id
+
+
 @router.post("/whatsapp/simulate", response_model=WhatsAppSimulateResponse)
 async def simulate_whatsapp_agent(
     payload: WhatsAppSimulateRequest,
@@ -601,26 +655,43 @@ async def simulate_whatsapp_agent(
     Executes intent routing, portfolio lookup, FIFO capital gains,
     or purchase state machine, and returns simulated replies directly.
     """
+    from_num, raw_text, m_type, btn_id = _resolve_whatsapp_sender(payload)
     try:
-        result = execute_whatsapp_agent(
-            from_number=payload.from_number,
-            raw_text=payload.text,
-            msg_type=payload.msg_type or "text",
-            media_id=payload.media_id,
-            interactive_id=payload.interactive_id,
-            is_simulation=True,
-        )
-        raw_replies = result.get("replies") or []
-        sanitized_replies = _sanitize_simulated_reply_item(raw_replies)
-        return WhatsAppSimulateResponse(
-            client_id=_to_serializable_str(result.get("client_id")),
-            advisor_id=_to_serializable_str(result.get("advisor_id")),
-            is_registered=bool(result.get("is_registered", False)),
-            intent=result.get("intent"),
-            status=str(result.get("status", "processed")),
-            response_text=str(result.get("response_text", "")),
-            replies=sanitized_replies,
-        )
+        with record_agent_run(
+            agent_name="AgentWhatsApp",
+            advisor_id=advisor_id,
+            input_summary={
+                "from_number": from_num,
+                "text": raw_text,
+                "simulation": True,
+            },
+        ) as tracker:
+            result = execute_whatsapp_agent(
+                from_number=from_num,
+                raw_text=raw_text,
+                msg_type=m_type,
+                media_id=payload.media_id,
+                interactive_id=btn_id,
+                is_simulation=True,
+            )
+            tracker.complete(
+                result_summary={
+                    "intent": result.get("intent"),
+                    "status": result.get("status"),
+                    "response_text": result.get("response_text"),
+                }
+            )
+            raw_replies = result.get("replies") or []
+            sanitized_replies = _sanitize_simulated_reply_item(raw_replies)
+            return WhatsAppSimulateResponse(
+                client_id=_to_serializable_str(result.get("client_id")),
+                advisor_id=_to_serializable_str(result.get("advisor_id")),
+                is_registered=bool(result.get("is_registered", False)),
+                intent=result.get("intent"),
+                status=str(result.get("status", "processed")),
+                response_text=str(result.get("response_text", "")),
+                replies=sanitized_replies,
+            )
     except Exception as exc:
         logger.exception("WhatsApp simulation failed: %s", exc)
         return JSONResponse(
@@ -640,24 +711,41 @@ async def run_whatsapp_agent_endpoint(
     """
     Trigger WhatsApp orchestrator agent directly for a given sender number and text.
     """
+    from_num, raw_text, m_type, btn_id = _resolve_whatsapp_sender(payload)
     try:
-        result = execute_whatsapp_agent(
-            from_number=payload.from_number,
-            raw_text=payload.text,
-            msg_type=payload.msg_type or "text",
-            media_id=payload.media_id,
-            interactive_id=payload.interactive_id,
-            is_simulation=False,
-        )
-        return WhatsAppSimulateResponse(
-            client_id=result.get("client_id"),
-            advisor_id=result.get("advisor_id"),
-            is_registered=result.get("is_registered", False),
-            intent=result.get("intent"),
-            status=result.get("status", "processed"),
-            response_text=result.get("response_text", ""),
-            replies=result.get("replies", []),
-        )
+        with record_agent_run(
+            agent_name="AgentWhatsApp",
+            advisor_id=advisor_id,
+            input_summary={
+                "from_number": from_num,
+                "text": raw_text,
+                "simulation": False,
+            },
+        ) as tracker:
+            result = execute_whatsapp_agent(
+                from_number=from_num,
+                raw_text=raw_text,
+                msg_type=m_type,
+                media_id=payload.media_id,
+                interactive_id=btn_id,
+                is_simulation=False,
+            )
+            tracker.complete(
+                result_summary={
+                    "intent": result.get("intent"),
+                    "status": result.get("status"),
+                    "response_text": result.get("response_text"),
+                }
+            )
+            return WhatsAppSimulateResponse(
+                client_id=result.get("client_id"),
+                advisor_id=result.get("advisor_id"),
+                is_registered=result.get("is_registered", False),
+                intent=result.get("intent"),
+                status=result.get("status", "processed"),
+                response_text=result.get("response_text", ""),
+                replies=result.get("replies", []),
+            )
     except Exception as exc:
         logger.error("WhatsApp agent execution failed: %s", exc)
         raise HTTPException(
@@ -699,47 +787,62 @@ async def run_orchestrator_agent(
         file_mime_type = file.content_type
 
     try:
-        final_state = run_orchestrator(
+        with record_agent_run(
+            agent_name="Orchestrator",
             advisor_id=advisor_id,
-            text=instruction_text,
-            file_bytes=file_bytes,
-            file_name=file_name,
-            file_mime_type=file_mime_type,
-        )
-
-        pending_conf = None
-        if final_state.get("pending_confirmation"):
-            raw_conf = final_state["pending_confirmation"]
-            pending_conf = PendingConfirmationObject(
-                action_id=raw_conf["action_id"],
-                action_type=raw_conf["action_type"],
-                status=raw_conf.get("status", "awaiting_confirmation"),
-                message=raw_conf.get("message", ""),
-                payload=raw_conf.get("payload", {}),
-                expires_at=raw_conf.get("expires_at"),
+            input_summary={
+                "instruction": instruction_text,
+                "has_file": file is not None,
+            },
+        ) as tracker:
+            final_state = run_orchestrator(
+                advisor_id=advisor_id,
+                text=instruction_text,
+                file_bytes=file_bytes,
+                file_name=file_name,
+                file_mime_type=file_mime_type,
             )
 
-        step_traces = [
-            StepTrace(
-                step=t["step"],
-                tool=t["tool"],
-                input_summary=t["input_summary"],
-                outcome=t["outcome"],
-                duration_ms=t["duration_ms"],
-            )
-            for t in final_state.get("step_traces", [])
-        ]
+            pending_conf = None
+            if final_state.get("pending_confirmation"):
+                raw_conf = final_state["pending_confirmation"]
+                pending_conf = PendingConfirmationObject(
+                    action_id=raw_conf["action_id"],
+                    action_type=raw_conf["action_type"],
+                    status=raw_conf.get("status", "awaiting_confirmation"),
+                    message=raw_conf.get("message", ""),
+                    payload=raw_conf.get("payload", {}),
+                    expires_at=raw_conf.get("expires_at"),
+                )
 
-        return OrchestratorRunResponse(
-            run_id=final_state["run_id"],
-            advisor_id=advisor_id,
-            status=final_state.get("status", "completed"),
-            final_output=final_state.get("final_output", ""),
-            step_count=final_state.get("step_count", 0),
-            step_traces=step_traces,
-            tool_results=final_state.get("tool_results", []),
-            pending_confirmation=pending_conf,
-        )
+            step_traces = [
+                StepTrace(
+                    step=t["step"],
+                    tool=t["tool"],
+                    input_summary=t["input_summary"],
+                    outcome=t["outcome"],
+                    duration_ms=t["duration_ms"],
+                )
+                for t in final_state.get("step_traces", [])
+            ]
+
+            tracker.complete(
+                result_summary={
+                    "final_output": final_state.get("final_output"),
+                    "step_count": final_state.get("step_count", 0),
+                }
+            )
+
+            return OrchestratorRunResponse(
+                run_id=final_state["run_id"],
+                advisor_id=advisor_id,
+                status=final_state.get("status", "completed"),
+                final_output=final_state.get("final_output", ""),
+                step_count=final_state.get("step_count", 0),
+                step_traces=step_traces,
+                tool_results=final_state.get("tool_results", []),
+                pending_confirmation=pending_conf,
+            )
     except Exception as exc:
         logger.error("Orchestrator execution error: %s", exc, exc_info=True)
         raise HTTPException(
@@ -834,7 +937,11 @@ def list_agent_runs(
             .limit(limit)
             .execute()
         )
-        return res.data or []
+        data = res.data or []
+        for row in data:
+            if not row.get("steps") and isinstance(row.get("result_summary"), dict):
+                row["steps"] = row["result_summary"].get("steps") or []
+        return data
     except Exception as exc:
         logger.error("Failed to list agent runs: %s", exc)
         raise HTTPException(

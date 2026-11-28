@@ -141,16 +141,22 @@ def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
             )
 
         def fetch_runs():
-            return (
+            runs_data = (
                 supabase.table("agent_runs")
-                .select("id, agent_name, status, started_at")
+                .select(
+                    "id, agent_name, status, started_at, finished_at, result_summary, input_summary"
+                )
                 .eq("advisor_id", advisor_id)
                 .order("started_at", desc=True)
-                .limit(10)
+                .limit(20)
                 .execute()
                 .data
                 or []
             )
+            for r in runs_data:
+                if not r.get("steps") and isinstance(r.get("result_summary"), dict):
+                    r["steps"] = r["result_summary"].get("steps") or []
+            return runs_data
 
         with ThreadPoolExecutor(max_workers=5) as executor:
             f_holdings = executor.submit(fetch_holdings)

@@ -6,6 +6,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.db import supabase
+from app.routers.agents import (
+    WhatsAppSimulateRequest,
+    WhatsAppSimulateResponse,
+    simulate_whatsapp_agent,
+)
 from app.security import verify_api_key
 
 logger = logging.getLogger(__name__)
@@ -138,3 +143,15 @@ def get_whatsapp_handoffs(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to retrieve handoffs: {str(exc)}",
         ) from exc
+
+
+@router.post("/simulate", response_model=WhatsAppSimulateResponse)
+async def simulate_whatsapp_route(
+    payload: WhatsAppSimulateRequest,
+    advisor_id: str = Depends(verify_api_key),
+):
+    """
+    Simulate full AgentWhatsApp pipeline directly from the WhatsApp router.
+    Resolves client mobile number, executes intent routing, and returns simulated replies.
+    """
+    return await simulate_whatsapp_agent(payload=payload, advisor_id=advisor_id)

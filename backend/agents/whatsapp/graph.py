@@ -92,7 +92,45 @@ def _is_advice_question(text: str) -> bool:
 
 
 # Greeting tokens for the final-fallback rule (kept as help, not handoff).
-_GREETING_TOKENS = {"hi", "hello", "hey", "help", "menu", "namaste"}
+_GREETING_TOKENS = {
+    "hi",
+    "hello",
+    "hey",
+    "help",
+    "menu",
+    "namaste",
+    "namaskar",
+    "hola",
+    "greetings",
+}
+
+_GREETING_PHRASES = [
+    re.compile(
+        r"^\s*(?:hi|hello|hey|help|menu|namaste|namaskar)(?:\s+there|\s+all|\s+sir|\s+maam|\s+bot)?[\s!.,?]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^\s*good\s+(?:morning|afternoon|evening|day)[\s!.,?]*$",
+        re.IGNORECASE,
+    ),
+]
+
+
+def _is_greeting(text: str) -> bool:
+    """Return True if text is a greeting like 'hi', 'hello', 'namaste', etc."""
+    if not text:
+        return False
+    clean = re.sub(r"[^\w\s]", "", text.lower()).strip()
+    if not clean:
+        return False
+    if clean in _GREETING_TOKENS:
+        return True
+    if any(pat.match(text) for pat in _GREETING_PHRASES):
+        return True
+    words = clean.split()
+    if words and words[0] in _GREETING_TOKENS and len(words) <= 3:
+        return True
+    return False
 
 
 # =============================================================================
@@ -266,6 +304,14 @@ def node_classify_intent(state: WhatsAppState) -> Dict[str, Any]:
     if msg_type in ("image", "document"):
         return {
             "intent": WhatsAppIntent.statement_upload.value,
+            "detected_language": "English",
+        }
+
+    # --- Deterministic greeting check (runs BEFORE advice check & LLM) ---
+    if _is_greeting(raw_text):
+        logger.info("Deterministic greeting matched for: '%s'", raw_text[:80])
+        return {
+            "intent": WhatsAppIntent.help.value,
             "detected_language": "English",
         }
 
@@ -881,10 +927,13 @@ def node_human_handoff(state: WhatsAppState) -> Dict[str, Any]:
     Creates both a pending_actions handoff record (scoped by advisor_id) and an
     opportunities entry so the advisor dashboard surfaces the request.
     """
+    raw_text = state.get("raw_text", "")
+    if _is_greeting(raw_text):
+        return node_help(state)
+
     advisor_id = state.get("advisor_id") or ""
     client_id = state.get("client_id") or ""
     client_name = state.get("client_name", "Investor")
-    raw_text = state.get("raw_text", "")
 
     # 1. Create handoff record in pending_actions (advisor-scoped)
     try:
@@ -942,10 +991,13 @@ def node_human_handoff(state: WhatsAppState) -> Dict[str, Any]:
 def _fallback_handoff(state: WhatsAppState) -> Dict[str, Any]:
     """Creates a handoff record and returns the advisor-handoff reply for
     genuinely unrecognised (non-greeting) text."""
+    raw_text = state.get("raw_text", "")
+    if _is_greeting(raw_text):
+        return node_help(state)
+
     advisor_id = state.get("advisor_id") or ""
     client_id = state.get("client_id") or ""
     client_name = state.get("client_name", "Investor")
-    raw_text = state.get("raw_text", "")
 
     # Persist handoff record in pending_actions
     try:
@@ -998,7 +1050,8 @@ def node_help(state: WhatsAppState) -> Dict[str, Any]:
     clean_text = re.sub(r"[^\w\s]", "", raw_text)
     words = clean_text.split()
     is_greeting = bool(
-        words and (words[0] in _GREETING_TOKENS or clean_text in _GREETING_TOKENS)
+        _is_greeting(raw_text)
+        or (words and (words[0] in _GREETING_TOKENS or clean_text in _GREETING_TOKENS))
     )
 
     if intent == WhatsAppIntent.help.value or is_greeting:
@@ -1154,6 +1207,9 @@ def route_after_identification(state: WhatsAppState) -> str:
 
 def route_by_intent(state: WhatsAppState) -> str:
     """Routes based on classified intent."""
+    raw_text = state.get("raw_text", "")
+    if _is_greeting(raw_text):
+        return "help"
     intent = state.get("intent")
     if intent == WhatsAppIntent.portfolio_status.value:
         return "portfolio_status"
