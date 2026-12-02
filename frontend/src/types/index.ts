@@ -114,7 +114,7 @@ export interface ReviewQueueItem {
 export interface InteractionVector {
   interaction_id: string;
   client_id: string;
-  channel_source: "WhatsApp" | "VoiceCall" | "Email";
+  channel_source: "InAppChat" | "WhatsApp" | "VoiceCall" | "Email";
   raw_content_text: string;
   summary_json?: {
     topics?: string[];
@@ -150,51 +150,25 @@ export interface AgentRun {
   steps?: any[];
 }
 
-export interface WhatsAppMessage {
+export interface ChatHistoryMessage {
   id: string;
-  wa_message_id?: string;
-  advisor_id?: string;
+  firm_id?: string;
   client_id?: string;
-  direction: "in" | "out";
-  msg_type: string;
-  body_text?: string;
-  media_id?: string;
-  intent?: string;
-  status: string;
-  error?: string;
+  advisor_id?: string;
+  role: "user" | "assistant";
+  text: string;
   created_at: string;
-  image_base64?: string;
-  caption?: string;
-  buttons?: Array<{ id: string; title: string }>;
 }
 
-export interface WhatsAppSimulateReply {
-  type?: string;
-  text?: string;
-  caption?: string;
-  image_base64?: string;
-  body_text?: string;
-  buttons?: Array<{ id: string; title: string }>;
-}
-
-export interface WhatsAppSimulateResponse {
+export interface ChatHandoffItem {
+  id: string;
   client_id?: string;
   advisor_id?: string;
-  is_registered: boolean;
-  intent?: string;
-  status: string;
-  response_text: string;
-  replies: WhatsAppSimulateReply[];
-}
-
-export interface WhatsAppConversation {
-  client_id: string;
   client_name?: string;
-  mobile_number?: string;
-  last_message?: string;
-  last_message_at?: string;
-  last_direction?: "in" | "out";
-  unread_count?: number;
+  text: string;
+  reason?: string;
+  status: string;
+  created_at: string;
 }
 
 export interface ApiKeyItem {
@@ -251,3 +225,43 @@ export interface PendingAction {
   created_at: string;
   resolved_at?: string;
 }
+
+export interface FirmItem {
+  id: string;
+  name: string;
+  plan?: string | null;
+  is_active: boolean;
+  created_at?: string | null;
+}
+
+export interface FirmListResponse {
+  items: FirmItem[];
+  total: number;
+}
+
+export interface FirmUsageItem {
+  firm_id: string;
+  firm_name: string;
+  api_calls: number;
+  ai_calls: number;
+  imports: number;
+  active_users: number;
+}
+
+export interface PlatformUsageResponse {
+  items: FirmUsageItem[];
+}
+
+export interface AgentLastRun {
+  agent_name: string;
+  last_run_at: string | null;
+  last_status: string | null;
+}
+
+export interface PlatformHealthResponse {
+  database: string;
+  cache: string;
+  agent_last_runs: AgentLastRun[];
+  errors_last_24h: number;
+}
+

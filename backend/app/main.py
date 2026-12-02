@@ -13,6 +13,7 @@ from app.db import reset_query_count, get_query_count
 from app.routers import (
     agents,
     api_keys,
+    chat,
     clients,
     commissions,
     dashboard,
@@ -20,10 +21,10 @@ from app.routers import (
     holdings,
     interactions,
     opportunities,
+    platform,
+    portal,
     review_queue,
     search,
-    webhooks,
-    whatsapp,
 )
 
 logger = logging.getLogger(__name__)
@@ -132,10 +133,11 @@ v1_router.include_router(interactions.router)
 v1_router.include_router(search.router)
 v1_router.include_router(opportunities.router)
 v1_router.include_router(agents.router)
+v1_router.include_router(chat.router)
 v1_router.include_router(developer.router)
 v1_router.include_router(review_queue.router)
-v1_router.include_router(webhooks.router)
-v1_router.include_router(whatsapp.router)
+v1_router.include_router(platform.router)
+v1_router.include_router(portal.router)
 
 # Dynamically load merged extensions
 load_extensions(v1_router)

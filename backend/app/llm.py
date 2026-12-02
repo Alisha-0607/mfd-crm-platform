@@ -575,6 +575,200 @@ def generate_json(
     raise AIUnavailableError(f"All LLM providers failed: {'; '.join(errors)}")
 
 
+def run_llm_tool_loop(
+    messages: List[Dict[str, Any]],
+    tools: Optional[List[Dict[str, Any]]] = None,
+    tool_executor: Optional[Any] = None,
+    max_turns: int = 5,
+    system_prompt: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Runs an LLM tool-calling loop through the LiteLLM chain from environment configuration.
+    Tries models in order (LLM_MODEL_PRIMARY, LLM_MODEL_FALLBACK_1, LLM_MODEL_FALLBACK_2),
+    with circuit-breaker health tracking and retry logic.
+    Halts immediately and returns confirmation_card if any write tool requires user confirmation.
+    """
+    global _ai_calls_total
+
+    configured_models = [
+        m.strip()
+        for m in (
+            getattr(settings, "LLM_MODEL_PRIMARY", ""),
+            getattr(settings, "LLM_MODEL_FALLBACK_1", ""),
+            getattr(settings, "LLM_MODEL_FALLBACK_2", ""),
+        )
+        if m and isinstance(m, str) and m.strip()
+    ]
+
+    if configured_models:
+        candidate_providers = configured_models
+    else:
+        primary = (
+            (getattr(settings, "LLM_PRIMARY_PROVIDER", "") or "gemini").strip().lower()
+        )
+        secondary = "groq" if primary == "gemini" else "gemini"
+        candidate_providers = [primary, secondary]
+
+    healthy_providers = [p for p in candidate_providers if is_provider_healthy(p)]
+    providers_to_try = (
+        healthy_providers if healthy_providers else list(candidate_providers)
+    )
+
+    # Prepare message list
+    msgs: List[Dict[str, Any]] = []
+    if system_prompt:
+        msgs.append({"role": "system", "content": system_prompt})
+    msgs.extend(messages)
+
+    import litellm
+
+    litellm.telemetry = False
+    litellm.suppress_debug_info = True
+
+    tool_calls_executed: List[Dict[str, Any]] = []
+    confirmation_card: Optional[Dict[str, Any]] = None
+
+    for provider in providers_to_try:
+        current_msgs = list(msgs)
+        try:
+            model_name = provider
+            api_key = None
+            extra_kwargs: Dict[str, Any] = {}
+            p_lower = provider.lower()
+            if p_lower.startswith("groq") and settings.GROQ_API_KEY:
+                api_key = settings.GROQ_API_KEY
+            elif p_lower.startswith("gemini") and settings.GEMINI_API_KEY:
+                api_key = settings.GEMINI_API_KEY
+
+            turn = 0
+            final_content = ""
+
+            while turn < max_turns:
+                turn += 1
+                _ai_calls_total += 1
+
+                call_kwargs: Dict[str, Any] = {
+                    "model": model_name,
+                    "messages": current_msgs,
+                    "timeout": 35.0,
+                    **extra_kwargs,
+                }
+                if api_key:
+                    call_kwargs["api_key"] = api_key
+                if tools:
+                    call_kwargs["tools"] = tools
+                    call_kwargs["tool_choice"] = "auto"
+
+                resp = _run_async(litellm.acompletion(**call_kwargs))
+                choice = resp.choices[0]
+                msg_obj = choice.message
+                content = getattr(msg_obj, "content", None) or ""
+                t_calls = getattr(msg_obj, "tool_calls", None)
+
+                if not t_calls:
+                    final_content = content
+                    break
+
+                # Append assistant tool-call message
+                assistant_dict: Dict[str, Any] = {
+                    "role": "assistant",
+                    "content": content,
+                    "tool_calls": [
+                        {
+                            "id": getattr(tc, "id", f"call_{i}"),
+                            "type": "function",
+                            "function": {
+                                "name": tc.function.name,
+                                "arguments": tc.function.arguments,
+                            },
+                        }
+                        for i, tc in enumerate(t_calls)
+                    ],
+                }
+                current_msgs.append(assistant_dict)
+
+                # Execute each tool call
+                should_halt = False
+                for tc in t_calls:
+                    call_id = getattr(tc, "id", f"call_{len(tool_calls_executed)}")
+                    fn_name = tc.function.name
+                    raw_args = tc.function.arguments or "{}"
+                    try:
+                        args = (
+                            json.loads(raw_args)
+                            if isinstance(raw_args, str)
+                            else raw_args
+                        )
+                    except Exception:
+                        args = {}
+
+                    result_data = None
+                    if tool_executor:
+                        result_data = tool_executor(fn_name, args)
+                    else:
+                        result_data = {
+                            "status": "error",
+                            "message": f"No executor for tool {fn_name}",
+                        }
+
+                    tool_calls_executed.append(
+                        {
+                            "tool": fn_name,
+                            "args": args,
+                            "result": result_data,
+                        }
+                    )
+
+                    # Check for confirmation card
+                    if isinstance(result_data, dict) and result_data.get(
+                        "requires_confirmation"
+                    ):
+                        confirmation_card = result_data
+                        should_halt = True
+
+                    current_msgs.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call_id,
+                            "name": fn_name,
+                            "content": json.dumps(result_data, default=str),
+                        }
+                    )
+
+                if should_halt:
+                    # Provide explanatory natural language message if empty
+                    if not content:
+                        final_content = confirmation_card.get(
+                            "message", "A confirmation is required to proceed."
+                        )
+                    else:
+                        final_content = content
+                    break
+
+            return {
+                "content": final_content,
+                "messages": current_msgs,
+                "tool_calls_executed": tool_calls_executed,
+                "confirmation_card": confirmation_card,
+                "model_used": provider,
+            }
+
+        except Exception as err:
+            logger.warning("run_llm_tool_loop error with %s: %s", provider, err)
+            if _is_transient_error(err):
+                mark_provider_unhealthy(provider, str(err))
+            continue
+
+    # Fallback response when LLMs fail
+    return {
+        "content": "I apologize, but the AI service is currently unavailable. Please try again shortly.",
+        "messages": msgs,
+        "tool_calls_executed": tool_calls_executed,
+        "confirmation_card": None,
+        "model_used": "fallback",
+    }
+
+
 def _call_gemini_developer(
     prompt: str, model: Optional[str] = None
 ) -> tuple[str, Optional[int], Optional[int]]:

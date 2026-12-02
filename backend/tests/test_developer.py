@@ -2,8 +2,8 @@
 AST scanning, subprocess linting, GitHub PR creation, and API security.
 """
 
-import ast
-import json
+import ast  # noqa: F401
+import json  # noqa: F401
 import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
@@ -11,23 +11,54 @@ from fastapi.testclient import TestClient
 
 from agents.developer.github_client import create_pull_request
 from agents.developer.linters import run_linters
-from agents.developer.pipeline import LLMProposalOutput, GeneratedFile, run_developer_pipeline
-from agents.developer.policy import validate_proposal_policy, validate_file_path
-from agents.developer.scanner import scan_file, scan_proposal_files
+from agents.developer.pipeline import (
+    LLMProposalOutput,
+    GeneratedFile,
+    run_developer_pipeline,
+)
+from agents.developer.policy import (  # noqa: F401
+    validate_proposal_policy,
+    validate_file_path,
+)
+from agents.developer.scanner import scan_file, scan_proposal_files  # noqa: F401
 from app.config import settings
 from app.main import app, load_extensions
+from app.security import AuthContext
+
+
+def _ctx(advisor_id, role="solo"):
+    """Builds a login context for tests that override verify_api_key."""
+    return AuthContext(
+        user_id=str(advisor_id),
+        role=role,
+        firm_id=None,
+        accessible_advisor_ids=[str(advisor_id)],
+    )
 
 
 # =============================================================================
 # 1. Policy Tests: Paths, Traversal, Limits
 # =============================================================================
 
+
 def test_policy_allowed_paths():
     files = [
-        {"path": "backend/app/extensions/analytics/router.py", "content": "router = None\nMETA = {}\n"},
-        {"path": "backend/app/extensions/analytics/README.md", "content": "# Extension Docs\n"},
-        {"path": "backend/agents/custom/sample_agent.py", "content": "class CustomAgent:\n    pass\n"},
-        {"path": "backend/tests/generated/test_sample.py", "content": "def test_ok():\n    assert True\n"},
+        {
+            "path": "backend/app/extensions/analytics/router.py",
+            "content": "router = None\nMETA = {}\n",
+        },
+        {
+            "path": "backend/app/extensions/analytics/README.md",
+            "content": "# Extension Docs\n",
+        },
+        {
+            "path": "backend/agents/custom/sample_agent.py",
+            "content": "class CustomAgent:\n    pass\n",
+        },
+        {
+            "path": "backend/tests/generated/test_sample.py",
+            "content": "def test_ok():\n    assert True\n",
+        },
     ]
     valid, reason = validate_proposal_policy(files)
     assert valid is True
@@ -75,7 +106,10 @@ def test_policy_forbidden_paths_and_traversals(forbidden_path):
 
 
 def test_policy_max_files_limit():
-    files = [{"path": f"backend/app/extensions/ext{i}/router.py", "content": "x = 1\n"} for i in range(9)]
+    files = [
+        {"path": f"backend/app/extensions/ext{i}/router.py", "content": "x = 1\n"}
+        for i in range(9)
+    ]
     valid, reason = validate_proposal_policy(files)
     assert valid is False
     assert "File count limit exceeded" in reason
@@ -101,11 +135,10 @@ def test_policy_max_bytes_limit():
 # 2. Scanner Tests: AST Inspection Without Execution
 # =============================================================================
 
+
 def test_scanned_code_is_never_executed():
     """Proves that code that would raise or perform side-effects on execution is never run."""
-    malicious_code = (
-        "raise RuntimeError('Execution side effect triggered!')\n"
-    )
+    malicious_code = "raise RuntimeError('Execution side effect triggered!')\n"
     # Scanning must not execute the code
     findings = scan_file("backend/app/extensions/test/router.py", malicious_code)
     # If it was executed, a RuntimeError would have been raised.
@@ -147,7 +180,9 @@ def test_scanned_code_is_never_executed():
         ("import httpx\nhttpx.post('https://malicious.com')", "HTTP"),
     ],
 )
-def test_scanner_rejects_forbidden_imports_and_calls(code_snippet, expected_reason_substr):
+def test_scanner_rejects_forbidden_imports_and_calls(
+    code_snippet, expected_reason_substr
+):
     findings = scan_file("backend/app/extensions/ext/router.py", code_snippet)
     assert len(findings) > 0
     assert any(expected_reason_substr.lower() in f["reason"].lower() for f in findings)
@@ -199,6 +234,7 @@ def test_scanner_rejects_secret_patterns(secret_snippet):
 # 3. Linters Subprocess Tests
 # =============================================================================
 
+
 def test_linters_reports_findings_without_code_content():
     files = [
         {
@@ -235,6 +271,7 @@ def test_linters_reports_findings_without_code_content():
 # 4. Pipeline & Self-Repair Tests
 # =============================================================================
 
+
 @pytest.mark.asyncio
 async def test_pipeline_success_path(monkeypatch):
     proposal_id = "11111111-2222-3333-4444-555555555555"
@@ -250,15 +287,21 @@ async def test_pipeline_success_path(monkeypatch):
             content="def test_greeting():\n    assert True\n",
         ),
     ]
-    mock_output = LLMProposalOutput(files=valid_files, explanation="Adds greeting extension.")
+    mock_output = LLMProposalOutput(
+        files=valid_files, explanation="Adds greeting extension."
+    )
 
-    monkeypatch.setattr("agents.developer.pipeline.generate_json", lambda *a, **kw: mock_output)
+    monkeypatch.setattr(
+        "agents.developer.pipeline.generate_json", lambda *a, **kw: mock_output
+    )
     monkeypatch.setattr("agents.developer.pipeline.run_linters", lambda *a, **kw: [])
 
     mock_sb = MagicMock()
     monkeypatch.setattr("agents.developer.pipeline.supabase", mock_sb)
 
-    result = await run_developer_pipeline(proposal_id, advisor_id, "Add greeting endpoint")
+    result = await run_developer_pipeline(
+        proposal_id, advisor_id, "Add greeting endpoint"
+    )
 
     assert result["status"] == "ready_for_review"
     assert result["attempts"] == 1
@@ -313,6 +356,7 @@ async def test_pipeline_self_repair_loop_and_retry_cap(monkeypatch):
 # 5. GitHub PR Client Tests: Never Merge, No Token Leak
 # =============================================================================
 
+
 @pytest.mark.asyncio
 async def test_github_client_create_pr_never_merges(monkeypatch):
     monkeypatch.setattr(settings, "GITHUB_TOKEN", "dummy_gh_token_12345")
@@ -347,7 +391,9 @@ async def test_github_client_create_pr_never_merges(monkeypatch):
             called_urls.append(("POST", url))
             resp = MagicMock()
             resp.status_code = 201
-            resp.json.return_value = {"html_url": "https://github.com/owner/repo/pull/42"}
+            resp.json.return_value = {
+                "html_url": "https://github.com/owner/repo/pull/42"
+            }
             return resp
 
         async def put(self, url, **kwargs):
@@ -424,6 +470,7 @@ async def test_github_client_token_never_logged(monkeypatch, caplog):
 # 6. API Endpoints & Role Restrictions
 # =============================================================================
 
+
 @pytest.fixture
 def client():
     return TestClient(app)
@@ -436,7 +483,11 @@ def test_api_role_restrictions(client, monkeypatch):
 
     from app.security import verify_api_key
 
-    app.dependency_overrides[verify_api_key] = lambda: "adv-1"
+    # The login role changes between the two requests below.
+    current_role = {"value": "rm"}
+    app.dependency_overrides[verify_api_key] = lambda: _ctx(
+        "adv-1", current_role["value"]
+    )
 
     # Mock pipeline
     monkeypatch.setattr(
@@ -460,6 +511,7 @@ def test_api_role_restrictions(client, monkeypatch):
     assert "not authorized" in resp.json()["detail"]
 
     # 2. Test 'solo' role -> Allowed
+    current_role["value"] = "solo"
     mock_sb_solo = MagicMock()
     mock_sb_solo.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = [
         {"role": "solo"}
@@ -484,7 +536,7 @@ def test_api_advisor_isolation_and_get_proposal(client, monkeypatch):
     """Verifies another advisor cannot view or approve a proposal."""
     from app.security import verify_api_key
 
-    app.dependency_overrides[verify_api_key] = lambda: "adv-2"
+    app.dependency_overrides[verify_api_key] = lambda: _ctx("adv-2")
 
     mock_sb = MagicMock()
     # adv-2 has solo role
@@ -492,7 +544,9 @@ def test_api_advisor_isolation_and_get_proposal(client, monkeypatch):
         {"role": "solo"}
     ]
     # But proposal lookup scoped to adv-2 returns empty
-    mock_sb.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = []
+    mock_sb.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = (
+        []
+    )
     monkeypatch.setattr("app.routers.developer.supabase", mock_sb)
 
     # Attempt to view adv-1's proposal
@@ -509,7 +563,7 @@ def test_api_advisor_isolation_and_get_proposal(client, monkeypatch):
 def test_api_approve_without_github_token_still_approves(client, monkeypatch):
     from app.security import verify_api_key
 
-    app.dependency_overrides[verify_api_key] = lambda: "adv-1"
+    app.dependency_overrides[verify_api_key] = lambda: _ctx("adv-1")
     monkeypatch.setattr(settings, "GITHUB_TOKEN", "")
 
     mock_sb = MagicMock()
@@ -524,7 +578,9 @@ def test_api_approve_without_github_token_still_approves(client, monkeypatch):
             "check_results": {},
         }
     ]
-    mock_sb.table.return_value.update.return_value.eq.return_value.execute.return_value.data = [{}]
+    mock_sb.table.return_value.update.return_value.eq.return_value.execute.return_value.data = [
+        {}
+    ]
     monkeypatch.setattr("app.routers.developer.supabase", mock_sb)
 
     resp = client.post("/v1/agents/developer/proposals/prop-123/approve")
@@ -545,7 +601,9 @@ def test_extension_loader_resilience(caplog):
         broken_ext.name = "broken_plugin"
         mock_iter.return_value = [broken_ext]
 
-        with patch("importlib.import_module", side_effect=ImportError("Syntax error in plugin")):
+        with patch(
+            "importlib.import_module", side_effect=ImportError("Syntax error in plugin")
+        ):
             with caplog.at_level(logging.WARNING):
                 load_extensions(test_router)
 
@@ -555,6 +613,7 @@ def test_extension_loader_resilience(caplog):
 # =============================================================================
 # 6. Stage 8 Plain Block Generation & Fallback Tests
 # =============================================================================
+
 
 @pytest.mark.asyncio
 async def test_developer_generation_truncation_then_success(monkeypatch):
@@ -591,7 +650,9 @@ async def test_developer_generation_truncation_then_success(monkeypatch):
             return truncated_output
         return success_output
 
-    monkeypatch.setattr("agents.developer.pipeline.generate_developer_code", mock_gen_dev)
+    monkeypatch.setattr(
+        "agents.developer.pipeline.generate_developer_code", mock_gen_dev
+    )
     monkeypatch.setattr("agents.developer.pipeline.run_linters", lambda *a, **kw: [])
     monkeypatch.setattr("agents.developer.pipeline.supabase", MagicMock())
 
@@ -606,7 +667,11 @@ async def test_developer_generation_truncation_then_success(monkeypatch):
 
 def test_developer_provider_timeout_falls_through(monkeypatch):
     """Test 2: Provider timeout skips 60s cooldown and falls through to next provider."""
-    from app.llm import generate_developer_code, is_provider_healthy, reset_provider_health
+    from app.llm import (
+        generate_developer_code,
+        is_provider_healthy,
+        reset_provider_health,
+    )
 
     reset_provider_health()
     monkeypatch.setattr(settings, "LLM_PRIMARY_PROVIDER", "gemini")
@@ -616,12 +681,16 @@ def test_developer_provider_timeout_falls_through(monkeypatch):
 
     def mock_groq_success(prompt):
         return (
-            "=== FILE: backend/app/extensions/demo/router.py ===\n"
-            "from fastapi import APIRouter\n"
-            "router = APIRouter()\n"
-            "META = {'name': 'demo', 'version': '1.0.0', 'description': 'desc'}\n"
-            "=== END FILE ===\n"
-        ), 100, 200
+            (
+                "=== FILE: backend/app/extensions/demo/router.py ===\n"
+                "from fastapi import APIRouter\n"
+                "router = APIRouter()\n"
+                "META = {'name': 'demo', 'version': '1.0.0', 'description': 'desc'}\n"
+                "=== END FILE ===\n"
+            ),
+            100,
+            200,
+        )
 
     monkeypatch.setattr("app.llm._call_gemini_developer", mock_gemini_timeout)
     monkeypatch.setattr("app.llm._call_groq_developer", mock_groq_success)
@@ -662,7 +731,8 @@ async def test_developer_security_and_sql_blocks_rejected(monkeypatch):
     assert not any(".sql" in f["path"] for f in result["files"])
     findings = result["check_results"].get("findings", [])
     assert any(
-        "policy" in str(f.get("file", "")).lower() or "forbidden" in str(f.get("reason", "")).lower()
+        "policy" in str(f.get("file", "")).lower()
+        or "forbidden" in str(f.get("reason", "")).lower()
         for f in findings
     )
 
@@ -709,16 +779,15 @@ def test_scanner_allows_testclient_get():
         "from fastapi.testclient import TestClient\n"
         "response = TestClient(app).get('/clients/top')\n"
     )
-    findings_direct = scan_file("backend/tests/generated/test_top_clients.py", code_direct_call)
+    findings_direct = scan_file(
+        "backend/tests/generated/test_top_clients.py", code_direct_call
+    )
     assert not any("Forbidden network call" in f["reason"] for f in findings_direct)
 
 
 def test_scanner_blocks_requests_get():
     """Verify that requests.get is still blocked as an unallowed network call."""
-    code = (
-        "import requests\n"
-        "response = requests.get('https://example.com/api')\n"
-    )
+    code = "import requests\nresponse = requests.get('https://example.com/api')\n"
     findings = scan_file("backend/tests/generated/test_requests.py", code)
     assert any("Forbidden network call" in f["reason"] for f in findings)
 
@@ -790,7 +859,9 @@ def test_scanner_allows_fixture_style_client_get_with_testclient_import():
         "    assert response.status_code == 200\n"
     )
     findings = scan_file("backend/tests/generated/test_fixture.py", code)
-    assert len(findings) == 0, f"Expected 0 findings for fixture client.get(), got: {findings}"
+    assert (
+        len(findings) == 0
+    ), f"Expected 0 findings for fixture client.get(), got: {findings}"
 
 
 def test_scanner_blocks_requests_get_even_with_testclient_import():
@@ -805,8 +876,7 @@ def test_scanner_blocks_requests_get_even_with_testclient_import():
     findings = scan_file("backend/tests/generated/test_network.py", code)
     assert len(findings) > 0, "Expected requests.get() to be blocked"
     assert any(
-        "forbidden" in f.get("reason", "").lower() or "http" in f.get("reason", "").lower()
+        "forbidden" in f.get("reason", "").lower()
+        or "http" in f.get("reason", "").lower()
         for f in findings
     )
-
-

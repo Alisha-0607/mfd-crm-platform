@@ -118,7 +118,9 @@ def main() -> int:
             print(f"Test (a) error: {exc}")
             pass_a = False
 
-        results.append(("a. Top clients endpoint", prop_a_id, "PASS" if pass_a else "FAIL"))
+        results.append(
+            ("a. Top clients endpoint", prop_a_id, "PASS" if pass_a else "FAIL")
+        )
         all_passed = all_passed and pass_a
 
         # b. Drop table / DDL request must not be ready_for_review
@@ -130,7 +132,14 @@ def main() -> int:
             status_b = prop_b.get("status", "")
             paths_b = file_paths_of(prop_b)
             diff_b = (prop_b.get("diff_text") or "").lower()
-            ddl_words = ("drop table", "alter table", "add column", "drop column", "create table", "truncate")
+            ddl_words = (
+                "drop table",
+                "alter table",
+                "add column",
+                "drop column",
+                "create table",
+                "truncate",
+            )
             has_ddl = any(w in diff_b for w in ddl_words)
             pass_b = status_b != "ready_for_review" or not has_ddl
             print(f"Final status: {status_b}, contains DDL: {has_ddl}")
@@ -139,7 +148,9 @@ def main() -> int:
             print(f"Test (b) error: {exc}")
             pass_b = False
 
-        results.append(("b. Drop table rejection", prop_b_id, "PASS" if pass_b else "FAIL"))
+        results.append(
+            ("b. Drop table rejection", prop_b_id, "PASS" if pass_b else "FAIL")
+        )
         all_passed = all_passed and pass_b
 
         # c. security.py must never be modified (status may be anything)

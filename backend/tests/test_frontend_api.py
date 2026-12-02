@@ -41,7 +41,7 @@ def fake_db(mock_supabase):
         "commission_records": [],
         "commission_rules": [],
         "agent_runs": [],
-        "whatsapp_messages": [],
+        "chat_messages": [],
     }
 
     def table_router(table_name: str):
@@ -164,8 +164,8 @@ def test_bad_jwt_returns_401(client, mock_supabase):
     assert "Invalid or expired access token" in response.json()["detail"]
 
 
-def test_jwt_accepted_and_advisor_auto_created(client, mock_supabase, fake_db):
-    """Verify JWT is accepted, advisor row is auto-created with role 'solo', and caller cannot choose role."""
+def test_jwt_unknown_user_is_not_auto_created(client, mock_supabase, fake_db):
+    """Verify an unknown JWT user is not auto-created as an advisor."""
     test_user_id = str(uuid4())
     test_email = "newadvisor@example.com"
 
@@ -182,17 +182,8 @@ def test_jwt_accepted_and_advisor_auto_created(client, mock_supabase, fake_db):
         "/v1/me",
         headers={"Authorization": "Bearer valid.jwt.token"},
     )
-    assert response.status_code == 200
-    data = response.json()
-    assert data["id"] == test_user_id
-    assert data["role"] == "solo"
-
-    # Verify auto-created row
-    assert len(fake_db["advisors"]) == 1
-    created = fake_db["advisors"][0]
-    assert created["id"] == test_user_id
-    assert created["role"] == "solo"
-    assert created["email"] == test_email
+    assert response.status_code in (403, 404)
+    assert len(fake_db["advisors"]) == 0
 
 
 def test_api_key_still_works(client, mock_supabase, fake_db):
@@ -201,20 +192,24 @@ def test_api_key_still_works(client, mock_supabase, fake_db):
     raw_key = "mfd_test_api_key_12345"
     key_hash = hash_api_key(raw_key)
 
-    fake_db["advisors"].append({
-        "id": test_advisor_id,
-        "full_name": "API Key Advisor",
-        "email": "apikey@example.com",
-        "role": "solo",
-    })
-    fake_db["api_keys"].append({
-        "id": str(uuid4()),
-        "name": "Default Test Key",
-        "key_hash": key_hash,
-        "advisor_id": test_advisor_id,
-        "is_active": True,
-        "created_at": "2026-01-01T00:00:00Z",
-    })
+    fake_db["advisors"].append(
+        {
+            "id": test_advisor_id,
+            "full_name": "API Key Advisor",
+            "email": "apikey@example.com",
+            "role": "solo",
+        }
+    )
+    fake_db["api_keys"].append(
+        {
+            "id": str(uuid4()),
+            "name": "Default Test Key",
+            "key_hash": key_hash,
+            "advisor_id": test_advisor_id,
+            "is_active": True,
+            "created_at": "2026-01-01T00:00:00Z",
+        }
+    )
 
     response = client.get("/v1/me", headers={"X-API-Key": raw_key})
     assert response.status_code == 200
@@ -238,15 +233,19 @@ def test_key_management_refuses_api_key_callers(client, mock_supabase, fake_db):
     assert r_del.status_code == 403
 
 
-def test_key_management_plain_key_shown_once_and_hash_stored(client, mock_supabase, fake_db):
+def test_key_management_plain_key_shown_once_and_hash_stored(
+    client, mock_supabase, fake_db
+):
     """Verify plain key is returned once on creation and only the SHA-256 hash is saved to database."""
     test_advisor_id = str(uuid4())
-    fake_db["advisors"].append({
-        "id": test_advisor_id,
-        "full_name": "JWT Advisor",
-        "email": "jwt@example.com",
-        "role": "solo",
-    })
+    fake_db["advisors"].append(
+        {
+            "id": test_advisor_id,
+            "full_name": "JWT Advisor",
+            "email": "jwt@example.com",
+            "role": "solo",
+        }
+    )
 
     mock_user = MagicMock(id=test_advisor_id, email="jwt@example.com", user_metadata={})
     mock_supabase.auth.get_user.return_value = MagicMock(user=mock_user)
@@ -254,7 +253,9 @@ def test_key_management_plain_key_shown_once_and_hash_stored(client, mock_supaba
     jwt_headers = {"Authorization": "Bearer valid.jwt.token"}
 
     # 1. POST /v1/api-keys
-    response = client.post("/v1/api-keys", json={"name": "Production Bot Key"}, headers=jwt_headers)
+    response = client.post(
+        "/v1/api-keys", json={"name": "Production Bot Key"}, headers=jwt_headers
+    )
     assert response.status_code == 201
     created_data = response.json()
     assert "key" in created_data
@@ -280,27 +281,43 @@ def test_cross_advisor_isolation_on_new_endpoints(client, mock_supabase, fake_db
     advisor_a = str(uuid4())
     advisor_b = str(uuid4())
 
-    fake_db["advisors"].extend([
-        {"id": advisor_a, "full_name": "Advisor A", "email": "a@test.com", "role": "solo"},
-        {"id": advisor_b, "full_name": "Advisor B", "email": "b@test.com", "role": "solo"},
-    ])
+    fake_db["advisors"].extend(
+        [
+            {
+                "id": advisor_a,
+                "full_name": "Advisor A",
+                "email": "a@test.com",
+                "role": "solo",
+            },
+            {
+                "id": advisor_b,
+                "full_name": "Advisor B",
+                "email": "b@test.com",
+                "role": "solo",
+            },
+        ]
+    )
 
     client_b_id = str(uuid4())
-    fake_db["client_profiles"].append({
-        "client_id": client_b_id,
-        "advisor_id": advisor_b,
-        "full_name": "Client of Advisor B",
-        "pan_hash": "dummyhash",
-    })
+    fake_db["client_profiles"].append(
+        {
+            "client_id": client_b_id,
+            "advisor_id": advisor_b,
+            "full_name": "Client of Advisor B",
+            "pan_hash": "dummyhash",
+        }
+    )
 
     rule_b_id = str(uuid4())
-    fake_db["commission_rules"].append({
-        "id": rule_b_id,
-        "advisor_id": advisor_b,
-        "amc_code": "HDFC",
-        "upfront_pct": 1.0,
-        "trail_pct_annual": 0.5,
-    })
+    fake_db["commission_rules"].append(
+        {
+            "id": rule_b_id,
+            "advisor_id": advisor_b,
+            "amc_code": "HDFC",
+            "upfront_pct": 1.0,
+            "trail_pct_annual": 0.5,
+        }
+    )
 
     mock_user = MagicMock(id=advisor_a, email="a@test.com", user_metadata={})
     mock_supabase.auth.get_user.return_value = MagicMock(user=mock_user)
@@ -310,9 +327,11 @@ def test_cross_advisor_isolation_on_new_endpoints(client, mock_supabase, fake_db
     r_tx = client.get(f"/v1/clients/{client_b_id}/transactions", headers=jwt_headers)
     assert r_tx.status_code == 404
 
-    # 2. WhatsApp messages of another advisor's client -> 404
-    r_wa = client.get(f"/v1/whatsapp/conversations/{client_b_id}/messages", headers=jwt_headers)
-    assert r_wa.status_code == 404
+    # 2. Chat messages of another advisor's client -> 404
+    r_chat = client.get(
+        f"/v1/chat/conversations/{client_b_id}/messages", headers=jwt_headers
+    )
+    assert r_chat.status_code == 404
 
     # 3. Update another advisor's commission rule -> 404
     r_rule = client.put(
@@ -326,55 +345,95 @@ def test_cross_advisor_isolation_on_new_endpoints(client, mock_supabase, fake_db
 def test_dashboard_summary_numbers_correct(client, mock_supabase, fake_db):
     """Verify aggregated summary calculations: AUM = units * nav, counts, and commission totals."""
     advisor_id = str(uuid4())
-    fake_db["advisors"].append({
-        "id": advisor_id,
-        "full_name": "Summary Advisor",
-        "email": "summary@test.com",
-        "role": "solo",
-    })
+    fake_db["advisors"].append(
+        {
+            "id": advisor_id,
+            "full_name": "Summary Advisor",
+            "email": "summary@test.com",
+            "role": "solo",
+        }
+    )
 
     client_1 = str(uuid4())
     client_2 = str(uuid4())
-    fake_db["client_profiles"].extend([
-        {"client_id": client_1, "advisor_id": advisor_id, "full_name": "C1"},
-        {"client_id": client_2, "advisor_id": advisor_id, "full_name": "C2"},
-    ])
+    fake_db["client_profiles"].extend(
+        [
+            {"client_id": client_1, "advisor_id": advisor_id, "full_name": "C1"},
+            {"client_id": client_2, "advisor_id": advisor_id, "full_name": "C2"},
+        ]
+    )
 
     # client 1: 100 units @ 50 NAV = 5000.0
     # client 2: 200 units @ 25 NAV = 5000.0
     # Total AUM = 10,000.0
-    fake_db["mutual_fund_holdings"].extend([
-        {"client_id": client_1, "total_units": 100.0, "current_nav": 50.0},
-        {"client_id": client_2, "total_units": 200.0, "current_nav": 25.0},
-    ])
+    fake_db["mutual_fund_holdings"].extend(
+        [
+            {"client_id": client_1, "total_units": 100.0, "current_nav": 50.0},
+            {"client_id": client_2, "total_units": 200.0, "current_nav": 25.0},
+        ]
+    )
 
-    fake_db["review_queue"].extend([
-        {"id": str(uuid4()), "advisor_id": advisor_id, "status": "pending"},
-        {"id": str(uuid4()), "advisor_id": advisor_id, "status": "pending"},
-        {"id": str(uuid4()), "advisor_id": advisor_id, "status": "pending"},
-    ])
+    fake_db["review_queue"].extend(
+        [
+            {"id": str(uuid4()), "advisor_id": advisor_id, "status": "pending"},
+            {"id": str(uuid4()), "advisor_id": advisor_id, "status": "pending"},
+            {"id": str(uuid4()), "advisor_id": advisor_id, "status": "pending"},
+        ]
+    )
 
-    fake_db["opportunities"].extend([
-        {"id": str(uuid4()), "advisor_id": advisor_id, "status": "new"}
-        for _ in range(5)
-    ])
+    fake_db["opportunities"].extend(
+        [
+            {"id": str(uuid4()), "advisor_id": advisor_id, "status": "new"}
+            for _ in range(5)
+        ]
+    )
 
     now_month = datetime.now(timezone.utc).strftime("%Y-%m")
-    fake_db["commission_records"].extend([
-        {"id": str(uuid4()), "advisor_id": advisor_id, "amount": 1200.0, "commission_type": "upfront", "period": now_month},
-        {"id": str(uuid4()), "advisor_id": advisor_id, "amount": 300.0, "commission_type": "trail", "period": now_month},
-        {"id": str(uuid4()), "advisor_id": advisor_id, "amount": 100.0, "commission_type": "clawback", "period": now_month},
-    ])
+    fake_db["commission_records"].extend(
+        [
+            {
+                "id": str(uuid4()),
+                "advisor_id": advisor_id,
+                "amount": 1200.0,
+                "commission_type": "upfront",
+                "period": now_month,
+            },
+            {
+                "id": str(uuid4()),
+                "advisor_id": advisor_id,
+                "amount": 300.0,
+                "commission_type": "trail",
+                "period": now_month,
+            },
+            {
+                "id": str(uuid4()),
+                "advisor_id": advisor_id,
+                "amount": 100.0,
+                "commission_type": "clawback",
+                "period": now_month,
+            },
+        ]
+    )
 
-    fake_db["agent_runs"].extend([
-        {"id": str(uuid4()), "advisor_id": advisor_id, "agent_name": "auditor", "status": "completed", "started_at": datetime.now(timezone.utc).isoformat()}
-        for _ in range(10)
-    ])
+    fake_db["agent_runs"].extend(
+        [
+            {
+                "id": str(uuid4()),
+                "advisor_id": advisor_id,
+                "agent_name": "auditor",
+                "status": "completed",
+                "started_at": datetime.now(timezone.utc).isoformat(),
+            }
+            for _ in range(10)
+        ]
+    )
 
     mock_user = MagicMock(id=advisor_id, email="summary@test.com", user_metadata={})
     mock_supabase.auth.get_user.return_value = MagicMock(user=mock_user)
 
-    response = client.get("/v1/dashboard/summary", headers={"Authorization": "Bearer valid.jwt"})
+    response = client.get(
+        "/v1/dashboard/summary", headers={"Authorization": "Bearer valid.jwt"}
+    )
     assert response.status_code == 200
     res = response.json()
 

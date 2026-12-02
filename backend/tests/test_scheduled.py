@@ -13,10 +13,10 @@ from agents.orchestrator.scheduled import (
 )
 from app.security import hash_api_key
 
-
 # =============================================================================
 # Fixtures
 # =============================================================================
+
 
 @pytest.fixture
 def advisor_1():
@@ -289,12 +289,18 @@ def scheduled_db(mock_supabase, advisor_1, advisor_2, client_1):
 # 3 Mocked Tests
 # =============================================================================
 
+
 def test_jobs_run(client, auth_headers_adv1, advisor_1, scheduled_db):
     """Test 1: Scheduled jobs run via endpoint, return short summaries, and log one row in agent_runs."""
-    with patch("agents.orchestrator.scheduled.is_embedding_healthy", return_value=True), \
-         patch("agents.orchestrator.scheduled.embed_text", return_value=[0.1] * 1536), \
-         patch("agents.orchestrator.tools.generate_json") as mock_llm:
+    with patch(
+        "agents.orchestrator.scheduled.is_embedding_healthy", return_value=True
+    ), patch(
+        "agents.orchestrator.scheduled.embed_text", return_value=[0.1] * 1536
+    ), patch(
+        "agents.orchestrator.tools.generate_json"
+    ) as mock_llm:
         from agents.crm.schemas import OpportunitiesResult
+
         mock_llm.return_value = OpportunitiesResult(opportunities=[])
 
         resp = client.post(
@@ -310,7 +316,12 @@ def test_jobs_run(client, auth_headers_adv1, advisor_1, scheduled_db):
 
     # Returns short summary of each job
     jobs = data["jobs"]
-    for expected_job in ("embedding_backfill", "opportunity_scan", "expire_pending_actions", "stale_review_summary"):
+    for expected_job in (
+        "embedding_backfill",
+        "opportunity_scan",
+        "expire_pending_actions",
+        "stale_review_summary",
+    ):
         assert expected_job in jobs
         assert "duration_ms" in jobs[expected_job]
 
@@ -324,10 +335,15 @@ def test_jobs_run(client, auth_headers_adv1, advisor_1, scheduled_db):
 
 def test_expired_pending_action_closed(client, auth_headers_adv1, scheduled_db):
     """Test 2: An expired pending action is closed, while fresh action remains awaiting confirmation."""
-    with patch("agents.orchestrator.scheduled.is_embedding_healthy", return_value=True), \
-         patch("agents.orchestrator.scheduled.embed_text", return_value=[0.1] * 1536), \
-         patch("agents.orchestrator.tools.generate_json") as mock_llm:
+    with patch(
+        "agents.orchestrator.scheduled.is_embedding_healthy", return_value=True
+    ), patch(
+        "agents.orchestrator.scheduled.embed_text", return_value=[0.1] * 1536
+    ), patch(
+        "agents.orchestrator.tools.generate_json"
+    ) as mock_llm:
         from agents.crm.schemas import OpportunitiesResult
+
         mock_llm.return_value = OpportunitiesResult(opportunities=[])
 
         resp = client.post(
@@ -340,21 +356,32 @@ def test_expired_pending_action_closed(client, auth_headers_adv1, scheduled_db):
     assert expire_result["expired"] == 1
 
     # Expired action was updated to 'expired'
-    expired_row = next(r for r in scheduled_db["pending_actions"] if r["id"] == "pa-expired-111")
+    expired_row = next(
+        r for r in scheduled_db["pending_actions"] if r["id"] == "pa-expired-111"
+    )
     assert expired_row["status"] == "expired"
     assert expired_row.get("resolved_at") is not None
 
     # Fresh action is untouched
-    fresh_row = next(r for r in scheduled_db["pending_actions"] if r["id"] == "pa-fresh-222")
+    fresh_row = next(
+        r for r in scheduled_db["pending_actions"] if r["id"] == "pa-fresh-222"
+    )
     assert fresh_row["status"] == "awaiting_confirmation"
 
 
-def test_another_advisors_data_untouched(client, auth_headers_adv1, advisor_1, advisor_2, scheduled_db):
+def test_another_advisors_data_untouched(
+    client, auth_headers_adv1, advisor_1, advisor_2, scheduled_db
+):
     """Test 3: Calling scheduled endpoint for advisor 1 leaves advisor 2's data untouched."""
-    with patch("agents.orchestrator.scheduled.is_embedding_healthy", return_value=True), \
-         patch("agents.orchestrator.scheduled.embed_text", return_value=[0.1] * 1536), \
-         patch("agents.orchestrator.tools.generate_json") as mock_llm:
+    with patch(
+        "agents.orchestrator.scheduled.is_embedding_healthy", return_value=True
+    ), patch(
+        "agents.orchestrator.scheduled.embed_text", return_value=[0.1] * 1536
+    ), patch(
+        "agents.orchestrator.tools.generate_json"
+    ) as mock_llm:
         from agents.crm.schemas import OpportunitiesResult
+
         mock_llm.return_value = OpportunitiesResult(opportunities=[])
 
         resp = client.post(
@@ -365,7 +392,9 @@ def test_another_advisors_data_untouched(client, auth_headers_adv1, advisor_1, a
     assert resp.status_code == 200
 
     # Advisor 2's expired action remains awaiting_confirmation
-    adv2_action = next(r for r in scheduled_db["pending_actions"] if r["id"] == "pa-adv2-333")
+    adv2_action = next(
+        r for r in scheduled_db["pending_actions"] if r["id"] == "pa-adv2-333"
+    )
     assert adv2_action["status"] == "awaiting_confirmation"
 
     # Stale review queue summary only counted Advisor 1's items

@@ -6,7 +6,7 @@ export const API_DOCS_URL = "#";
 export const AGENT_NAMES = {
   auditor: "AgentAuditor",
   crm: "AgentCRM",
-  whatsapp: "AgentWhatsApp",
+  assistant: "AgentAssistant",
   orchestrator: "AgentOrchestrator",
   developer: "AgentDeveloper",
 } as const;

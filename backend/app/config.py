@@ -50,13 +50,8 @@ class Settings(BaseSettings):
         """Returns GEMINI_CODEGEN_MODEL if set, falling back to GEMINI_MODEL."""
         return self.GEMINI_CODEGEN_MODEL or self.GEMINI_MODEL
 
-    # WhatsApp Cloud API credentials
-    WHATSAPP_VERIFY_TOKEN: str = ""
-    WHATSAPP_APP_SECRET: str = ""
-    WHATSAPP_CLOUD_API_TOKEN: str = ""
-    WHATSAPP_PHONE_NUMBER_ID: str = ""
-    WHATSAPP_GRAPH_VERSION: str = ""
-    WHATSAPP_HIGH_VALUE_THRESHOLD: float = 50000.0
+    # In-app chat order approval threshold
+    CHAT_HIGH_VALUE_THRESHOLD: float = 50000.0
 
     # Allowed CORS origins
     CORS_ORIGINS: Union[List[str], str] = ["http://localhost:3000"]

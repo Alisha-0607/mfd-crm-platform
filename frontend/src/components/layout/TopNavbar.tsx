@@ -24,6 +24,8 @@ import {
   LogOut,
   X,
   MoreHorizontal,
+  Building2,
+  Home,
 } from "lucide-react";
 import { APP_NAME } from "@/config/brand";
 import { useTheme } from "./ThemeContext";
@@ -31,6 +33,7 @@ import { supabase } from "@/lib/supabase";
 import { Avatar } from "../ui/Avatar";
 import { CommandPalette } from "./CommandPalette";
 import { formatDisplayName } from "@/lib/displayName";
+import { useProfile, UserRole, ROLE_HOME } from "@/hooks/useProfile";
 
 interface TopNavbarProps {
   reviewCount?: number;
@@ -43,10 +46,97 @@ interface NavItem {
   badge?: number;
 }
 
+interface DropdownGroup {
+  id: string;
+  label: string;
+  items: NavItem[];
+}
+
+// ── Role-scoped nav config ───────────────────────────────────────────────────
+
+function getNavForRole(
+  role: UserRole | null,
+  reviewCount: number
+): { primary: NavItem[]; groups: DropdownGroup[] } {
+  if (role === "client") {
+    return {
+      primary: [
+        { name: "Home", href: "/portal/home", icon: <Home className="w-3.5 h-3.5" /> },
+      ],
+      groups: [],
+    };
+  }
+
+  if (role === "platform_admin") {
+    return {
+      primary: [
+        { name: "Firms", href: "/platform/firms", icon: <Building2 className="w-3.5 h-3.5" /> },
+        { name: "Usage", href: "/platform/usage", icon: <Activity className="w-3.5 h-3.5" /> },
+        { name: "Health", href: "/platform/health", icon: <CheckSquare className="w-3.5 h-3.5" /> },
+      ],
+      groups: [],
+    };
+  }
+
+  // staff (default) — full nav
+  return {
+    primary: [
+      { name: "Dashboard", href: "/dashboard", icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
+      { name: "Clients", href: "/clients", icon: <Users className="w-3.5 h-3.5" /> },
+      {
+        name: "Review queue",
+        href: "/review",
+        icon: <CheckSquare className="w-3.5 h-3.5" />,
+        badge: reviewCount > 0 ? reviewCount : undefined,
+      },
+      { name: "Commissions", href: "/commissions", icon: <Percent className="w-3.5 h-3.5" /> },
+      { name: "Search", href: "/search", icon: <Search className="w-3.5 h-3.5" /> },
+    ],
+    groups: [
+      {
+        id: "agents",
+        label: "Agents",
+        items: [
+          { name: "Import", href: "/import", icon: <UploadCloud className="w-4 h-4" /> },
+          { name: "Ask your clients", href: "/search", icon: <Search className="w-4 h-4" /> },
+          { name: "Opportunities", href: "/opportunities", icon: <Sparkles className="w-4 h-4" /> },
+          { name: "WhatsApp", href: "/whatsapp", icon: <MessageSquare className="w-4 h-4" /> },
+          { name: "Command Center", href: "/command-center", icon: <Terminal className="w-4 h-4" /> },
+        ],
+      },
+      {
+        id: "business",
+        label: "Business",
+        items: [
+          { name: "Agent activity", href: "/agent-activity", icon: <Activity className="w-4 h-4" /> },
+        ],
+      },
+      {
+        id: "build",
+        label: "Build",
+        items: [
+          { name: "AI Builder", href: "/ai-builder", icon: <Code2 className="w-4 h-4" /> },
+          { name: "Developers", href: "/developers", icon: <KeyRound className="w-4 h-4" /> },
+        ],
+      },
+      {
+        id: "settings",
+        label: "Settings",
+        items: [
+          { name: "Settings", href: "/settings", icon: <Settings className="w-4 h-4" /> },
+        ],
+      },
+    ],
+  };
+}
+
+// ── Component ────────────────────────────────────────────────────────────────
+
 export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
   const pathname = usePathname() || "";
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
+  const { role } = useProfile();
 
   const [cmdOpen, setCmdOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -105,65 +195,27 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
     router.push("/");
   };
 
-  const primaryItems: NavItem[] = [
-    { name: "Dashboard", href: "/dashboard", icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
-    { name: "Clients", href: "/clients", icon: <Users className="w-3.5 h-3.5" /> },
-    {
-      name: "Review queue",
-      href: "/review",
-      icon: <CheckSquare className="w-3.5 h-3.5" />,
-      badge: reviewCount > 0 ? reviewCount : undefined,
-    },
-    { name: "Commissions", href: "/commissions", icon: <Percent className="w-3.5 h-3.5" /> },
-    { name: "Search", href: "/search", icon: <Search className="w-3.5 h-3.5" /> },
-  ];
+  // Brand link goes to the role's home
+  const brandHref = role ? ROLE_HOME[role] : "/dashboard";
 
-  const dropdownGroups = [
-    {
-      id: "agents",
-      label: "Agents",
-      items: [
-        { name: "Import", href: "/import", icon: <UploadCloud className="w-4 h-4" /> },
-        { name: "Ask your clients", href: "/search", icon: <Search className="w-4 h-4" /> },
-        { name: "Opportunities", href: "/opportunities", icon: <Sparkles className="w-4 h-4" /> },
-        { name: "WhatsApp", href: "/whatsapp", icon: <MessageSquare className="w-4 h-4" /> },
-        { name: "Command Center", href: "/command-center", icon: <Terminal className="w-4 h-4" /> },
-      ],
-    },
-    {
-      id: "business",
-      label: "Business",
-      items: [
-        { name: "Agent activity", href: "/agent-activity", icon: <Activity className="w-4 h-4" /> },
-      ],
-    },
-    {
-      id: "build",
-      label: "Build",
-      items: [
-        { name: "AI Builder", href: "/ai-builder", icon: <Code2 className="w-4 h-4" /> },
-        { name: "Developers", href: "/developers", icon: <KeyRound className="w-4 h-4" /> },
-      ],
-    },
-    {
-      id: "settings",
-      label: "Settings",
-      items: [
-        { name: "Settings", href: "/settings", icon: <Settings className="w-4 h-4" /> },
-      ],
-    },
-  ];
+  const { primary: primaryItems, groups: dropdownGroups } = getNavForRole(
+    role,
+    reviewCount
+  );
+
+  // Only show review badge for staff
+  const showReviewBadge = !role || role === "staff";
 
   return (
     <>
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
 
-      {/* Floating Pill Navbar: identical to homepage styling (paper 80% + blur, Anton logo, uppercase links, active = poppy underline) */}
+      {/* Floating Pill Navbar */}
       <header className="sticky top-4 z-40 w-full px-4 sm:px-6 pointer-events-none">
         <div className="mx-auto max-w-[1200px] h-[58px] rounded-full bg-paper/80 dark:bg-paper/80 backdrop-blur-md border border-line px-4 sm:px-6 py-2 shadow-card flex items-center justify-between gap-4 pointer-events-auto">
-          {/* Brand: Anton Logo with poppy dot */}
+          {/* Brand */}
           <Link
-            href="/dashboard"
+            href={brandHref}
             className="flex items-center gap-2 group shrink-0 select-none cursor-pointer"
             aria-label={`${APP_NAME} home`}
           >
@@ -173,7 +225,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
             <span className="w-2 h-2 rounded-full bg-poppy inline-block shadow-[0_0_8px_rgba(215,38,30,0.5)]" />
           </Link>
 
-          {/* Center Links (Desktop): Archivo 600, 13px, uppercase, tracking 0.1em; active = poppy underline */}
+          {/* Center Links (Desktop) */}
           <nav
             ref={dropdownRef}
             className="hidden lg:flex items-center gap-4 xl:gap-6 mx-auto"
@@ -206,9 +258,11 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
               );
             })}
 
-            {/* Dropdowns: Agents, Business, Build, Settings */}
+            {/* Dropdowns (staff only) */}
             {dropdownGroups.map((group) => {
-              const isGroupActive = group.items.some((i) => pathname.startsWith(i.href));
+              const isGroupActive = group.items.some((i) =>
+                pathname.startsWith(i.href)
+              );
               const isOpen = activeDropdown === group.id;
 
               return (
@@ -260,7 +314,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
             })}
           </nav>
 
-          {/* Right side: search, review badge, theme toggle, avatar pill */}
+          {/* Right side */}
           <div className="flex items-center gap-2 shrink-0">
             {/* Search button */}
             <button
@@ -273,17 +327,19 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
               <Search className="w-3.5 h-3.5" />
             </button>
 
-            {/* Review badge */}
-            <Link
-              href="/review"
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sand text-ink border border-line text-xs font-semibold hover:opacity-90 active:scale-95 transition-all shadow-xs"
-              title={`${reviewCount} items in review queue`}
-            >
-              <CheckSquare className="w-3.5 h-3.5 text-muted" />
-              <span className="font-mono text-[11px] font-semibold tabular-nums">
-                [{reviewCount}]
-              </span>
-            </Link>
+            {/* Review badge — staff only */}
+            {showReviewBadge && (
+              <Link
+                href="/review"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sand text-ink border border-line text-xs font-semibold hover:opacity-90 active:scale-95 transition-all shadow-xs"
+                title={`${reviewCount} items in review queue`}
+              >
+                <CheckSquare className="w-3.5 h-3.5 text-muted" />
+                <span className="font-mono text-[11px] font-semibold tabular-nums">
+                  [{reviewCount}]
+                </span>
+              </Link>
+            )}
 
             {/* Theme toggle */}
             <button
@@ -323,14 +379,17 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
                       {userEmail || "advisor@brokerage.com"}
                     </p>
                   </div>
-                  <Link
-                    href="/settings"
-                    onClick={() => setProfileOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2 rounded-full text-xs font-medium text-ink hover:bg-sand/40 transition-colors"
-                  >
-                    <Settings className="w-3.5 h-3.5 text-muted" />
-                    <span>Settings</span>
-                  </Link>
+                  {/* Settings link only for staff */}
+                  {(!role || role === "staff") && (
+                    <Link
+                      href="/settings"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center gap-2 px-3 py-2 rounded-full text-xs font-medium text-ink hover:bg-sand/40 transition-colors"
+                    >
+                      <Settings className="w-3.5 h-3.5 text-muted" />
+                      <span>Settings</span>
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={handleSignOut}
@@ -346,7 +405,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
         </div>
       </header>
 
-      {/* Phones: Bottom Tab Bar (5 + More sheet) */}
+      {/* Phones: Bottom Tab Bar */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-paper/95 dark:bg-paper/95 backdrop-blur-md border-t border-line px-2 py-1.5">
         <div className="flex items-center justify-around">
           {primaryItems.map((item) => {
@@ -382,22 +441,25 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
             );
           })}
 
-          <button
-            type="button"
-            onClick={() => setMoreDrawerOpen(true)}
-            className="flex flex-col items-center gap-0.5 py-1 px-2 text-muted hover:text-ink font-medium rounded-full"
-            aria-label="More navigation options"
-          >
-            <div className="p-1">
-              <MoreHorizontal className="w-4 h-4" />
-            </div>
-            <span className="text-[10px] uppercase tracking-wider font-semibold">More</span>
-          </button>
+          {/* Only show More button when there are dropdown groups (staff) */}
+          {dropdownGroups.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setMoreDrawerOpen(true)}
+              className="flex flex-col items-center gap-0.5 py-1 px-2 text-muted hover:text-ink font-medium rounded-full"
+              aria-label="More navigation options"
+            >
+              <div className="p-1">
+                <MoreHorizontal className="w-4 h-4" />
+              </div>
+              <span className="text-[10px] uppercase tracking-wider font-semibold">More</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* "More" Sheet for Phones */}
-      {moreDrawerOpen && (
+      {/* "More" Sheet for Phones — staff only */}
+      {moreDrawerOpen && dropdownGroups.length > 0 && (
         <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end">
           <div
             className="fixed inset-0 bg-ink/60 transition-opacity"

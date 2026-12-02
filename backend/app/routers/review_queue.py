@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.db import supabase
 from app import cache
 from app.schemas import ResolveReviewRequest, ReviewQueueItemResponse
-from app.security import verify_api_key
+from app.security import AuthContext, require_staff
 from agents.auditor.commissions import calculate_commissions_for_txns
 
 router = APIRouter(prefix="/review-queue", tags=["Review Queue"])
@@ -18,16 +18,16 @@ router = APIRouter(prefix="/review-queue", tags=["Review Queue"])
 
 @router.get("", response_model=List[ReviewQueueItemResponse])
 def list_pending_review_queue(
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ):
-    """List pending review queue items requiring human intervention for this advisor."""
+    """List pending review queue items requiring human intervention for the caller's advisor scope."""
     try:
         response = (
             supabase.table("review_queue")
             .select(
                 "id, source_table, source_id, reason, confidence, status, advisor_id, suggested_client_id, payload, created_at, updated_at"
             )
-            .eq("advisor_id", advisor_id)
+            .in_("advisor_id", ctx.accessible_advisor_ids)
             .eq("status", "pending")
             .order("created_at", desc=True)
             .execute()
@@ -44,19 +44,19 @@ def list_pending_review_queue(
 def resolve_review_item(
     item_id: UUID,
     payload_req: ResolveReviewRequest,
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ):
     """
     Resolves a review queue item by approving (applying transaction) or rejecting it.
     Approving creates a transaction, updates mutual fund holdings, and records commissions.
     """
-    # 1. Fetch item
+    # 1. Fetch item – scoped to caller's accessible advisors
     try:
         res = (
             supabase.table("review_queue")
             .select("id, status, advisor_id, suggested_client_id, payload")
             .eq("id", str(item_id))
-            .eq("advisor_id", advisor_id)
+            .in_("advisor_id", ctx.accessible_advisor_ids)
             .execute()
         )
     except Exception as exc:
@@ -72,13 +72,14 @@ def resolve_review_item(
         )
 
     item = res.data[0]
+    item_advisor_id = str(item.get("advisor_id", ctx.user_id))
 
     # Handle Rejection
     if payload_req.action == "reject":
         supabase.table("review_queue").update({"status": "rejected"}).eq(
             "id", str(item_id)
         ).execute()
-        cache.invalidate_all_for_advisor(advisor_id)
+        cache.invalidate_all_for_advisor(ctx.user_id)
         return {"status": "rejected", "item_id": str(item_id)}
 
     # Handle Approval
@@ -95,12 +96,12 @@ def resolve_review_item(
             detail="Cannot approve transaction without specifying a target client_id",
         )
 
-    # Verify client ownership
+    # Verify target client belongs to caller's accessible advisors
     client_res = (
         supabase.table("client_profiles")
         .select("client_id")
         .eq("client_id", target_client_id)
-        .eq("advisor_id", advisor_id)
+        .in_("advisor_id", ctx.accessible_advisor_ids)
         .execute()
     )
     if not client_res.data:
@@ -186,13 +187,14 @@ def resolve_review_item(
     # 3. Calculate commissions
     rules_by_amc: Dict[str, Dict[str, Any]] = {}
     try:
+        # Use the item's original advisor_id for commission rules lookup
         rules_res = (
             supabase.table("commission_rules")
             .select(
                 "amc_code, upfront_pct, trail_pct_annual, clawback_window_days, advisor_id, is_active"
             )
             .eq("is_active", True)
-            .or_(f"advisor_id.eq.{advisor_id},advisor_id.is.null")
+            .or_(f"advisor_id.eq.{item_advisor_id},advisor_id.is.null")
             .execute()
         )
         for r in rules_res.data or []:
@@ -206,7 +208,7 @@ def resolve_review_item(
     applied_record["client_id"] = target_client_id
 
     comm_records, _, _ = calculate_commissions_for_txns(
-        advisor_id=advisor_id,
+        advisor_id=item_advisor_id,
         applied_txns=[applied_record],
         rules_by_amc=rules_by_amc,
         holdings_snapshot={},
@@ -223,7 +225,7 @@ def resolve_review_item(
         "id", str(item_id)
     ).execute()
 
-    cache.invalidate_all_for_advisor(advisor_id)
+    cache.invalidate_all_for_advisor(ctx.user_id)
 
     return {
         "status": "approved",

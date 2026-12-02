@@ -27,7 +27,7 @@ DEFAULT_STEPS_BY_AGENT: Dict[str, List[str]] = {
         "Generated semantic vector embeddings",
         "Scanned for advisory opportunities",
     ],
-    "AgentWhatsApp": [
+    "AgentAssistant": [
         "Found the client",
         "Understood the request",
         "Checked portfolio and mutual fund records",

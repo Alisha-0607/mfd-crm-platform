@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from app.db import supabase
-from app.security import hash_api_key, require_jwt_auth
+from app.security import AuthContext, hash_api_key, require_jwt_auth
 
 router = APIRouter(prefix="/api-keys", tags=["API Keys"])
 
@@ -30,7 +30,7 @@ class ApiKeyCreatedResponse(ApiKeyResponse):
 
 
 @router.get("", response_model=List[ApiKeyResponse])
-async def list_api_keys(advisor_id: str = Depends(require_jwt_auth)):
+async def list_api_keys(ctx: AuthContext = Depends(require_jwt_auth)):
     """
     List all active and inactive API keys for the caller.
     Never returns any secret hash.
@@ -40,7 +40,7 @@ async def list_api_keys(advisor_id: str = Depends(require_jwt_auth)):
         response = (
             supabase.table("api_keys")
             .select("id, name, is_active, created_at, last_used_at")
-            .eq("advisor_id", advisor_id)
+            .eq("advisor_id", ctx.user_id)
             .order("created_at", desc=True)
             .execute()
         )
@@ -57,7 +57,7 @@ async def list_api_keys(advisor_id: str = Depends(require_jwt_auth)):
 )
 async def create_api_key(
     payload: ApiKeyCreate,
-    advisor_id: str = Depends(require_jwt_auth),
+    ctx: AuthContext = Depends(require_jwt_auth),
 ):
     """
     Creates a new API key for the authenticated advisor.
@@ -74,7 +74,7 @@ async def create_api_key(
                 {
                     "name": payload.name.strip(),
                     "key_hash": key_hash,
-                    "advisor_id": advisor_id,
+                    "advisor_id": ctx.user_id,
                     "is_active": True,
                 }
             )
@@ -106,7 +106,7 @@ async def create_api_key(
 @router.delete("/{key_id}")
 async def deactivate_api_key(
     key_id: UUID,
-    advisor_id: str = Depends(require_jwt_auth),
+    ctx: AuthContext = Depends(require_jwt_auth),
 ):
     """
     Deactivates an API key belonging to the authenticated advisor.
@@ -116,7 +116,7 @@ async def deactivate_api_key(
             supabase.table("api_keys")
             .update({"is_active": False})
             .eq("id", str(key_id))
-            .eq("advisor_id", advisor_id)
+            .eq("advisor_id", ctx.user_id)
             .execute()
         )
     except Exception as exc:
