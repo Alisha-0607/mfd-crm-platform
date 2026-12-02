@@ -71,9 +71,7 @@ def reembed_null_rows(batch_size: int = 64) -> int:
                         f"Warning: Unexpected embedding dimension {len(vector)} for interaction {interaction_id}"
                     )
             except Exception as exc:
-                print(
-                    f"Error re-embedding interaction {interaction_id}: {exc}"
-                )
+                print(f"Error re-embedding interaction {interaction_id}: {exc}")
 
         print(
             f"Batch {batch_index}: Processed {len(rows)} rows, {batch_success} successfully re-embedded (cumulative: {total_reembedded})"

@@ -31,6 +31,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const getHue = (path: string) => {
+    if (path.startsWith("/platform")) return "cerulean";
     if (path.startsWith("/dashboard")) return "tangerine";
     if (path.startsWith("/clients") || path.startsWith("/agent-activity")) return "teal";
     if (path.startsWith("/import") || path.startsWith("/whatsapp")) return "sage";

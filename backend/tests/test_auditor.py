@@ -8,14 +8,31 @@ import uuid
 import pandas as pd
 import pytest
 
-from agents.auditor.column_mapper import ColumnMapping, map_columns_with_llm, clear_column_mapping_cache
+from agents.auditor.column_mapper import (
+    ColumnMapping,
+    map_columns_with_llm,
+    clear_column_mapping_cache,
+)
 from agents.auditor.normalizer import normalize_rows
 from agents.auditor.parsers import parse_file_content
-from agents.auditor.client_matcher import ClientCandidate, match_single_row, match_clients_batch, DisambiguationResult, BatchDisambiguationResult, BatchDisambiguationItem
+from agents.auditor.client_matcher import (
+    ClientCandidate,
+    match_single_row,
+    match_clients_batch,
+    DisambiguationResult,
+    BatchDisambiguationResult,
+    BatchDisambiguationItem,
+)
 from agents.auditor.commissions import calculate_commissions_for_txns
 from agents.auditor.graph import run_auditor
-from app.llm import AIUnavailableError, generate_json, reset_provider_health, is_provider_healthy, mark_provider_unhealthy, reset_ai_calls_count
-
+from app.llm import (
+    AIUnavailableError,
+    generate_json,
+    reset_provider_health,
+    is_provider_healthy,
+    mark_provider_unhealthy,
+    reset_ai_calls_count,
+)
 
 # ---------------------------------------------------------------------------
 # Shared seed-data constants (mirror 03_seed_demo.sql)
@@ -31,31 +48,137 @@ C5_ID = "c5000000-0000-0000-0000-000000000005"
 # Seed clients / holdings / commissions used across integration tests
 # ---------------------------------------------------------------------------
 SEED_CLIENTS = [
-    {"client_id": C1_ID, "full_name": "Aarav Demo Sharma",  "pan_hash": "hash1"},
-    {"client_id": C2_ID, "full_name": "Priya Demo Patel",   "pan_hash": "hash2"},
-    {"client_id": C3_ID, "full_name": "Rohan Demo Iyer",    "pan_hash": "hash3"},
-    {"client_id": C4_ID, "full_name": "Neha Demo Gupta",    "pan_hash": "hash4"},
-    {"client_id": C5_ID, "full_name": "Vikram Demo Verma",  "pan_hash": "hash5"},
+    {"client_id": C1_ID, "full_name": "Aarav Demo Sharma", "pan_hash": "hash1"},
+    {"client_id": C2_ID, "full_name": "Priya Demo Patel", "pan_hash": "hash2"},
+    {"client_id": C3_ID, "full_name": "Rohan Demo Iyer", "pan_hash": "hash3"},
+    {"client_id": C4_ID, "full_name": "Neha Demo Gupta", "pan_hash": "hash4"},
+    {"client_id": C5_ID, "full_name": "Vikram Demo Verma", "pan_hash": "hash5"},
 ]
 
 SEED_HOLDINGS = [
-    {"holding_id": "h1", "client_id": C1_ID, "folio_number": "101/DEMO/01", "isin": "INF965501011", "scheme_name": "HDFC Top 100 Fund - Direct Plan - Growth",                    "total_units": 1250.5, "current_nav": 97.0},
-    {"holding_id": "h2", "client_id": C1_ID, "folio_number": "101/DEMO/02", "isin": "INF174K01033", "scheme_name": "ICICI Prudential Flexicap Fund - Direct Plan - Growth",        "total_units": 820.75, "current_nav": 68.45},
-    {"holding_id": "h3", "client_id": C2_ID, "folio_number": "202/DEMO/01", "isin": "INF200K01022", "scheme_name": "SBI Bluechip Fund - Direct Plan - Growth",                    "total_units": 3100.25, "current_nav": 81.0},
-    {"holding_id": "h4", "client_id": C2_ID, "folio_number": "202/DEMO/02", "isin": "INF740K01044", "scheme_name": "DSP Midcap Fund - Direct Plan - Growth",                      "total_units": 1540.0,  "current_nav": 124.67},
-    {"holding_id": "h5", "client_id": C3_ID, "folio_number": "303/DEMO/01", "isin": "INF789K01077", "scheme_name": "UTI Nifty 50 Index Fund - Direct Plan - Growth",              "total_units": 4500.0,  "current_nav": 165.8},
-    {"holding_id": "h6", "client_id": C4_ID, "folio_number": "404/DEMO/01", "isin": "INF209K01055", "scheme_name": "Mirae Asset Large & Midcap Fund - Direct Plan - Growth",     "total_units": 2200.125, "current_nav": 113.5},
-    {"holding_id": "h7", "client_id": C4_ID, "folio_number": "404/DEMO/02", "isin": "INF277K01088", "scheme_name": "Kotak Emerging Equity Fund - Direct Plan - Growth",           "total_units": 980.5,   "current_nav": 98.75},
-    {"holding_id": "h8", "client_id": C5_ID, "folio_number": "505/DEMO/01", "isin": "INF846K01066", "scheme_name": "Axis Small Cap Fund - Direct Plan - Growth",                  "total_units": 1150.0,  "current_nav": 89.0},
+    {
+        "holding_id": "h1",
+        "client_id": C1_ID,
+        "folio_number": "101/DEMO/01",
+        "isin": "INF965501011",
+        "scheme_name": "HDFC Top 100 Fund - Direct Plan - Growth",
+        "total_units": 1250.5,
+        "current_nav": 97.0,
+    },
+    {
+        "holding_id": "h2",
+        "client_id": C1_ID,
+        "folio_number": "101/DEMO/02",
+        "isin": "INF174K01033",
+        "scheme_name": "ICICI Prudential Flexicap Fund - Direct Plan - Growth",
+        "total_units": 820.75,
+        "current_nav": 68.45,
+    },
+    {
+        "holding_id": "h3",
+        "client_id": C2_ID,
+        "folio_number": "202/DEMO/01",
+        "isin": "INF200K01022",
+        "scheme_name": "SBI Bluechip Fund - Direct Plan - Growth",
+        "total_units": 3100.25,
+        "current_nav": 81.0,
+    },
+    {
+        "holding_id": "h4",
+        "client_id": C2_ID,
+        "folio_number": "202/DEMO/02",
+        "isin": "INF740K01044",
+        "scheme_name": "DSP Midcap Fund - Direct Plan - Growth",
+        "total_units": 1540.0,
+        "current_nav": 124.67,
+    },
+    {
+        "holding_id": "h5",
+        "client_id": C3_ID,
+        "folio_number": "303/DEMO/01",
+        "isin": "INF789K01077",
+        "scheme_name": "UTI Nifty 50 Index Fund - Direct Plan - Growth",
+        "total_units": 4500.0,
+        "current_nav": 165.8,
+    },
+    {
+        "holding_id": "h6",
+        "client_id": C4_ID,
+        "folio_number": "404/DEMO/01",
+        "isin": "INF209K01055",
+        "scheme_name": "Mirae Asset Large & Midcap Fund - Direct Plan - Growth",
+        "total_units": 2200.125,
+        "current_nav": 113.5,
+    },
+    {
+        "holding_id": "h7",
+        "client_id": C4_ID,
+        "folio_number": "404/DEMO/02",
+        "isin": "INF277K01088",
+        "scheme_name": "Kotak Emerging Equity Fund - Direct Plan - Growth",
+        "total_units": 980.5,
+        "current_nav": 98.75,
+    },
+    {
+        "holding_id": "h8",
+        "client_id": C5_ID,
+        "folio_number": "505/DEMO/01",
+        "isin": "INF846K01066",
+        "scheme_name": "Axis Small Cap Fund - Direct Plan - Growth",
+        "total_units": 1150.0,
+        "current_nav": 89.0,
+    },
 ]
 
 DEFAULT_RULES = [
-    {"amc_code": "HDFC_MF",     "upfront_pct": 0.50, "trail_pct_annual": 0.75, "clawback_window_days": 365, "advisor_id": None, "is_active": True},
-    {"amc_code": "SBI_MF",      "upfront_pct": 0.40, "trail_pct_annual": 0.70, "clawback_window_days": 365, "advisor_id": None, "is_active": True},
-    {"amc_code": "UTI_MF",      "upfront_pct": 0.35, "trail_pct_annual": 0.65, "clawback_window_days": 365, "advisor_id": None, "is_active": True},
-    {"amc_code": "MIRAE_ASSET", "upfront_pct": 0.50, "trail_pct_annual": 0.80, "clawback_window_days": 365, "advisor_id": None, "is_active": True},
-    {"amc_code": "AXIS_MF",     "upfront_pct": 0.55, "trail_pct_annual": 0.80, "clawback_window_days": 365, "advisor_id": None, "is_active": True},
-    {"amc_code": "DSP_MF",      "upfront_pct": 0.60, "trail_pct_annual": 0.85, "clawback_window_days": 365, "advisor_id": None, "is_active": True},
+    {
+        "amc_code": "HDFC_MF",
+        "upfront_pct": 0.50,
+        "trail_pct_annual": 0.75,
+        "clawback_window_days": 365,
+        "advisor_id": None,
+        "is_active": True,
+    },
+    {
+        "amc_code": "SBI_MF",
+        "upfront_pct": 0.40,
+        "trail_pct_annual": 0.70,
+        "clawback_window_days": 365,
+        "advisor_id": None,
+        "is_active": True,
+    },
+    {
+        "amc_code": "UTI_MF",
+        "upfront_pct": 0.35,
+        "trail_pct_annual": 0.65,
+        "clawback_window_days": 365,
+        "advisor_id": None,
+        "is_active": True,
+    },
+    {
+        "amc_code": "MIRAE_ASSET",
+        "upfront_pct": 0.50,
+        "trail_pct_annual": 0.80,
+        "clawback_window_days": 365,
+        "advisor_id": None,
+        "is_active": True,
+    },
+    {
+        "amc_code": "AXIS_MF",
+        "upfront_pct": 0.55,
+        "trail_pct_annual": 0.80,
+        "clawback_window_days": 365,
+        "advisor_id": None,
+        "is_active": True,
+    },
+    {
+        "amc_code": "DSP_MF",
+        "upfront_pct": 0.60,
+        "trail_pct_annual": 0.85,
+        "clawback_window_days": 365,
+        "advisor_id": None,
+        "is_active": True,
+    },
 ]
 
 
@@ -73,15 +196,15 @@ def _build_mock_table(
     inserted_txn_id=None,
 ):
     """Returns a mock_table function pre-wired to return the supplied seed data."""
-    clients        = clients or SEED_CLIENTS
-    holdings       = holdings or SEED_HOLDINGS
-    existing_txns  = existing_txns or []
+    clients = clients or SEED_CLIENTS
+    holdings = holdings or SEED_HOLDINGS
+    existing_txns = existing_txns or []
     past_purchases = past_purchases or []
-    rules          = rules or DEFAULT_RULES
+    rules = rules or DEFAULT_RULES
     existing_queue = existing_queue or []
 
     # Capture these in the outer scope so inner lambdas close over the right values
-    _existing_txns  = existing_txns
+    _existing_txns = existing_txns
     _past_purchases = past_purchases
     _existing_queue = existing_queue
 
@@ -89,12 +212,20 @@ def _build_mock_table(
         tbl = MagicMock()
 
         if table_name == "client_profiles":
-            tbl.select.return_value.eq.return_value.execute.return_value = MagicMock(data=clients)
+            tbl.select.return_value.eq.return_value.execute.return_value = MagicMock(
+                data=clients
+            )
 
         elif table_name == "mutual_fund_holdings":
-            tbl.select.return_value.in_.return_value.execute.return_value = MagicMock(data=holdings)
-            tbl.select.return_value.eq.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(data=holdings[:1])
-            tbl.update.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
+            tbl.select.return_value.in_.return_value.execute.return_value = MagicMock(
+                data=holdings
+            )
+            tbl.select.return_value.eq.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+                data=holdings[:1]
+            )
+            tbl.update.return_value.eq.return_value.execute.return_value = MagicMock(
+                data=[]
+            )
             tbl.insert.return_value.execute.return_value = MagicMock(data=[])
 
         elif table_name == "transactions":
@@ -110,15 +241,21 @@ def _build_mock_table(
                         # First .in_(client_ids) → existing txns (used by node_persist dedup)
                         # or first .in_(client_ids) in node_match_clients loading candidates
                         inner.execute.return_value = MagicMock(data=_existing_txns)
+
                         # Second chained .in_(txn_type_list) → past_purchases (clawback)
                         def in2(*a3, **kw3):
                             inner2 = MagicMock()
-                            inner2.execute.return_value = MagicMock(data=_past_purchases)
+                            inner2.execute.return_value = MagicMock(
+                                data=_past_purchases
+                            )
                             return inner2
+
                         inner.in_ = in2
                     else:
                         inner.execute.return_value = MagicMock(data=_existing_txns)
-                        inner.in_.return_value.execute.return_value = MagicMock(data=_past_purchases)
+                        inner.in_.return_value.execute.return_value = MagicMock(
+                            data=_past_purchases
+                        )
                     return inner
 
                 sel.in_ = in_side
@@ -126,14 +263,20 @@ def _build_mock_table(
 
             tbl.select.side_effect = txn_select
             _txn_id = inserted_txn_id or str(uuid.uuid4())
-            tbl.insert.return_value.execute.return_value = MagicMock(data=[{"txn_id": _txn_id}])
+            tbl.insert.return_value.execute.return_value = MagicMock(
+                data=[{"txn_id": _txn_id}]
+            )
 
         elif table_name == "commission_rules":
-            tbl.select.return_value.eq.return_value.or_.return_value.execute.return_value = MagicMock(data=rules)
+            tbl.select.return_value.eq.return_value.or_.return_value.execute.return_value = MagicMock(
+                data=rules
+            )
 
         elif table_name == "review_queue":
             # .select().eq(advisor_id).eq(status).execute() → existing queued payloads for dedup
-            tbl.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(data=_existing_queue)
+            tbl.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+                data=_existing_queue
+            )
             tbl.insert.return_value.execute.return_value = MagicMock(data=[])
 
         elif table_name in ("commission_records", "agent_runs"):
@@ -147,6 +290,7 @@ def _build_mock_table(
 # ============================================================================
 # 1. FILE PARSING TESTS
 # ============================================================================
+
 
 def test_parse_csv_file():
     csv_data = "name,folio,amount\nAarav,101/DEMO/01,25000\nPriya,202/DEMO/01,41000\n"
@@ -171,7 +315,9 @@ def test_parse_txt_delimited_and_fwf():
 
 
 def test_parse_xlsx_file():
-    df = pd.DataFrame([{"investor_name": "Rohan", "folio_number": "303/DEMO/01", "amount": "50000"}])
+    df = pd.DataFrame(
+        [{"investor_name": "Rohan", "folio_number": "303/DEMO/01", "amount": "50000"}]
+    )
     buf = io.BytesIO()
     df.to_excel(buf, index=False)
     rows = parse_file_content("test.xlsx", buf.getvalue())
@@ -190,6 +336,7 @@ def test_parse_row_limit_enforced():
 # ============================================================================
 # 2. COLUMN MAPPING TESTS
 # ============================================================================
+
 
 def test_column_mapping_canonical_fast_path():
     raw_rows = [
@@ -260,6 +407,7 @@ def test_column_mapping_llm_zero_template(mock_generate_json):
 # ============================================================================
 # 3. NORMALIZATION TESTS
 # ============================================================================
+
 
 def test_normalization_deterministic():
     raw_rows = [
@@ -346,6 +494,7 @@ def test_normalization_redemption_and_calc():
 # ============================================================================
 # 4. MATCHING THRESHOLDS & CONFIDENCE TESTS (around 92%)
 # ============================================================================
+
 
 def test_matching_threshold_high_confidence_auto_apply():
     candidate = ClientCandidate(
@@ -455,6 +604,7 @@ def test_matching_low_confidence_missing_folio_and_unknown_client():
 # 5. COMMISSION & CLAWBACK TESTS
 # ============================================================================
 
+
 def test_commission_upfront_and_trail_calculation():
     advisor_id = "adv-123"
     applied_txns = [
@@ -481,9 +631,7 @@ def test_commission_upfront_and_trail_calculation():
         }
     }
 
-    holdings_snapshot = {
-        ("c1", "101/DEMO/01", "INF965501011"): {"total_units": 250.0}
-    }
+    holdings_snapshot = {("c1", "101/DEMO/01", "INF965501011"): {"total_units": 250.0}}
 
     comm_records, leak_items, totals = calculate_commissions_for_txns(
         advisor_id=advisor_id,
@@ -609,6 +757,7 @@ def test_commission_leak_detection():
 # 6. END-TO-END AUDITOR RUN & DUPLICATE SKIPPING TESTS (original)
 # ============================================================================
 
+
 def test_auditor_graph_duplicate_skipping(mock_supabase):
     advisor_id = ADVISOR_ID
 
@@ -671,19 +820,33 @@ def test_auditor_graph_duplicate_skipping(mock_supabase):
         if table_name == "client_profiles":
             tbl.select.return_value.eq.return_value.execute.return_value = clients_mock
         elif table_name == "mutual_fund_holdings":
-            tbl.select.return_value.in_.return_value.execute.return_value = holdings_mock
-            tbl.select.return_value.eq.return_value.eq.return_value.eq.return_value.execute.return_value = holdings_mock
-            tbl.update.return_value.eq.return_value.execute.return_value = generic_success
+            tbl.select.return_value.in_.return_value.execute.return_value = (
+                holdings_mock
+            )
+            tbl.select.return_value.eq.return_value.eq.return_value.eq.return_value.execute.return_value = (
+                holdings_mock
+            )
+            tbl.update.return_value.eq.return_value.execute.return_value = (
+                generic_success
+            )
             tbl.insert.return_value.execute.return_value = generic_success
         elif table_name == "transactions":
-            tbl.select.return_value.in_.return_value.execute.return_value = existing_txns_mock
-            tbl.select.return_value.in_.return_value.in_.return_value.execute.return_value = MagicMock(data=[])
+            tbl.select.return_value.in_.return_value.execute.return_value = (
+                existing_txns_mock
+            )
+            tbl.select.return_value.in_.return_value.in_.return_value.execute.return_value = MagicMock(
+                data=[]
+            )
             tbl.insert.return_value.execute.return_value = generic_success
         elif table_name == "commission_rules":
-            tbl.select.return_value.eq.return_value.or_.return_value.execute.return_value = rules_mock
+            tbl.select.return_value.eq.return_value.or_.return_value.execute.return_value = (
+                rules_mock
+            )
         elif table_name in ("commission_records", "review_queue", "agent_runs"):
             tbl.insert.return_value.execute.return_value = generic_success
-            tbl.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
+            tbl.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+                data=[]
+            )
         return tbl
 
     mock_supabase.table.side_effect = mock_table
@@ -703,15 +866,20 @@ def test_auditor_graph_duplicate_skipping(mock_supabase):
 # 7. REVIEW QUEUE API RESOLUTION TESTS
 # ============================================================================
 
+
 def test_review_queue_api_endpoints(client, mock_supabase):
     advisor_id = ADVISOR_ID
     item_id = str(uuid.uuid4())
 
     # Mock API key verification
-    mock_supabase.table("api_keys").select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [
+    mock_supabase.table(
+        "api_keys"
+    ).select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [
         {"id": "k1", "advisor_id": advisor_id, "is_active": True}
     ]
-    mock_supabase.table("api_keys").update.return_value.eq.return_value.execute.return_value.data = []
+    mock_supabase.table(
+        "api_keys"
+    ).update.return_value.eq.return_value.execute.return_value.data = []
 
     # Mock pending review items
     mock_item = {
@@ -738,25 +906,57 @@ def test_review_queue_api_endpoints(client, mock_supabase):
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
-    mock_supabase.table("review_queue").select.return_value.eq.return_value.eq.return_value.order.return_value.execute.return_value.data = [mock_item]
+    mock_supabase.table(
+        "review_queue"
+    ).select.return_value.eq.return_value.eq.return_value.order.return_value.execute.return_value.data = [
+        mock_item
+    ]
+    mock_supabase.table(
+        "review_queue"
+    ).select.return_value.in_.return_value.eq.return_value.order.return_value.execute.return_value.data = [
+        mock_item
+    ]
 
     headers = {"X-API-Key": "test_key"}
 
     # 1. GET /v1/review-queue
     res = client.get("/v1/review-queue", headers=headers)
+    print(res.text)
     assert res.status_code == 200
     items = res.json()
     assert len(items) == 1
     assert items[0]["id"] == item_id
 
     # 2. POST /v1/review-queue/{id}/resolve (approve)
-    mock_supabase.table("review_queue").select.return_value.eq.return_value.eq.return_value.execute.return_value.data = [mock_item]
-    mock_supabase.table("client_profiles").select.return_value.eq.return_value.eq.return_value.execute.return_value.data = [{"client_id": C1_ID}]
-    mock_supabase.table("transactions").insert.return_value.execute.return_value.data = [{"txn_id": str(uuid.uuid4())}]
-    mock_supabase.table("mutual_fund_holdings").select.return_value.eq.return_value.eq.return_value.eq.return_value.execute.return_value.data = []
-    mock_supabase.table("mutual_fund_holdings").insert.return_value.execute.return_value.data = []
-    mock_supabase.table("commission_rules").select.return_value.eq.return_value.or_.return_value.execute.return_value.data = []
-    mock_supabase.table("review_queue").update.return_value.eq.return_value.execute.return_value.data = []
+    mock_supabase.table(
+        "review_queue"
+    ).select.return_value.eq.return_value.eq.return_value.execute.return_value.data = [
+        mock_item
+    ]
+    mock_supabase.table(
+        "client_profiles"
+    ).select.return_value.eq.return_value.eq.return_value.execute.return_value.data = [
+        {"client_id": C1_ID}
+    ]
+    mock_supabase.table(
+        "transactions"
+    ).insert.return_value.execute.return_value.data = [{"txn_id": str(uuid.uuid4())}]
+    mock_supabase.table(
+        "mutual_fund_holdings"
+    ).select.return_value.eq.return_value.eq.return_value.eq.return_value.execute.return_value.data = (
+        []
+    )
+    mock_supabase.table(
+        "mutual_fund_holdings"
+    ).insert.return_value.execute.return_value.data = []
+    mock_supabase.table(
+        "commission_rules"
+    ).select.return_value.eq.return_value.or_.return_value.execute.return_value.data = (
+        []
+    )
+    mock_supabase.table(
+        "review_queue"
+    ).update.return_value.eq.return_value.execute.return_value.data = []
 
     resolve_res = client.post(
         f"/v1/review-queue/{item_id}/resolve",
@@ -783,10 +983,14 @@ def test_auditor_run_api_endpoint(mock_run_auditor, client, mock_supabase):
     advisor_id = ADVISOR_ID
 
     # Mock API key verification
-    mock_supabase.table("api_keys").select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [
+    mock_supabase.table(
+        "api_keys"
+    ).select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [
         {"id": "k1", "advisor_id": advisor_id, "is_active": True}
     ]
-    mock_supabase.table("api_keys").update.return_value.eq.return_value.execute.return_value.data = []
+    mock_supabase.table(
+        "api_keys"
+    ).update.return_value.eq.return_value.execute.return_value.data = []
 
     mock_run_auditor.return_value = {
         "run_id": "test-run-123",
@@ -821,6 +1025,7 @@ def test_auditor_run_api_endpoint(mock_run_auditor, client, mock_supabase):
 # 8. NEW: clean file → 6 auto-applied, 0 queued
 # ============================================================================
 
+
 @patch("agents.auditor.client_matcher.generate_json")
 def test_clean_file_all_auto_applied(mock_matcher_llm, mock_supabase):
     """
@@ -828,7 +1033,9 @@ def test_clean_file_all_auto_applied(mock_matcher_llm, mock_supabase):
     All should auto-apply; no LLM disambiguation needed (heuristic ≥92).
     """
     # canonical headers → fast-path in column_mapper (no LLM for column mapping)
-    mock_supabase.table.side_effect = _build_mock_table(existing_txns=[], existing_queue=[])
+    mock_supabase.table.side_effect = _build_mock_table(
+        existing_txns=[], existing_queue=[]
+    )
 
     clean_csv = (
         "investor_name,folio_number,isin,scheme_name,amc_code,txn_type,units,amount,nav,txn_date,brokerage_amount\n"
@@ -855,6 +1062,7 @@ def test_clean_file_all_auto_applied(mock_matcher_llm, mock_supabase):
 # 9. NEW: messy file → rows_read 8, auto_applied 5, queued 2, dup_in_file 1,
 #         ≥1 clawback, ≥1 commission leak
 # ============================================================================
+
 
 @patch("agents.auditor.column_mapper.generate_json")
 @patch("agents.auditor.client_matcher.generate_json")
@@ -897,24 +1105,26 @@ def test_messy_file_expected_summary(mock_matcher_llm, mock_mapper_llm, mock_sup
     # R3 "Arav Shrama" folio match → score ~80 → middle band → LLM returns 95
     # R4 "Priyah Pattel" no folio → score low → LLM returns 70
     # R5 "Ramesh Bhattacharya" unknown folio → no middle band, score very low (<70)
-    disambiguation_responses = iter([
-        # R3: LLM resolves typo with high confidence → auto_apply
-        DisambiguationResult(
-            chosen_client_id=C1_ID,
-            confidence=95.0,
-            reasoning="Folio 101/DEMO/01 matches client 1; name is a typo of Aarav Demo Sharma",
-        ),
-        # R4: LLM uncertain → review_queue
-        DisambiguationResult(
-            chosen_client_id=C2_ID,
-            confidence=70.0,
-            reasoning="Priyah Pattel may be Priya Demo Patel but no folio to confirm",
-        ),
-    ])
+    disambiguation_responses = iter(
+        [
+            # R3: LLM resolves typo with high confidence → auto_apply
+            DisambiguationResult(
+                chosen_client_id=C1_ID,
+                confidence=95.0,
+                reasoning="Folio 101/DEMO/01 matches client 1; name is a typo of Aarav Demo Sharma",
+            ),
+            # R4: LLM uncertain → review_queue
+            DisambiguationResult(
+                chosen_client_id=C2_ID,
+                confidence=70.0,
+                reasoning="Priyah Pattel may be Priya Demo Patel but no folio to confirm",
+            ),
+        ]
+    )
     mock_matcher_llm.side_effect = lambda *a, **kw: next(disambiguation_responses)
 
     mock_supabase.table.side_effect = _build_mock_table(
-        existing_txns=[],       # no pre-existing txns → no DB-level duplicates
+        existing_txns=[],  # no pre-existing txns → no DB-level duplicates
         past_purchases=[past_sip],
         existing_queue=[],
     )
@@ -942,11 +1152,11 @@ def test_messy_file_expected_summary(mock_matcher_llm, mock_mapper_llm, mock_sup
     summary = run_auditor(ADVISOR_ID, "rta_messy.csv", messy_csv.encode("utf-8"))
 
     assert summary["rows_read"] == 8
-    assert summary["auto_applied"] == 5          # R1, R2, R3, R7, R8
-    assert summary["queued"] == 2                # R4, R5
-    assert summary["duplicates_in_file"] == 1   # R6 is exact dup of R1
+    assert summary["auto_applied"] == 5  # R1, R2, R3, R7, R8
+    assert summary["queued"] == 2  # R4, R5
+    assert summary["duplicates_in_file"] == 1  # R6 is exact dup of R1
     assert summary["duplicates_existing"] == 0  # no pre-existing DB matches
-    assert summary["duplicates_skipped"] == 1   # = in_file + existing
+    assert summary["duplicates_skipped"] == 1  # = in_file + existing
     assert summary.get("rows_failed", 0) == 0
 
     # Clawback: R7 redemption within 365d of past SIP
@@ -961,9 +1171,12 @@ def test_messy_file_expected_summary(mock_matcher_llm, mock_mapper_llm, mock_sup
 # 10. NEW: re-upload messy → all 8 counted as existing duplicates
 # ============================================================================
 
+
 @patch("agents.auditor.column_mapper.generate_json")
 @patch("agents.auditor.client_matcher.generate_json")
-def test_re_upload_messy_gives_all_existing_duplicates(mock_matcher_llm, mock_mapper_llm, mock_supabase):
+def test_re_upload_messy_gives_all_existing_duplicates(
+    mock_matcher_llm, mock_mapper_llm, mock_supabase
+):
     """
     Re-uploading the same messy file after a first run should produce
     zero new auto-applied, zero new queue items, and all 8 rows accounted for
@@ -985,11 +1198,56 @@ def test_re_upload_messy_gives_all_existing_duplicates(mock_matcher_llm, mock_ma
 
     # Simulate that first upload persisted R1,R2,R3,R7,R8 as transactions
     persisted_txns = [
-        {"txn_id": str(uuid.uuid4()), "client_id": C1_ID, "folio_number": "101/DEMO/01", "isin": "INF965501011", "txn_type": "SIP",        "units": 300.0, "amount": 29100.0, "txn_date": "2026-11-08T00:00:00+00:00"},
-        {"txn_id": str(uuid.uuid4()), "client_id": C2_ID, "folio_number": "202/DEMO/01", "isin": "INF200K01022", "txn_type": "PURCHASE",   "units": 600.0, "amount": 48600.0, "txn_date": "2026-11-09T00:00:00+00:00"},
-        {"txn_id": str(uuid.uuid4()), "client_id": C1_ID, "folio_number": "101/DEMO/01", "isin": "INF965501011", "txn_type": "SIP",        "units": 250.0, "amount": 24000.0, "txn_date": "2026-11-10T00:00:00+00:00"},
-        {"txn_id": str(uuid.uuid4()), "client_id": C1_ID, "folio_number": "101/DEMO/01", "isin": "INF965501011", "txn_type": "REDEMPTION", "units": 100.0, "amount": 9700.0,  "txn_date": "2026-11-12T00:00:00+00:00"},
-        {"txn_id": str(uuid.uuid4()), "client_id": C4_ID, "folio_number": "404/DEMO/01", "isin": "INF209K01055", "txn_type": "PURCHASE",   "units": 500.0, "amount": 56750.0, "txn_date": "2026-11-12T00:00:00+00:00"},
+        {
+            "txn_id": str(uuid.uuid4()),
+            "client_id": C1_ID,
+            "folio_number": "101/DEMO/01",
+            "isin": "INF965501011",
+            "txn_type": "SIP",
+            "units": 300.0,
+            "amount": 29100.0,
+            "txn_date": "2026-11-08T00:00:00+00:00",
+        },
+        {
+            "txn_id": str(uuid.uuid4()),
+            "client_id": C2_ID,
+            "folio_number": "202/DEMO/01",
+            "isin": "INF200K01022",
+            "txn_type": "PURCHASE",
+            "units": 600.0,
+            "amount": 48600.0,
+            "txn_date": "2026-11-09T00:00:00+00:00",
+        },
+        {
+            "txn_id": str(uuid.uuid4()),
+            "client_id": C1_ID,
+            "folio_number": "101/DEMO/01",
+            "isin": "INF965501011",
+            "txn_type": "SIP",
+            "units": 250.0,
+            "amount": 24000.0,
+            "txn_date": "2026-11-10T00:00:00+00:00",
+        },
+        {
+            "txn_id": str(uuid.uuid4()),
+            "client_id": C1_ID,
+            "folio_number": "101/DEMO/01",
+            "isin": "INF965501011",
+            "txn_type": "REDEMPTION",
+            "units": 100.0,
+            "amount": 9700.0,
+            "txn_date": "2026-11-12T00:00:00+00:00",
+        },
+        {
+            "txn_id": str(uuid.uuid4()),
+            "client_id": C4_ID,
+            "folio_number": "404/DEMO/01",
+            "isin": "INF209K01055",
+            "txn_type": "PURCHASE",
+            "units": 500.0,
+            "amount": 56750.0,
+            "txn_date": "2026-11-12T00:00:00+00:00",
+        },
     ]
 
     # Simulate that first upload queued R4 and R5
@@ -1018,11 +1276,22 @@ def test_re_upload_messy_gives_all_existing_duplicates(mock_matcher_llm, mock_ma
     # On re-upload, R3 "Arav Shrama" and R4 "Priyah Pattel" may still hit middle band
     # but their DB txns / queue payloads should block them before any new insert.
     # Still need to satisfy LLM mock in case matching is called for middle-band rows.
-    disambiguation_responses = iter([
-        DisambiguationResult(chosen_client_id=C1_ID, confidence=95.0, reasoning="Typo match"),
-        DisambiguationResult(chosen_client_id=C2_ID, confidence=70.0, reasoning="Uncertain"),
-    ])
-    mock_matcher_llm.side_effect = lambda *a, **kw: next(disambiguation_responses, DisambiguationResult(chosen_client_id=None, confidence=20.0, reasoning="No match"))
+    disambiguation_responses = iter(
+        [
+            DisambiguationResult(
+                chosen_client_id=C1_ID, confidence=95.0, reasoning="Typo match"
+            ),
+            DisambiguationResult(
+                chosen_client_id=C2_ID, confidence=70.0, reasoning="Uncertain"
+            ),
+        ]
+    )
+    mock_matcher_llm.side_effect = lambda *a, **kw: next(
+        disambiguation_responses,
+        DisambiguationResult(
+            chosen_client_id=None, confidence=20.0, reasoning="No match"
+        ),
+    )
 
     mock_supabase.table.side_effect = _build_mock_table(
         existing_txns=persisted_txns,
@@ -1044,16 +1313,18 @@ def test_re_upload_messy_gives_all_existing_duplicates(mock_matcher_llm, mock_ma
     summary = run_auditor(ADVISOR_ID, "rta_messy.csv", messy_csv.encode("utf-8"))
 
     assert summary["rows_read"] == 8
-    assert summary["auto_applied"] == 0,  f"Expected 0 new auto-applied, got {summary['auto_applied']}"
-    assert summary["queued"] == 0,         f"Expected 0 new queued, got {summary['queued']}"
+    assert (
+        summary["auto_applied"] == 0
+    ), f"Expected 0 new auto-applied, got {summary['auto_applied']}"
+    assert summary["queued"] == 0, f"Expected 0 new queued, got {summary['queued']}"
 
     # R6 is always an in-file duplicate of R1
     assert summary["duplicates_in_file"] == 1
 
     # 5 previously-persisted txns + 2 previously-queued rows = 7 existing dups
-    assert summary["duplicates_existing"] >= 7, (
-        f"Expected ≥7 existing duplicates, got {summary['duplicates_existing']}"
-    )
+    assert (
+        summary["duplicates_existing"] >= 7
+    ), f"Expected ≥7 existing duplicates, got {summary['duplicates_existing']}"
 
     # Total skipped = 1 in-file + ≥7 existing = 8
     assert summary["duplicates_skipped"] == 8
@@ -1062,6 +1333,7 @@ def test_re_upload_messy_gives_all_existing_duplicates(mock_matcher_llm, mock_ma
 # ============================================================================
 # 11. NEW: duplicate check runs AFTER matching (not silently pre-match)
 # ============================================================================
+
 
 def test_duplicate_check_runs_after_matching(mock_supabase):
     """
@@ -1089,27 +1361,46 @@ def test_duplicate_check_runs_after_matching(mock_supabase):
         tbl = MagicMock()
         if table_name == "client_profiles":
             tbl.select.return_value.eq.return_value.execute.return_value = MagicMock(
-                data=[{"client_id": C1_ID, "full_name": "Aarav Demo Sharma", "pan_hash": "hash1"}]
+                data=[
+                    {
+                        "client_id": C1_ID,
+                        "full_name": "Aarav Demo Sharma",
+                        "pan_hash": "hash1",
+                    }
+                ]
             )
         elif table_name == "mutual_fund_holdings":
-            tbl.select.return_value.in_.return_value.execute.return_value = MagicMock(data=SEED_HOLDINGS[:2])
-            tbl.select.return_value.eq.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(data=SEED_HOLDINGS[:1])
+            tbl.select.return_value.in_.return_value.execute.return_value = MagicMock(
+                data=SEED_HOLDINGS[:2]
+            )
+            tbl.select.return_value.eq.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+                data=SEED_HOLDINGS[:1]
+            )
             tbl.update.return_value.eq.return_value.execute.return_value = generic_ok
             tbl.insert.return_value.execute.return_value = generic_ok
         elif table_name == "transactions":
             # Return the existing txn so the duplicate fingerprint fires
-            tbl.select.return_value.in_.return_value.execute.return_value = MagicMock(data=[existing_txn])
-            tbl.select.return_value.in_.return_value.in_.return_value.execute.return_value = MagicMock(data=[])
+            tbl.select.return_value.in_.return_value.execute.return_value = MagicMock(
+                data=[existing_txn]
+            )
+            tbl.select.return_value.in_.return_value.in_.return_value.execute.return_value = MagicMock(
+                data=[]
+            )
 
             def track_insert(*a, **kw):
                 insert_tracker["called"] = True
                 return MagicMock(data=[{"txn_id": str(uuid.uuid4())}])
+
             tbl.insert.side_effect = track_insert
         elif table_name == "commission_rules":
-            tbl.select.return_value.eq.return_value.or_.return_value.execute.return_value = MagicMock(data=DEFAULT_RULES)
+            tbl.select.return_value.eq.return_value.or_.return_value.execute.return_value = MagicMock(
+                data=DEFAULT_RULES
+            )
         elif table_name in ("commission_records", "review_queue", "agent_runs"):
             tbl.insert.return_value.execute.return_value = generic_ok
-            tbl.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
+            tbl.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+                data=[]
+            )
         return tbl
 
     mock_supabase.table.side_effect = mock_table
@@ -1123,25 +1414,26 @@ def test_duplicate_check_runs_after_matching(mock_supabase):
     summary = run_auditor(ADVISOR_ID, "test.csv", csv_data.encode("utf-8"))
 
     # Row should be a duplicate (existing), NOT auto-applied
-    assert summary["auto_applied"] == 0, (
-        f"Expected 0 auto-applied (duplicate should be skipped), got {summary['auto_applied']}"
-    )
-    assert summary["duplicates_existing"] >= 1, (
-        f"Expected ≥1 duplicates_existing, got {summary.get('duplicates_existing', 'KEY MISSING')}"
-    )
+    assert (
+        summary["auto_applied"] == 0
+    ), f"Expected 0 auto-applied (duplicate should be skipped), got {summary['auto_applied']}"
+    assert (
+        summary["duplicates_existing"] >= 1
+    ), f"Expected ≥1 duplicates_existing, got {summary.get('duplicates_existing', 'KEY MISSING')}"
     assert summary["duplicates_skipped"] >= 1
 
     # The critical assertion: transactions.insert() must NOT have been called.
     # This proves the row was matched (client_id resolved) THEN duplicate-detected,
     # not silently dropped before matching.
-    assert not insert_tracker["called"], (
-        "transactions.insert() was called — duplicate was not properly skipped after matching!"
-    )
+    assert not insert_tracker[
+        "called"
+    ], "transactions.insert() was called — duplicate was not properly skipped after matching!"
 
 
 # ============================================================================
 # NEW SAFETY TESTS: same-name clients, new-folio unique name, clean file
 # ============================================================================
+
 
 def test_same_name_clients_never_auto_apply_on_name_alone():
     """
@@ -1149,6 +1441,7 @@ def test_same_name_clients_never_auto_apply_on_name_alone():
     on name match alone — both should end up in review_queue.
     """
     import hashlib
+
     # Two clients who share the same name — only their client_id differs
     candidate_a = ClientCandidate(
         client_id="dup-a-0000-0000-0000-000000000001",
@@ -1173,23 +1466,23 @@ def test_same_name_clients_never_auto_apply_on_name_alone():
     row_new_folio = {
         "investor_name": "Priya Sharma",
         "folio_number": "FOLIO_NEW_99",
-        "isin": "INF333333333",   # not held by either
+        "isin": "INF333333333",  # not held by either
         "scheme_name": "Some Scheme",
         "amount": 10000.0,
     }
 
     res = match_single_row(row_new_folio, [candidate_a, candidate_b])
-    assert res["decision"] == "review_queue", (
-        f"Same-name clients must never auto-apply on name alone; got decision={res['decision']}"
-    )
-    assert res["confidence"] < 92.0, (
-        f"Confidence must be < 92 when two clients share the same name; got {res['confidence']}"
-    )
+    assert (
+        res["decision"] == "review_queue"
+    ), f"Same-name clients must never auto-apply on name alone; got decision={res['decision']}"
+    assert (
+        res["confidence"] < 92.0
+    ), f"Confidence must be < 92 when two clients share the same name; got {res['confidence']}"
 
     # Also check: near-identical names (slight spelling variation) should behave the same
     candidate_c = ClientCandidate(
         client_id="dup-c-0000-0000-0000-000000000003",
-        full_name="Priya Sharmas",   # extra 's'
+        full_name="Priya Sharmas",  # extra 's'
         pan_hash=hashlib.sha256(b"AABCP3333B").hexdigest(),
         known_folios=["FOLIO_C_01"],
         known_isins=[],
@@ -1205,9 +1498,9 @@ def test_same_name_clients_never_auto_apply_on_name_alone():
         "amount": 5000.0,
     }
     res2 = match_single_row(row_vs_near, [candidate_a, candidate_c])
-    assert res2["decision"] == "review_queue", (
-        "Near-identical name pair must not auto-apply without folio/ISIN/PAN anchor"
-    )
+    assert (
+        res2["decision"] == "review_queue"
+    ), "Near-identical name pair must not auto-apply without folio/ISIN/PAN anchor"
 
 
 def test_new_folio_unique_name_no_isin_no_pan_queued_with_reason():
@@ -1226,9 +1519,9 @@ def test_new_folio_unique_name_no_isin_no_pan_queued_with_reason():
     )
 
     row = {
-        "investor_name": "Aarav Demo Sharma",   # exact match
-        "folio_number": "BRAND/NEW/999",         # folio NOT in known_folios
-        "isin": "INF999XXXXXXX",                 # ISIN NOT in known_isins
+        "investor_name": "Aarav Demo Sharma",  # exact match
+        "folio_number": "BRAND/NEW/999",  # folio NOT in known_folios
+        "isin": "INF999XXXXXXX",  # ISIN NOT in known_isins
         "scheme_name": "New Scheme",
         "amount": 15000.0,
         # no 'pan' key — PAN anchor unavailable
@@ -1236,15 +1529,15 @@ def test_new_folio_unique_name_no_isin_no_pan_queued_with_reason():
 
     # Only one candidate → name IS unique in the roster
     res = match_single_row(row, [candidate])
-    assert res["decision"] == "review_queue", (
-        f"New folio with no ISIN/PAN anchor must go to review_queue; got {res['decision']}"
-    )
-    assert res["confidence"] < 92.0, (
-        f"Score must be < 92 for new folio without safety anchor; got {res['confidence']}"
-    )
-    assert "new folio" in res["reason"].lower(), (
-        f"Reason should mention 'new folio'; got: {res['reason']!r}"
-    )
+    assert (
+        res["decision"] == "review_queue"
+    ), f"New folio with no ISIN/PAN anchor must go to review_queue; got {res['decision']}"
+    assert (
+        res["confidence"] < 92.0
+    ), f"Score must be < 92 for new folio without safety anchor; got {res['confidence']}"
+    assert (
+        "new folio" in res["reason"].lower()
+    ), f"Reason should mention 'new folio'; got: {res['reason']!r}"
 
 
 def test_new_folio_unique_name_isin_held_auto_applies():
@@ -1264,17 +1557,17 @@ def test_new_folio_unique_name_isin_held_auto_applies():
 
     row = {
         "investor_name": "Aarav Demo Sharma",
-        "folio_number": "BRAND/NEW/999",    # new folio
-        "isin": "INF965501011",             # but ISIN IS held by this client
+        "folio_number": "BRAND/NEW/999",  # new folio
+        "isin": "INF965501011",  # but ISIN IS held by this client
         "scheme_name": "HDFC Top 100",
         "amount": 25000.0,
     }
 
     # Only one candidate → name IS unique
     res = match_single_row(row, [candidate])
-    assert res["decision"] == "auto_apply", (
-        f"ISIN anchor + unique name should auto-apply; got {res['decision']}"
-    )
+    assert (
+        res["decision"] == "auto_apply"
+    ), f"ISIN anchor + unique name should auto-apply; got {res['decision']}"
     assert res["confidence"] >= 92.0
 
 
@@ -1284,6 +1577,7 @@ def test_new_folio_pan_match_auto_applies():
     whose SHA-256 matches the candidate — safety condition (c) → auto_apply.
     """
     import hashlib
+
     raw_pan = "AABCP1234A"
     pan_hash = hashlib.sha256(raw_pan.encode()).hexdigest()
 
@@ -1299,17 +1593,17 @@ def test_new_folio_pan_match_auto_applies():
 
     row = {
         "investor_name": "Aarav Demo Sharma",
-        "folio_number": "BRAND/NEW/999",    # new folio
-        "isin": "INF999XXXXXXX",            # ISIN not held
+        "folio_number": "BRAND/NEW/999",  # new folio
+        "isin": "INF999XXXXXXX",  # ISIN not held
         "scheme_name": "Some Scheme",
         "amount": 10000.0,
-        "pan": raw_pan,                     # PAN supplied; must hash to candidate.pan_hash
+        "pan": raw_pan,  # PAN supplied; must hash to candidate.pan_hash
     }
 
     res = match_single_row(row, [candidate])
-    assert res["decision"] == "auto_apply", (
-        f"PAN anchor should allow auto-apply on new folio; got {res['decision']}"
-    )
+    assert (
+        res["decision"] == "auto_apply"
+    ), f"PAN anchor should allow auto-apply on new folio; got {res['decision']}"
     assert res["confidence"] >= 92.0
 
 
@@ -1323,7 +1617,9 @@ def test_clean_file_zero_llm_all_6_auto_applied_with_seed_folios(mock_supabase):
     clear_column_mapping_cache()
     reset_provider_health()
     reset_ai_calls_count()
-    mock_supabase.table.side_effect = _build_mock_table(existing_txns=[], existing_queue=[])
+    mock_supabase.table.side_effect = _build_mock_table(
+        existing_txns=[], existing_queue=[]
+    )
 
     clean_csv = (
         "investor_name,folio_number,isin,scheme_name,amc_code,txn_type,units,amount,nav,txn_date,brokerage_amount\n"
@@ -1335,8 +1631,9 @@ def test_clean_file_zero_llm_all_6_auto_applied_with_seed_folios(mock_supabase):
         "Priya Demo Patel,202/DEMO/02,INF740K01044,DSP Midcap Fund - Direct Plan - Growth,DSP_MF,PURCHASE,400.0000,50200.00,125.50,2026-11-06,301.20\n"
     )
 
-    with patch("agents.auditor.column_mapper.generate_json") as mock_mapper_llm, \
-         patch("agents.auditor.client_matcher.generate_json") as mock_matcher_llm:
+    with patch("agents.auditor.column_mapper.generate_json") as mock_mapper_llm, patch(
+        "agents.auditor.client_matcher.generate_json"
+    ) as mock_matcher_llm:
 
         summary = run_auditor(ADVISOR_ID, "rta_clean.csv", clean_csv.encode("utf-8"))
 
@@ -1355,11 +1652,14 @@ def test_clean_file_zero_llm_all_6_auto_applied_with_seed_folios(mock_supabase):
 # 12. PART 3 TESTS: PERFORMANCE, CIRCUIT BREAKER, RESILIENCE, DB BATCHING
 # ============================================================================
 
+
 def test_part3_clean_file_zero_llm_calls(mock_supabase):
     """Clean file (6 standard rows) must require ZERO LLM calls, even on empty holdings."""
     clear_column_mapping_cache()
     reset_provider_health()
-    mock_supabase.table.side_effect = _build_mock_table(holdings=[], existing_txns=[], existing_queue=[])
+    mock_supabase.table.side_effect = _build_mock_table(
+        holdings=[], existing_txns=[], existing_queue=[]
+    )
 
     clean_csv = (
         "investor_name,folio_number,isin,scheme_name,amc_code,txn_type,units,amount,nav,txn_date,brokerage_amount\n"
@@ -1371,8 +1671,9 @@ def test_part3_clean_file_zero_llm_calls(mock_supabase):
         "Priya Demo Patel,202/DEMO/02,INF740K01044,DSP Midcap Fund - Direct Plan - Growth,DSP_MF,PURCHASE,400.0000,50200.00,125.50,2026-11-06,301.20\n"
     )
 
-    with patch("agents.auditor.column_mapper.generate_json") as mock_mapper_llm, \
-         patch("agents.auditor.client_matcher.generate_json") as mock_matcher_llm:
+    with patch("agents.auditor.column_mapper.generate_json") as mock_mapper_llm, patch(
+        "agents.auditor.client_matcher.generate_json"
+    ) as mock_matcher_llm:
 
         summary = run_auditor(ADVISOR_ID, "rta_clean.csv", clean_csv.encode("utf-8"))
 
@@ -1447,6 +1748,7 @@ def test_part3_circuit_breaker_gemini_503_and_recovery():
     3. After 60s window, Gemini is tried again.
     """
     from app.config import settings
+
     reset_provider_health()
     clear_column_mapping_cache()
 
@@ -1461,13 +1763,17 @@ def test_part3_circuit_breaker_gemini_503_and_recovery():
         return '{"investor_name": "Aarav"}', 10, 10
 
     # Clear any model overrides from a local .env so the order is gemini -> groq
-    with patch.object(settings, "LLM_PRIMARY_PROVIDER", "gemini"), \
-         patch.object(settings, "LLM_MODEL_PRIMARY", ""), \
-         patch.object(settings, "LLM_MODEL_FALLBACK_1", ""), \
-         patch.object(settings, "LLM_MODEL_FALLBACK_2", ""), \
-         patch("app.llm._call_gemini", side_effect=mock_gemini), \
-         patch("app.llm._call_groq", side_effect=mock_groq), \
-         patch("time.sleep", return_value=None):
+    with patch.object(settings, "LLM_PRIMARY_PROVIDER", "gemini"), patch.object(
+        settings, "LLM_MODEL_PRIMARY", ""
+    ), patch.object(settings, "LLM_MODEL_FALLBACK_1", ""), patch.object(
+        settings, "LLM_MODEL_FALLBACK_2", ""
+    ), patch(
+        "app.llm._call_gemini", side_effect=mock_gemini
+    ), patch(
+        "app.llm._call_groq", side_effect=mock_groq
+    ), patch(
+        "time.sleep", return_value=None
+    ):
 
         # Call 1: Gemini fails (attempt 1, backoff, attempt 2) -> marks unhealthy for 60s -> Groq succeeds
         res1 = generate_json("dummy prompt", ColumnMapping)
@@ -1503,7 +1809,9 @@ def test_part3_both_providers_failing_completes_with_ai_unavailable(mock_supabas
     """
     reset_provider_health()
     clear_column_mapping_cache()
-    mock_supabase.table.side_effect = _build_mock_table(existing_txns=[], existing_queue=[])
+    mock_supabase.table.side_effect = _build_mock_table(
+        existing_txns=[], existing_queue=[]
+    )
 
     # Unmapped layout that requires LLM
     custom_csv = (
@@ -1511,9 +1819,9 @@ def test_part3_both_providers_failing_completes_with_ai_unavailable(mock_supabas
         "Aarav Demo Sharma,101/DEMO/01,INF965501011,SIP,25000\n"
     )
 
-    with patch("app.llm._call_gemini", side_effect=Exception("503 UNAVAILABLE")), \
-         patch("app.llm._call_groq", side_effect=Exception("503 Service Unavailable")), \
-         patch("time.sleep", return_value=None):
+    with patch("app.llm._call_gemini", side_effect=Exception("503 UNAVAILABLE")), patch(
+        "app.llm._call_groq", side_effect=Exception("503 Service Unavailable")
+    ), patch("time.sleep", return_value=None):
 
         summary = run_auditor(ADVISOR_ID, "custom.csv", custom_csv.encode("utf-8"))
 
@@ -1559,23 +1867,33 @@ def test_part3_disambiguation_cap_and_batching():
             # Parse batch prompt to see how many items
             items = []
             for i in range(5):
-                items.append(BatchDisambiguationItem(
-                    item_index=i,
-                    chosen_client_id=C1_ID,
-                    confidence=95.0,
-                    reasoning="Batch resolved",
-                ))
+                items.append(
+                    BatchDisambiguationItem(
+                        item_index=i,
+                        chosen_client_id=C1_ID,
+                        confidence=95.0,
+                        reasoning="Batch resolved",
+                    )
+                )
             return BatchDisambiguationResult(resolutions=items)
-        return DisambiguationResult(chosen_client_id=C1_ID, confidence=95.0, reasoning="Resolved")
+        return DisambiguationResult(
+            chosen_client_id=C1_ID, confidence=95.0, reasoning="Resolved"
+        )
 
-    with patch("agents.auditor.client_matcher.generate_json", side_effect=mock_gen_json):
-        scored, ai_unavail = match_clients_batch(rows, [candidate], max_workers=4, max_llm_calls=10, batch_size=5)
+    with patch(
+        "agents.auditor.client_matcher.generate_json", side_effect=mock_gen_json
+    ):
+        scored, ai_unavail = match_clients_batch(
+            rows, [candidate], max_workers=4, max_llm_calls=10, batch_size=5
+        )
 
         # Capped at exactly 10 LLM calls
         assert llm_call_count[0] <= 10
 
         # Up to 50 rows resolved within cap, remaining 15 rows overflow
-        overflow_count = sum(1 for r in scored if r.get("reason") == "disambiguation limit reached")
+        overflow_count = sum(
+            1 for r in scored if r.get("reason") == "disambiguation limit reached"
+        )
         assert overflow_count == 15
         for r in scored[50:]:
             assert r["reason"] == "disambiguation limit reached"
@@ -1590,9 +1908,11 @@ def test_part3_time_budget_hit_returns_partial(mock_supabase):
     def mock_table(table_name):
         tbl = orig_table(table_name)
         if table_name == "agent_runs":
+
             def track_insert(payload):
                 agent_runs_inserted.append(payload)
                 return MagicMock(data=[])
+
             tbl.insert.side_effect = track_insert
         return tbl
 
@@ -1604,7 +1924,9 @@ def test_part3_time_budget_hit_returns_partial(mock_supabase):
     )
 
     # Set time_budget to 0 seconds so budget is immediately hit
-    summary = run_auditor(ADVISOR_ID, "clean.csv", clean_csv.encode("utf-8"), time_budget=0.0)
+    summary = run_auditor(
+        ADVISOR_ID, "clean.csv", clean_csv.encode("utf-8"), time_budget=0.0
+    )
 
     assert summary["time_budget_hit"] is True
     # The run status inserted into agent_runs should have been 'partial'
@@ -1628,11 +1950,13 @@ def test_part3_db_round_trips_stay_below_bound(mock_supabase):
             def _wrapped(*a, **kw):
                 db_execute_count[0] += 1
                 return fn(*a, **kw)
+
             return _wrapped
 
         for op in ("select", "insert", "update", "upsert"):
             if hasattr(tbl, op):
                 old_op = getattr(tbl, op)
+
                 def make_op_wrapper(old):
                     def op_wrapper(*a, **kw):
                         res = old(*a, **kw)
@@ -1641,16 +1965,21 @@ def test_part3_db_round_trips_stay_below_bound(mock_supabase):
                         for chain in ("eq", "in_", "or_", "order", "limit"):
                             if hasattr(res, chain):
                                 old_chain = getattr(res, chain)
+
                                 def make_chain_wrapper(oc):
                                     def chain_wrapper(*ca, **ckw):
                                         cres = oc(*ca, **ckw)
                                         if hasattr(cres, "execute"):
                                             cres.execute = wrap(cres.execute)
                                         return cres
+
                                     return chain_wrapper
+
                                 setattr(res, chain, make_chain_wrapper(old_chain))
                         return res
+
                     return op_wrapper
+
                 setattr(tbl, op, make_op_wrapper(old_op))
         return tbl
 
@@ -1664,7 +1993,9 @@ def test_part3_db_round_trips_stay_below_bound(mock_supabase):
 
     db_execute_count[0] = 0
     summary = run_auditor(ADVISOR_ID, "rta_clean.csv", clean_csv.encode("utf-8"))
-    assert db_execute_count[0] <= 12, f"Expected <= 12 DB round trips, got {db_execute_count[0]}"
+    assert (
+        db_execute_count[0] <= 12
+    ), f"Expected <= 12 DB round trips, got {db_execute_count[0]}"
 
 
 def test_benchmark_rta_clean_all_duplicates_with_timings(mock_supabase):
@@ -1691,14 +2022,64 @@ def test_benchmark_rta_clean_all_duplicates_with_timings(mock_supabase):
             "amount": amt,
             "txn_date": dt,
         }
-        for i, (cid, folio, isin, ttype, units, amt, dt) in enumerate([
-            (C1_ID, "101/DEMO/01", "INF965501011", "SIP", 280.0, 26600.0, "2026-11-02"),
-            (C2_ID, "202/DEMO/01", "INF200K01022", "PURCHASE", 550.0, 44550.0, "2026-11-03"),
-            (C3_ID, "303/DEMO/01", "INF789K01077", "PURCHASE", 320.0, 53440.0, "2026-11-03"),
-            (C4_ID, "404/DEMO/01", "INF209K01055", "SIP", 460.0, 51980.0, "2026-11-04"),
-            (C5_ID, "505/DEMO/01", "INF846K01066", "PURCHASE", 220.0, 19580.0, "2026-11-05"),
-            (C2_ID, "202/DEMO/02", "INF740K01044", "PURCHASE", 400.0, 50200.0, "2026-11-06"),
-        ])
+        for i, (cid, folio, isin, ttype, units, amt, dt) in enumerate(
+            [
+                (
+                    C1_ID,
+                    "101/DEMO/01",
+                    "INF965501011",
+                    "SIP",
+                    280.0,
+                    26600.0,
+                    "2026-11-02",
+                ),
+                (
+                    C2_ID,
+                    "202/DEMO/01",
+                    "INF200K01022",
+                    "PURCHASE",
+                    550.0,
+                    44550.0,
+                    "2026-11-03",
+                ),
+                (
+                    C3_ID,
+                    "303/DEMO/01",
+                    "INF789K01077",
+                    "PURCHASE",
+                    320.0,
+                    53440.0,
+                    "2026-11-03",
+                ),
+                (
+                    C4_ID,
+                    "404/DEMO/01",
+                    "INF209K01055",
+                    "SIP",
+                    460.0,
+                    51980.0,
+                    "2026-11-04",
+                ),
+                (
+                    C5_ID,
+                    "505/DEMO/01",
+                    "INF846K01066",
+                    "PURCHASE",
+                    220.0,
+                    19580.0,
+                    "2026-11-05",
+                ),
+                (
+                    C2_ID,
+                    "202/DEMO/02",
+                    "INF740K01044",
+                    "PURCHASE",
+                    400.0,
+                    50200.0,
+                    "2026-11-06",
+                ),
+            ]
+        )
     ]
 
     mock_supabase.table.side_effect = _build_mock_table(
@@ -1716,8 +2097,9 @@ def test_benchmark_rta_clean_all_duplicates_with_timings(mock_supabase):
         "Priya Demo Patel,202/DEMO/02,INF740K01044,DSP Midcap Fund - Direct Plan - Growth,DSP_MF,PURCHASE,400.0000,50200.00,125.50,2026-11-06,301.20\n"
     )
 
-    with patch("agents.auditor.column_mapper.generate_json") as mock_mapper, \
-         patch("agents.auditor.client_matcher.generate_json") as mock_matcher:
+    with patch("agents.auditor.column_mapper.generate_json") as mock_mapper, patch(
+        "agents.auditor.client_matcher.generate_json"
+    ) as mock_matcher:
         summary = run_auditor(ADVISOR_ID, "rta_clean.csv", clean_csv.encode("utf-8"))
 
         mock_mapper.assert_not_called()
@@ -1749,4 +2131,6 @@ def test_benchmark_rta_clean_all_duplicates_with_timings(mock_supabase):
         assert "db_round_trips" in timings[node]
 
     # Verify commissions was skipped
-    assert timings["commissions"]["db_round_trips"] == 0, "Commissions node must have 0 DB round trips on all-duplicate run"
+    assert (
+        timings["commissions"]["db_round_trips"] == 0
+    ), "Commissions node must have 0 DB round trips on all-duplicate run"

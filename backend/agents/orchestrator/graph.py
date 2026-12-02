@@ -10,8 +10,7 @@ from uuid import uuid4
 from langgraph.graph import END, StateGraph
 
 from agents.crm.transcribe import transcribe_audio
-from agents.whatsapp.graph import run_whatsapp_agent
-from agents.whatsapp.statement_parser import (
+from agents.orchestrator.statement_parser import (
     PasswordProtectedPDFError,
     parse_cas_pdf_bytes,
     parse_statement_image_gemini,
@@ -76,7 +75,7 @@ def _build_planning_prompt(state: OrchestratorState) -> str:
         "- resolve_review_item: Stage resolution for a review queue item (requires item_id, action='approve'|'reject')\n"
         "- list_opportunities: List business and sales opportunities (optional status_filter, client_id)\n"
         "- scan_opportunities: Scan client portfolios for new opportunities\n"
-        "- draft_whatsapp_message: Prepare a draft WhatsApp message (requires client_id; NEVER auto-sends)\n"
+        "- draft_whatsapp_message: Prepare a draft client advisory message (requires client_id; NEVER auto-sends)\n"
         "- request_code_change: Placeholder tool (returns not available yet)\n"
         "- finish: Provide final response when all required information is gathered\n\n"
         "CRITICAL SECURITY RULES & PROMPT-INJECTION DEFENSE:\n"
@@ -188,7 +187,7 @@ def node_plan_step(state: OrchestratorState) -> Dict[str, Any]:
                     "• Audit uploaded RTA feed files\n"
                     "• View and resolve pending review queue items\n"
                     "• Scan for advisory opportunities\n"
-                    "• Draft compliant WhatsApp messages"
+                    "• Draft compliant client messages"
                 )
             return {
                 "current_tool": AllowedToolName.FINISH.value,
@@ -211,7 +210,7 @@ def node_plan_step(state: OrchestratorState) -> Dict[str, Any]:
                 "• Audit uploaded RTA feed files\n"
                 "• View and resolve pending review queue items\n"
                 "• Scan for advisory opportunities\n"
-                "• Draft compliant WhatsApp messages"
+                "• Draft compliant client messages"
             ),
         }
 
@@ -354,11 +353,14 @@ def node_execute_tool(state: OrchestratorState) -> Dict[str, Any]:
             else:
                 # Image statement
                 res = parse_statement_image_gemini(file_bytes or b"", "image/png")
+                holdings_list = (
+                    res.holdings if hasattr(res, "holdings") else (res or [])
+                )
                 tool_result = {
                     "status": "success",
-                    "holdings": [h.model_dump() for h in res.holdings],
+                    "holdings": [h.model_dump() for h in holdings_list],
                 }
-                outcome_str = f"success: OCR extracted {len(res.holdings)} holdings"
+                outcome_str = f"success: OCR extracted {len(holdings_list)} holdings"
 
         elif tool_name == "process_audio":
             # Direct audio transcription & CRM routing
@@ -609,31 +611,3 @@ def run_orchestrator(
 
     final_state = orchestrator_workflow.invoke(initial_state)
     return final_state
-
-
-def route_inbound_whatsapp_event(
-    from_number: str,
-    raw_text: Optional[str] = None,
-    msg_type: str = "text",
-    wa_message_id: Optional[str] = None,
-    media_id: Optional[str] = None,
-    media_filename: Optional[str] = None,
-    media_mime_type: Optional[str] = None,
-    interactive_id: Optional[str] = None,
-    is_simulation: bool = False,
-) -> Dict[str, Any]:
-    """
-    Orchestrator entry point for routing inbound WhatsApp events to AgentWhatsApp.
-    """
-    logger.info("Orchestrator routing inbound WhatsApp event from %s", from_number)
-    return run_whatsapp_agent(
-        from_number=from_number,
-        raw_text=raw_text,
-        msg_type=msg_type,
-        wa_message_id=wa_message_id,
-        media_id=media_id,
-        media_filename=media_filename,
-        media_mime_type=media_mime_type,
-        interactive_id=interactive_id,
-        is_simulation=is_simulation,
-    )

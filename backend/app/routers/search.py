@@ -11,7 +11,7 @@ from agents.crm.schemas import SearchAnswerResult
 from app.db import supabase
 from app.llm import embed_text, generate_json, is_embedding_healthy
 from app.schemas import SearchMatch, SearchRequest, SearchResponse
-from app.security import verify_api_key
+from app.security import AuthContext, require_staff
 
 logger = logging.getLogger(__name__)
 
@@ -51,17 +51,18 @@ def _synthesize_answer(query: str, matches: List[SearchMatch]) -> str:
         return "No relevant interactions found."
 
 
-def _keyword_search_fallback(query: str, limit: int, advisor_id: str) -> SearchResponse:
+def _keyword_search_fallback(
+    query: str, limit: int, ctx: AuthContext
+) -> SearchResponse:
     """
     Fallback keyword search over raw_content_text and summary_json.
-    Scoped strictly to the caller's advisor_id, ordered by recency (logged_timestamp desc),
-    and limited by limit. Never leaks another advisor's rows.
+    Scoped strictly to the caller's accessible advisor IDs, ordered by recency.
     """
     try:
         clients_res = (
             supabase.table("client_profiles")
             .select("client_id, full_name")
-            .eq("advisor_id", advisor_id)
+            .in_("advisor_id", ctx.accessible_advisor_ids)
             .execute()
         )
         clients = clients_res.data or []
@@ -106,7 +107,7 @@ def _keyword_search_fallback(query: str, limit: int, advisor_id: str) -> SearchR
     query_lower = query.lower()
     matching_rows = []
     for row in raw_interactions:
-        # Strictly verify client belongs to this advisor
+        # Strictly verify client belongs to this advisor's scope
         row_client_id = str(row.get("client_id", ""))
         if row_client_id not in client_id_set:
             continue
@@ -121,7 +122,6 @@ def _keyword_search_fallback(query: str, limit: int, advisor_id: str) -> SearchR
         if (query_lower in raw_content) or (query_lower in summary_str):
             matching_rows.append(row)
 
-    # Order by recency (logged_timestamp descending)
     matching_rows.sort(
         key=lambda r: str(r.get("logged_timestamp") or ""),
         reverse=True,
@@ -160,11 +160,11 @@ def _keyword_search_fallback(query: str, limit: int, advisor_id: str) -> SearchR
 @router.post("", response_model=SearchResponse)
 async def semantic_search(
     payload: SearchRequest,
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ):
     """
     Search client interactions and CRM memories using 1536-dimensional vector embeddings.
-    Calls match_interactions RPC scoped strictly to the caller's advisor_id.
+    Calls match_interactions RPC scoped strictly to the caller's accessible advisor IDs.
     Synthesizes a grounded short answer using ONLY the returned matches.
     If query embedding fails or embeddings are unhealthy, falls back to keyword search.
     """
@@ -186,25 +186,42 @@ async def semantic_search(
             use_fallback = True
 
     if use_fallback or query_vector is None:
-        return _keyword_search_fallback(query=query, limit=limit, advisor_id=advisor_id)
+        return _keyword_search_fallback(query=query, limit=limit, ctx=ctx)
 
-    # 2. Call match_interactions Supabase RPC function
-    try:
-        rpc_res = supabase.rpc(
-            "match_interactions",
-            {
-                "query_embedding": query_vector,
-                "match_count": limit,
-                "p_advisor_id": advisor_id,
-            },
-        ).execute()
-        raw_matches = rpc_res.data or []
-    except Exception as exc:
-        logger.error("match_interactions RPC call failed: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Vector similarity search failed: {str(exc)}",
-        ) from exc
+    # 2. Call match_interactions for each accessible advisor and merge results.
+    # The RPC takes a single p_advisor_id; we fan-out when there are multiple.
+    raw_matches: List[Dict] = []
+    for adv_id in ctx.accessible_advisor_ids:
+        try:
+            rpc_res = supabase.rpc(
+                "match_interactions",
+                {
+                    "query_embedding": query_vector,
+                    "match_count": limit,
+                    "p_advisor_id": adv_id,
+                },
+            ).execute()
+            raw_matches.extend(rpc_res.data or [])
+        except Exception as exc:
+            logger.error(
+                "match_interactions RPC call failed for advisor %s: %s", adv_id, exc
+            )
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Vector similarity search failed: {str(exc)}",
+            ) from exc
+
+    # De-duplicate by interaction_id and sort by similarity desc
+    seen_ids: set = set()
+    deduped: List[Dict] = []
+    for m in sorted(
+        raw_matches, key=lambda x: float(x.get("similarity", 0.0)), reverse=True
+    ):
+        iid = str(m.get("interaction_id", ""))
+        if iid and iid not in seen_ids:
+            seen_ids.add(iid)
+            deduped.append(m)
+    raw_matches = deduped[:limit]
 
     if not raw_matches:
         return SearchResponse(

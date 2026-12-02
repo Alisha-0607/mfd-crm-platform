@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from app import cache
 from app.db import supabase
-from app.security import verify_api_key
+from app.security import AuthContext, require_staff
 
 router = APIRouter(tags=["Dashboard"])
 
@@ -40,16 +40,16 @@ class DashboardSummaryResponse(BaseModel):
 
 
 @router.get("/me", response_model=UserProfileResponse)
-def get_current_user_profile(advisor_id: str = Depends(verify_api_key)):
+def get_current_user_profile(ctx: AuthContext = Depends(require_staff)):
     """
     Returns the authenticated advisor's profile details.
-    Scoped strictly to caller's verified advisor_id.
+    Scoped strictly to caller's verified user_id.
     """
     try:
         res = (
             supabase.table("advisors")
             .select("id, full_name, email, role, created_at, updated_at")
-            .eq("id", advisor_id)
+            .eq("id", ctx.user_id)
             .limit(1)
             .execute()
         )
@@ -69,7 +69,7 @@ def get_current_user_profile(advisor_id: str = Depends(verify_api_key)):
 
 
 @router.get("/dashboard/summary", response_model=DashboardSummaryResponse)
-def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
+def get_dashboard_summary(ctx: AuthContext = Depends(require_staff)):
     """
     Aggregated dashboard KPI metrics:
     - total assets under management = sum(units * current_nav) across advisor's client holdings
@@ -81,16 +81,16 @@ def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
     - last 10 agent runs
     """
     # Check cache first
-    cached = cache.get("dashboard", advisor_id)
+    cached = cache.get("dashboard", ctx.user_id)
     if cached is not None:
         return cached
 
     try:
-        # Step 1: Get clients (needed for client_ids)
+        # Step 1: Get clients for all accessible advisors
         client_res = (
             supabase.table("client_profiles")
             .select("client_id")
-            .eq("advisor_id", advisor_id)
+            .in_("advisor_id", ctx.accessible_advisor_ids)
             .execute()
         )
         client_rows = client_res.data or []
@@ -114,7 +114,7 @@ def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
             r = (
                 supabase.table("review_queue")
                 .select("id", count="exact")
-                .eq("advisor_id", advisor_id)
+                .in_("advisor_id", ctx.accessible_advisor_ids)
                 .eq("status", "pending")
                 .execute()
             )
@@ -124,7 +124,7 @@ def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
             r = (
                 supabase.table("opportunities")
                 .select("id", count="exact")
-                .eq("advisor_id", advisor_id)
+                .in_("advisor_id", ctx.accessible_advisor_ids)
                 .eq("status", "new")
                 .execute()
             )
@@ -134,7 +134,7 @@ def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
             return (
                 supabase.table("commission_records")
                 .select("commission_type, amount, period")
-                .eq("advisor_id", advisor_id)
+                .in_("advisor_id", ctx.accessible_advisor_ids)
                 .execute()
                 .data
                 or []
@@ -146,7 +146,7 @@ def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
                 .select(
                     "id, agent_name, status, started_at, finished_at, result_summary, input_summary"
                 )
-                .eq("advisor_id", advisor_id)
+                .eq("advisor_id", ctx.user_id)
                 .order("started_at", desc=True)
                 .limit(20)
                 .execute()
@@ -239,7 +239,7 @@ def get_dashboard_summary(advisor_id: str = Depends(verify_api_key)):
         }
 
         # Cache the result
-        cache.set("dashboard", advisor_id, result, cache.DASHBOARD_TTL)
+        cache.set("dashboard", ctx.user_id, result, cache.DASHBOARD_TTL)
         return result
 
     except Exception as exc:

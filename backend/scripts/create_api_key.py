@@ -24,12 +24,14 @@ def generate_and_store_api_key(advisor_id: str, name: str = "default") -> str:
     key_hash = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
 
     try:
-        supabase.table("api_keys").insert({
-            "advisor_id": advisor_id,
-            "name": name,
-            "key_hash": key_hash,
-            "is_active": True,
-        }).execute()
+        supabase.table("api_keys").insert(
+            {
+                "advisor_id": advisor_id,
+                "name": name,
+                "key_hash": key_hash,
+                "is_active": True,
+            }
+        ).execute()
     except Exception as exc:
         print(f"Error registering API key in database: {exc}", file=sys.stderr)
         sys.exit(1)
@@ -38,9 +40,13 @@ def generate_and_store_api_key(advisor_id: str, name: str = "default") -> str:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create a secure API key for an advisor.")
+    parser = argparse.ArgumentParser(
+        description="Create a secure API key for an advisor."
+    )
     parser.add_argument("advisor_id", help="UUID of the advisor")
-    parser.add_argument("--name", default="default", help="Descriptive name or label for the API key")
+    parser.add_argument(
+        "--name", default="default", help="Descriptive name or label for the API key"
+    )
     args = parser.parse_args()
 
     raw_key = generate_and_store_api_key(advisor_id=args.advisor_id, name=args.name)

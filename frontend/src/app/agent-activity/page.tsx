@@ -29,8 +29,7 @@ import {
 const AGENT_LIST = [
   { key: "auditor", name: AGENT_NAMES.auditor, role: "RTA Ingestion & Commission Audit", icon: <Database className="w-4 h-4" /> },
   { key: "crm", name: AGENT_NAMES.crm, role: "Memory & Speech Transcription", icon: <Sparkles className="w-4 h-4" /> },
-  { key: "whatsapp", name: AGENT_NAMES.whatsapp, role: "Conversational Assistant & Simulator", icon: <MessageSquare className="w-4 h-4" /> },
-  { key: "orchestrator", name: AGENT_NAMES.orchestrator, role: "Pipeline Coordinator & Confirmations", icon: <Terminal className="w-4 h-4" /> },
+  { key: "assistant", name: AGENT_NAMES.assistant, role: "Chat Assistant & Client Questions", icon: <MessageSquare className="w-4 h-4" /> },  { key: "orchestrator", name: AGENT_NAMES.orchestrator, role: "Pipeline Coordinator & Confirmations", icon: <Terminal className="w-4 h-4" /> },
   { key: "developer", name: AGENT_NAMES.developer, role: "Code Generation & AST Linter Checks", icon: <Code2 className="w-4 h-4" /> },
 ];
 

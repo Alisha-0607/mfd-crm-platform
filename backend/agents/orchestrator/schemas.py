@@ -1,7 +1,7 @@
 """Pydantic schemas and tool definitions for the Orchestrator Agent."""
 
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -116,3 +116,50 @@ class ScheduledJobsResponse(BaseModel):
     started_at: str
     finished_at: str
     jobs: Dict[str, Any]
+
+
+class PurchaseExtractionResult(BaseModel):
+    """Structured extraction of client's purchase instruction."""
+
+    scheme_query: str = Field(
+        description="The fund or scheme name/keywords mentioned by the client."
+    )
+    amount: float = Field(description="The numeric investment amount in INR.")
+    order_type: Literal["lumpsum", "sip"] = Field(
+        default="lumpsum",
+        description="Whether the instruction is for a one-time lumpsum or recurring SIP.",
+    )
+
+
+class StatementEntry(BaseModel):
+    """Single mutual fund holding extracted from CAS statement or image."""
+
+    folio: Optional[str] = Field(default=None, description="Folio number if available")
+    isin: Optional[str] = Field(
+        default=None, description="12-character ISIN if available"
+    )
+    scheme: str = Field(description="Full or recognized mutual fund scheme name")
+    units: float = Field(description="Total units held")
+    value: float = Field(description="Current value or valuation amount in INR")
+    date: Optional[str] = Field(
+        default=None, description="Valuation or statement date (YYYY-MM-DD)"
+    )
+
+
+class StatementOCRResult(BaseModel):
+    """Collection of holding entries extracted via vision LLM."""
+
+    holdings: List[StatementEntry] = Field(
+        default_factory=list,
+        description="List of mutual fund holdings found on the statement document/image.",
+    )
+
+
+class OrderExecutionResult(BaseModel):
+    """Result returned by execution adapters."""
+
+    success: bool
+    exchange_ref: str
+    status: str
+    message: str
+    metadata: Dict[str, Any] = Field(default_factory=dict)

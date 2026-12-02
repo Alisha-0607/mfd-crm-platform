@@ -43,10 +43,10 @@ from app.llm import (
     reset_embedding_health,
 )
 
-
 # =============================================================================
 # Helper Fixtures & Data
 # =============================================================================
+
 
 @pytest.fixture
 def test_advisor_id():
@@ -71,6 +71,7 @@ def auth_headers():
 @pytest.fixture
 def table_router_factory(mock_supabase, test_advisor_id):
     """Sets up a cleanly isolated table router for mock_supabase."""
+
     def _create_router(
         client_data=None,
         opportunities_data=None,
@@ -124,6 +125,7 @@ def table_router_factory(mock_supabase, test_advisor_id):
 # 1. Summary Schema Validation Tests
 # =============================================================================
 
+
 def test_summary_schema_valid():
     """Validates that CRMExtractionResult parses all expected fields cleanly."""
     valid_data = {
@@ -169,6 +171,7 @@ def test_summary_schema_missing_required_fields():
 # 2. Embedding Dimension Checks (1536)
 # =============================================================================
 
+
 def test_embed_text_dimension_check_success(monkeypatch):
     """Verifies that embed_text returns a 1536-dimensional vector when the model outputs 1536 dims."""
     fake_vector = [0.01] * 1536
@@ -179,7 +182,9 @@ def test_embed_text_dimension_check_success(monkeypatch):
     mock_client.models.embed_content.return_value = mock_response
 
     monkeypatch.setattr("app.config.settings.GEMINI_API_KEY", "fake-key")
-    monkeypatch.setattr("app.config.settings.GEMINI_EMBEDDING_MODEL", "text-embedding-004")
+    monkeypatch.setattr(
+        "app.config.settings.GEMINI_EMBEDDING_MODEL", "text-embedding-004"
+    )
 
     with patch("google.genai.Client", return_value=mock_client):
         result = embed_text("Test embedding text")
@@ -197,7 +202,9 @@ def test_embed_text_dimension_check_invalid_dimension(monkeypatch):
     mock_client.models.embed_content.return_value = mock_response
 
     monkeypatch.setattr("app.config.settings.GEMINI_API_KEY", "fake-key")
-    monkeypatch.setattr("app.config.settings.GEMINI_EMBEDDING_MODEL", "text-embedding-004")
+    monkeypatch.setattr(
+        "app.config.settings.GEMINI_EMBEDDING_MODEL", "text-embedding-004"
+    )
 
     with patch("google.genai.Client", return_value=mock_client):
         with pytest.raises(ValueError, match="expected 1536"):
@@ -227,8 +234,10 @@ def test_node_embed_success(monkeypatch):
 # 3. Null-Embedding Fallback Tests
 # =============================================================================
 
+
 def test_node_embed_rate_limit_fallback_to_null(monkeypatch):
     """Verifies node_embed safely falls back to None if embed_text raises rate limit or AI error."""
+
     def _mock_failing_embed(text):
         raise AIUnavailableError("Gemini rate limit 429 quota exhausted")
 
@@ -264,15 +273,24 @@ def test_node_store_with_null_embedding(mock_supabase, table_router_factory):
 # 4. Search Ordering and Synthesis Tests
 # =============================================================================
 
-def test_semantic_search_ordering(client, auth_headers, mock_supabase, table_router_factory, monkeypatch):
+
+def test_semantic_search_ordering(
+    client, auth_headers, mock_supabase, table_router_factory, monkeypatch
+):
     """Verifies that search returns matches ordered by similarity and enriches client name."""
     fake_query_vector = [0.01] * 1536
     monkeypatch.setattr("app.routers.search.embed_text", lambda text: fake_query_vector)
 
     table_router_factory(
         client_data=[
-            {"client_id": "c1000000-0000-0000-0000-000000000001", "full_name": "Aarav Demo Sharma"},
-            {"client_id": "c2000000-0000-0000-0000-000000000002", "full_name": "Priya Demo Patel"},
+            {
+                "client_id": "c1000000-0000-0000-0000-000000000001",
+                "full_name": "Aarav Demo Sharma",
+            },
+            {
+                "client_id": "c2000000-0000-0000-0000-000000000002",
+                "full_name": "Priya Demo Patel",
+            },
         ]
     )
 
@@ -282,7 +300,10 @@ def test_semantic_search_ordering(client, auth_headers, mock_supabase, table_rou
             "client_id": "c1000000-0000-0000-0000-000000000001",
             "channel_source": "WhatsApp",
             "raw_content_text": "Section 80C tax planning ELSS inquiry",
-            "summary_json": {"summary": "Tax planning ELSS inquiry", "topics": ["80C", "ELSS"]},
+            "summary_json": {
+                "summary": "Tax planning ELSS inquiry",
+                "topics": ["80C", "ELSS"],
+            },
             "interaction_sentiment": "positive",
             "logged_timestamp": "2026-03-10T10:00:00Z",
             "similarity": 0.94,
@@ -292,7 +313,10 @@ def test_semantic_search_ordering(client, auth_headers, mock_supabase, table_rou
             "client_id": "c2000000-0000-0000-0000-000000000002",
             "channel_source": "VoiceCall",
             "raw_content_text": "Bank FD maturity and reinvestment",
-            "summary_json": {"summary": "FD maturing reinvestment into debt", "topics": ["FD", "Debt"]},
+            "summary_json": {
+                "summary": "FD maturing reinvestment into debt",
+                "topics": ["FD", "Debt"],
+            },
             "interaction_sentiment": "neutral",
             "logged_timestamp": "2026-03-08T11:00:00Z",
             "similarity": 0.78,
@@ -301,6 +325,7 @@ def test_semantic_search_ordering(client, auth_headers, mock_supabase, table_rou
     mock_supabase.rpc().execute.return_value = MagicMock(data=mock_rpc_data)
 
     from agents.crm.schemas import SearchAnswerResult
+
     monkeypatch.setattr(
         "app.routers.search.generate_json",
         lambda prompt, schema: SearchAnswerResult(
@@ -308,7 +333,11 @@ def test_semantic_search_ordering(client, auth_headers, mock_supabase, table_rou
         ),
     )
 
-    response = client.post("/v1/search", json={"query": "tax saving investments", "limit": 5}, headers=auth_headers)
+    response = client.post(
+        "/v1/search",
+        json={"query": "tax saving investments", "limit": 5},
+        headers=auth_headers,
+    )
     assert response.status_code == 200
     data = response.json()
     assert data["count"] == 2
@@ -326,7 +355,9 @@ def test_semantic_search_empty_matches_returns_not_found_message(
     table_router_factory()
     mock_supabase.rpc().execute.return_value = MagicMock(data=[])
 
-    response = client.post("/v1/search", json={"query": "cryptocurrency derivatives"}, headers=auth_headers)
+    response = client.post(
+        "/v1/search", json={"query": "cryptocurrency derivatives"}, headers=auth_headers
+    )
     assert response.status_code == 200
     data = response.json()
     assert data["count"] == 0
@@ -337,6 +368,7 @@ def test_semantic_search_empty_matches_returns_not_found_message(
 # =============================================================================
 # 5. Audio Validation & Rejection Tests
 # =============================================================================
+
 
 def test_validate_audio_file_unsupported_format():
     """Verifies audio validation rejects unsupported formats (.txt, .exe, .flac)."""
@@ -350,7 +382,9 @@ def test_validate_audio_file_unsupported_format():
 def test_validate_audio_file_oversized():
     """Verifies audio validation rejects files exceeding 20 MB."""
     oversized_bytes = b"0" * (20 * 1024 * 1024 + 10)  # 20MB + 10 bytes
-    with pytest.raises(AudioValidationError, match="exceeds maximum permissible limit of 20 MB"):
+    with pytest.raises(
+        AudioValidationError, match="exceeds maximum permissible limit of 20 MB"
+    ):
         validate_audio_file("recording.mp3", oversized_bytes)
 
 
@@ -360,7 +394,9 @@ def test_validate_audio_file_supported_formats():
         validate_audio_file(f"recording{ext}", b"small-audio-payload")
 
 
-def test_crm_run_endpoint_rejects_oversized_audio(client, auth_headers, table_router_factory, test_client_id):
+def test_crm_run_endpoint_rejects_oversized_audio(
+    client, auth_headers, table_router_factory, test_client_id
+):
     """Verifies POST /v1/agents/crm/run returns 413 for audio > 20 MB."""
     table_router_factory(client_data=[{"client_id": test_client_id}])
 
@@ -368,24 +404,32 @@ def test_crm_run_endpoint_rejects_oversized_audio(client, auth_headers, table_ro
     files = {"file": ("recording.mp3", io.BytesIO(oversized_content), "audio/mpeg")}
     data = {"client_id": test_client_id, "channel": "VoiceCall"}
 
-    response = client.post("/v1/agents/crm/run", data=data, files=files, headers=auth_headers)
+    response = client.post(
+        "/v1/agents/crm/run", data=data, files=files, headers=auth_headers
+    )
     assert response.status_code == 413
     assert "exceeds maximum 20 MB limit" in response.json()["detail"]
 
 
-def test_crm_run_endpoint_rejects_invalid_audio_type(client, auth_headers, table_router_factory, test_client_id):
+def test_crm_run_endpoint_rejects_invalid_audio_type(
+    client, auth_headers, table_router_factory, test_client_id
+):
     """Verifies POST /v1/agents/crm/run returns 415 for invalid audio extension."""
     table_router_factory(client_data=[{"client_id": test_client_id}])
 
     files = {"file": ("notes.txt", io.BytesIO(b"transcript text"), "text/plain")}
     data = {"client_id": test_client_id, "channel": "WhatsApp"}
 
-    response = client.post("/v1/agents/crm/run", data=data, files=files, headers=auth_headers)
+    response = client.post(
+        "/v1/agents/crm/run", data=data, files=files, headers=auth_headers
+    )
     assert response.status_code == 415
     assert "Unsupported audio format" in response.json()["detail"]
 
 
-def test_crm_run_endpoint_rejects_neither_text_nor_file(client, auth_headers, table_router_factory, test_client_id):
+def test_crm_run_endpoint_rejects_neither_text_nor_file(
+    client, auth_headers, table_router_factory, test_client_id
+):
     """Verifies POST /v1/agents/crm/run returns 422 when neither text nor file is provided."""
     table_router_factory(client_data=[{"client_id": test_client_id}])
 
@@ -395,7 +439,9 @@ def test_crm_run_endpoint_rejects_neither_text_nor_file(client, auth_headers, ta
     assert "Either 'text' or audio 'file' must be provided" in response.json()["detail"]
 
 
-def test_crm_run_endpoint_rejects_whitespace_text_without_file(client, auth_headers, table_router_factory, test_client_id):
+def test_crm_run_endpoint_rejects_whitespace_text_without_file(
+    client, auth_headers, table_router_factory, test_client_id
+):
     """Verifies POST /v1/agents/crm/run returns 422 when text is whitespace only and no file is provided."""
     table_router_factory(client_data=[{"client_id": test_client_id}])
 
@@ -405,14 +451,22 @@ def test_crm_run_endpoint_rejects_whitespace_text_without_file(client, auth_head
     assert "Either 'text' or audio 'file' must be provided" in response.json()["detail"]
 
 
-def test_crm_run_endpoint_rejects_both_text_and_file(client, auth_headers, table_router_factory, test_client_id):
+def test_crm_run_endpoint_rejects_both_text_and_file(
+    client, auth_headers, table_router_factory, test_client_id
+):
     """Verifies POST /v1/agents/crm/run returns 422 when both text and file are provided."""
     table_router_factory(client_data=[{"client_id": test_client_id}])
 
     files = {"file": ("recording.mp3", io.BytesIO(b"audio-payload"), "audio/mpeg")}
-    data = {"client_id": test_client_id, "channel": "VoiceCall", "text": "Call transcript"}
+    data = {
+        "client_id": test_client_id,
+        "channel": "VoiceCall",
+        "text": "Call transcript",
+    }
 
-    response = client.post("/v1/agents/crm/run", data=data, files=files, headers=auth_headers)
+    response = client.post(
+        "/v1/agents/crm/run", data=data, files=files, headers=auth_headers
+    )
     assert response.status_code == 422
     assert "not both" in response.json()["detail"].lower()
 
@@ -421,7 +475,10 @@ def test_crm_run_endpoint_rejects_both_text_and_file(client, auth_headers, table
 # 6. Advisor Isolation Tests
 # =============================================================================
 
-def test_crm_run_advisor_isolation_other_advisor_client(client, auth_headers, table_router_factory, test_client_id):
+
+def test_crm_run_advisor_isolation_other_advisor_client(
+    client, auth_headers, table_router_factory, test_client_id
+):
     """Verifies that an advisor cannot run AgentCRM on a client belonging to another advisor."""
     # Client profiles returns empty because client does not belong to caller
     table_router_factory(client_data=[])
@@ -433,7 +490,9 @@ def test_crm_run_advisor_isolation_other_advisor_client(client, auth_headers, ta
     assert "list clients with GET /v1/clients first" in response.json()["detail"]
 
 
-def test_opportunities_list_advisor_isolation(client, auth_headers, mock_supabase, table_router_factory, test_advisor_id):
+def test_opportunities_list_advisor_isolation(
+    client, auth_headers, mock_supabase, table_router_factory, test_advisor_id
+):
     """Verifies GET /v1/opportunities queries only the caller's advisor_id."""
     table_router_factory(
         opportunities_data=[
@@ -456,7 +515,9 @@ def test_opportunities_list_advisor_isolation(client, auth_headers, mock_supabas
     assert len(response.json()) == 1
 
 
-def test_opportunities_patch_status_advisor_isolation(client, auth_headers, table_router_factory, other_advisor_id):
+def test_opportunities_patch_status_advisor_isolation(
+    client, auth_headers, table_router_factory, other_advisor_id
+):
     """Verifies PATCH /v1/opportunities/{id} cannot update an opportunity belonging to another advisor."""
     opp_id = str(uuid4())
     # Opportunities returns empty because opportunity does not belong to caller
@@ -475,12 +536,17 @@ def test_opportunities_patch_status_advisor_isolation(client, auth_headers, tabl
 # 7. Transcription & Dev-Only Fallback Tests
 # =============================================================================
 
+
 def test_transcribe_audio_groq_model_call(monkeypatch):
     """Verifies Groq hosted Whisper transcription calls the Groq client with settings.GROQ_WHISPER_MODEL."""
     monkeypatch.setattr("app.config.settings.GROQ_API_KEY", "fake-groq-key")
-    monkeypatch.setattr("app.config.settings.GROQ_WHISPER_MODEL", "whisper-large-v3-turbo")
+    monkeypatch.setattr(
+        "app.config.settings.GROQ_WHISPER_MODEL", "whisper-large-v3-turbo"
+    )
 
-    mock_transcription = MagicMock(text="Good morning Rajesh, my FD is maturing next week.")
+    mock_transcription = MagicMock(
+        text="Good morning Rajesh, my FD is maturing next week."
+    )
     mock_groq_client = MagicMock()
     mock_groq_client.audio.transcriptions.create.return_value = mock_transcription
 
@@ -495,7 +561,10 @@ def test_transcribe_audio_groq_model_call(monkeypatch):
 def test_transcribe_with_local_whisper_dev_only_missing_package():
     """Verifies local faster-whisper raises a helpful error when the dev package is not installed."""
     with patch.dict("sys.modules", {"faster_whisper": None}):
-        with pytest.raises(RuntimeError, match=r"\[DEV-ONLY\] 'faster-whisper' package is not installed"):
+        with pytest.raises(
+            RuntimeError,
+            match=r"\[DEV-ONLY\] 'faster-whisper' package is not installed",
+        ):
             transcribe_with_local_whisper(b"audio-bytes")
 
 
@@ -503,12 +572,28 @@ def test_transcribe_with_local_whisper_dev_only_missing_package():
 # 8. Full AgentCRM Workflow End-to-End
 # =============================================================================
 
-def test_run_crm_agent_full_pipeline(mock_supabase, table_router_factory, test_advisor_id, test_client_id, monkeypatch):
+
+def test_run_crm_agent_full_pipeline(
+    mock_supabase, table_router_factory, test_advisor_id, test_client_id, monkeypatch
+):
     """Verifies the complete AgentCRM LangGraph pipeline from text input to storage and opportunities."""
     table_router_factory(
-        client_data=[{"client_id": test_client_id, "full_name": "Priya Demo Patel", "risk_profile": "Moderate"}],
+        client_data=[
+            {
+                "client_id": test_client_id,
+                "full_name": "Priya Demo Patel",
+                "risk_profile": "Moderate",
+            }
+        ],
         interactions_data=[{"interaction_id": "d1000000-0000-0000-0000-000000000001"}],
-        holdings_data=[{"scheme_name": "SBI Large & Midcap Fund", "amc_code": "SBI_MF", "total_units": 100, "current_nav": 50}],
+        holdings_data=[
+            {
+                "scheme_name": "SBI Large & Midcap Fund",
+                "amc_code": "SBI_MF",
+                "total_units": 100,
+                "current_nav": 50,
+            }
+        ],
         opportunities_data=[{"id": str(uuid4()), "status": "new"}],
     )
 
@@ -565,7 +650,10 @@ def test_run_crm_agent_full_pipeline(mock_supabase, table_router_factory, test_a
 # 9. Backfill and Opportunities Scan Endpoints
 # =============================================================================
 
-def test_backfill_embeddings_endpoint(client, auth_headers, table_router_factory, monkeypatch, test_client_id):
+
+def test_backfill_embeddings_endpoint(
+    client, auth_headers, table_router_factory, monkeypatch, test_client_id
+):
     """Verifies POST /v1/agents/crm/backfill-embeddings updates null embedding vectors."""
     monkeypatch.setattr("app.routers.agents.embed_text", lambda text: [0.03] * 1536)
 
@@ -581,19 +669,42 @@ def test_backfill_embeddings_endpoint(client, auth_headers, table_router_factory
         ],
     )
 
-    response = client.post("/v1/agents/crm/backfill-embeddings?delay_seconds=0", headers=auth_headers)
+    response = client.post(
+        "/v1/agents/crm/backfill-embeddings?delay_seconds=0", headers=auth_headers
+    )
     assert response.status_code == 200
     data = response.json()
     assert data["backfilled"] == 1
     assert data["total_processed"] == 1
 
 
-def test_opportunities_scan_endpoint(client, auth_headers, table_router_factory, monkeypatch, test_client_id):
+def test_opportunities_scan_endpoint(
+    client, auth_headers, table_router_factory, monkeypatch, test_client_id
+):
     """Verifies POST /v1/agents/crm/opportunities/scan scans clients and inserts opportunities."""
     table_router_factory(
-        client_data=[{"client_id": test_client_id, "full_name": "Aarav Demo Sharma", "risk_profile": "Aggressive"}],
-        holdings_data=[{"scheme_name": "HDFC Top 100", "amc_code": "HDFC_MF", "total_units": 50, "current_nav": 100}],
-        interactions_data=[{"channel_source": "WhatsApp", "logged_timestamp": "2026-03-01", "summary_json": {"summary": "Tax planning"}}],
+        client_data=[
+            {
+                "client_id": test_client_id,
+                "full_name": "Aarav Demo Sharma",
+                "risk_profile": "Aggressive",
+            }
+        ],
+        holdings_data=[
+            {
+                "scheme_name": "HDFC Top 100",
+                "amc_code": "HDFC_MF",
+                "total_units": 50,
+                "current_nav": 100,
+            }
+        ],
+        interactions_data=[
+            {
+                "channel_source": "WhatsApp",
+                "logged_timestamp": "2026-03-01",
+                "summary_json": {"summary": "Tax planning"},
+            }
+        ],
         opportunities_data=[{"id": str(uuid4()), "status": "new"}],
     )
 
@@ -620,6 +731,7 @@ def test_opportunities_scan_endpoint(client, auth_headers, table_router_factory,
 # =============================================================================
 # 11. Embedding Timeout, Circuit Breaker, Fallback & Backfill Tests
 # =============================================================================
+
 
 def test_embed_text_retries_and_ipv4_binding(monkeypatch, caplog):
     """Item 1: embed_text connects with 20s/30s timeouts, retries with 1s and 3s backoff on TLS/timeout/429/503, binds IPv4, logs provider/attempt/duration only."""
@@ -651,7 +763,9 @@ def test_embed_text_retries_and_ipv4_binding(monkeypatch, caplog):
     sleep_calls = []
     monkeypatch.setattr("time.sleep", lambda s: sleep_calls.append(s))
     monkeypatch.setattr("app.config.settings.GEMINI_API_KEY", "fake-key")
-    monkeypatch.setattr("app.config.settings.GEMINI_EMBEDDING_MODEL", "text-embedding-004")
+    monkeypatch.setattr(
+        "app.config.settings.GEMINI_EMBEDDING_MODEL", "text-embedding-004"
+    )
     monkeypatch.setattr("app.config.settings.EMBED_FORCE_IPV4", True)
 
     with patch("google.genai.Client", side_effect=MockGenaiClient):
@@ -684,7 +798,9 @@ def test_embedding_circuit_breaker(monkeypatch):
     reset_embedding_health()
     monkeypatch.setattr("time.sleep", lambda s: None)
     monkeypatch.setattr("app.config.settings.GEMINI_API_KEY", "fake-key")
-    monkeypatch.setattr("app.config.settings.GEMINI_EMBEDDING_MODEL", "text-embedding-004")
+    monkeypatch.setattr(
+        "app.config.settings.GEMINI_EMBEDDING_MODEL", "text-embedding-004"
+    )
 
     mock_client = MagicMock()
     mock_client.models.embed_content.side_effect = Exception("503 Service Unavailable")
@@ -730,7 +846,10 @@ def test_search_keyword_fallback_on_embedding_failure(
                 "client_id": test_client_id,
                 "channel_source": "WhatsApp",
                 "raw_content_text": "Discussion on Section 80C tax saving and mutual funds",
-                "summary_json": {"summary": "Tax planning ELSS inquiry", "topics": ["80C"]},
+                "summary_json": {
+                    "summary": "Tax planning ELSS inquiry",
+                    "topics": ["80C"],
+                },
                 "interaction_sentiment": "positive",
                 "logged_timestamp": "2026-03-10T10:00:00Z",
             }
@@ -742,18 +861,25 @@ def test_search_keyword_fallback_on_embedding_failure(
 
     monkeypatch.setattr("app.routers.search.embed_text", _failing_embed)
     from agents.crm.schemas import SearchAnswerResult
+
     monkeypatch.setattr(
         "app.routers.search.generate_json",
-        lambda prompt, schema: SearchAnswerResult(short_answer="Aarav discussed Section 80C tax saving."),
+        lambda prompt, schema: SearchAnswerResult(
+            short_answer="Aarav discussed Section 80C tax saving."
+        ),
     )
 
-    response = client.post("/v1/search", json={"query": "tax saving", "limit": 5}, headers=auth_headers)
+    response = client.post(
+        "/v1/search", json={"query": "tax saving", "limit": 5}, headers=auth_headers
+    )
     assert response.status_code == 200
     data = response.json()
     assert data["search_mode"] == "keyword_fallback"
     assert data["note"] is not None
     assert data["count"] == 1
-    assert data["matches"][0]["interaction_id"] == "d1000000-0000-0000-0000-000000000001"
+    assert (
+        data["matches"][0]["interaction_id"] == "d1000000-0000-0000-0000-000000000001"
+    )
 
 
 def test_crm_run_embedding_failure_stores_interaction_with_warning(
@@ -762,7 +888,13 @@ def test_crm_run_embedding_failure_stores_interaction_with_warning(
     """Item 4: POST /v1/agents/crm/run stores interaction with null embedding on embedding failure, returns embedding_stored=False plus warning."""
     reset_embedding_health()
     table_router_factory(
-        client_data=[{"client_id": test_client_id, "full_name": "Aarav Demo Sharma", "risk_profile": "Moderate"}],
+        client_data=[
+            {
+                "client_id": test_client_id,
+                "full_name": "Aarav Demo Sharma",
+                "risk_profile": "Moderate",
+            }
+        ],
         interactions_data=[{"interaction_id": "d1000000-0000-0000-0000-000000000001"}],
         opportunities_data=[],
     )
@@ -772,29 +904,41 @@ def test_crm_run_embedding_failure_stores_interaction_with_warning(
 
     monkeypatch.setattr("agents.crm.graph.embed_text", _failing_embed)
     from agents.crm.schemas import CRMExtractionResult, OpportunitiesResult
+
     monkeypatch.setattr(
         "agents.crm.graph.generate_json",
-        lambda prompt, schema: CRMExtractionResult(
-            summary="Tax planning review",
-            topics=["tax"],
-            sentiment="positive",
-            concerns=[],
-            action_items=[],
-            life_events=[],
-            product_interests=["ELSS"],
-        ) if schema == CRMExtractionResult else OpportunitiesResult(opportunities=[]),
+        lambda prompt, schema: (
+            CRMExtractionResult(
+                summary="Tax planning review",
+                topics=["tax"],
+                sentiment="positive",
+                concerns=[],
+                action_items=[],
+                life_events=[],
+                product_interests=["ELSS"],
+            )
+            if schema == CRMExtractionResult
+            else OpportunitiesResult(opportunities=[])
+        ),
     )
 
     response = client.post(
         "/v1/agents/crm/run",
-        data={"client_id": test_client_id, "channel": "WhatsApp", "text": "Looking for ELSS mutual funds"},
+        data={
+            "client_id": test_client_id,
+            "channel": "WhatsApp",
+            "text": "Looking for ELSS mutual funds",
+        },
         headers=auth_headers,
     )
     assert response.status_code == 200
     data = response.json()
     assert data["embedding_stored"] is False
     assert data["warning"] is not None
-    assert "null embedding" in data["warning"].lower() or "failed" in data["warning"].lower()
+    assert (
+        "null embedding" in data["warning"].lower()
+        or "failed" in data["warning"].lower()
+    )
     assert data["interaction_id"] is not None
 
 
@@ -806,9 +950,14 @@ def test_backfill_embeddings_statuses_and_503(
 
     # 1. When embeddings are unhealthy upfront -> HTTP 503
     mark_embedding_unhealthy("API outage")
-    response_503 = client.post("/v1/agents/crm/backfill-embeddings?delay_seconds=0", headers=auth_headers)
+    response_503 = client.post(
+        "/v1/agents/crm/backfill-embeddings?delay_seconds=0", headers=auth_headers
+    )
     assert response_503.status_code == 503
-    assert "unreachable" in response_503.json()["detail"].lower() or "unhealthy" in response_503.json()["detail"].lower()
+    assert (
+        "unreachable" in response_503.json()["detail"].lower()
+        or "unhealthy" in response_503.json()["detail"].lower()
+    )
 
     reset_embedding_health()
 
@@ -824,17 +973,21 @@ def test_backfill_embeddings_statuses_and_503(
             }
         ],
     )
+
     def _unreachable_embed(text):
         raise Exception("_ssl.c:993: The handshake operation timed out")
 
     monkeypatch.setattr("app.routers.agents.embed_text", _unreachable_embed)
-    response_all_fail = client.post("/v1/agents/crm/backfill-embeddings?delay_seconds=0", headers=auth_headers)
+    response_all_fail = client.post(
+        "/v1/agents/crm/backfill-embeddings?delay_seconds=0", headers=auth_headers
+    )
     assert response_all_fail.status_code == 503
 
     reset_embedding_health()
 
     # 3. Partial / Completed batch
     item_counter = 0
+
     def _partial_embed(text):
         nonlocal item_counter
         item_counter += 1
@@ -860,14 +1013,18 @@ def test_backfill_embeddings_statuses_and_503(
             },
         ],
     )
-    response_partial = client.post("/v1/agents/crm/backfill-embeddings?delay_seconds=0", headers=auth_headers)
+    response_partial = client.post(
+        "/v1/agents/crm/backfill-embeddings?delay_seconds=0", headers=auth_headers
+    )
     assert response_partial.status_code == 200
     pdata = response_partial.json()
     assert pdata["status"] == "partial"
     assert pdata["backfilled"] == 1
     assert pdata["failed"] == 1
     assert len(pdata["reasons"]) == 1
-    assert pdata["reasons"][0]["interaction_id"] == "d2000000-0000-0000-0000-000000000002"
+    assert (
+        pdata["reasons"][0]["interaction_id"] == "d2000000-0000-0000-0000-000000000002"
+    )
 
 
 def test_search_never_leaks_another_advisors_rows_in_fallback(
@@ -905,12 +1062,15 @@ def test_search_never_leaks_another_advisors_rows_in_fallback(
 
     monkeypatch.setattr("app.routers.search.embed_text", _failing_embed)
     from agents.crm.schemas import SearchAnswerResult
+
     monkeypatch.setattr(
         "app.routers.search.generate_json",
         lambda prompt, schema: SearchAnswerResult(short_answer="Tax review found."),
     )
 
-    response = client.post("/v1/search", json={"query": "tax portfolio", "limit": 10}, headers=auth_headers)
+    response = client.post(
+        "/v1/search", json={"query": "tax portfolio", "limit": 10}, headers=auth_headers
+    )
     assert response.status_code == 200
     data = response.json()
     assert data["search_mode"] == "keyword_fallback"
@@ -926,6 +1086,7 @@ def test_failed_embedding_still_stores_interaction_record(mock_supabase, monkeyp
     from agents.crm.graph import node_embed, node_store
 
     reset_embedding_health()
+
     def _failing_embed(text):
         raise Exception("Connection timeout")
 

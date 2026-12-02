@@ -13,7 +13,6 @@ from agents.orchestrator.file_detector import FileType, detect_file_type
 from agents.orchestrator.graph import (
     MAX_STEPS,
     orchestrator_workflow,
-    route_inbound_whatsapp_event,
     run_orchestrator,
 )
 from agents.orchestrator.schemas import (
@@ -38,10 +37,10 @@ from agents.orchestrator.tools import (
 )
 from app.security import hash_api_key
 
-
 # =============================================================================
 # Fixtures and In-Memory Database Simulator
 # =============================================================================
+
 
 @pytest.fixture
 def advisor_1():
@@ -197,7 +196,10 @@ def mock_db_orchestrator(mock_supabase, advisor_1, advisor_2, client_1):
             inserted = []
             for r in rows:
                 new_row = dict(r)
-                if "id" not in new_row and table_name not in ("client_profiles", "mutual_fund_holdings"):
+                if "id" not in new_row and table_name not in (
+                    "client_profiles",
+                    "mutual_fund_holdings",
+                ):
                     new_row["id"] = str(uuid4())
                 tables_data.setdefault(table_name, []).append(new_row)
                 inserted.append(new_row)
@@ -270,7 +272,10 @@ def mock_db_orchestrator(mock_supabase, advisor_1, advisor_2, client_1):
 # 1. Routing for each input type tests
 # =============================================================================
 
-def test_route_advisor_text_to_tool(client, auth_headers_adv1, mock_db_orchestrator, advisor_1):
+
+def test_route_advisor_text_to_tool(
+    client, auth_headers_adv1, mock_db_orchestrator, advisor_1
+):
     """Advisor plain-language text routes via LLM to the requested tool and executes."""
     mock_selection = ToolSelection(
         tool_name=AllowedToolName.LIST_CLIENTS,
@@ -319,13 +324,20 @@ def test_route_file_rta_feed_automatic(client, auth_headers_adv1, mock_db_orches
     mock_auditor.assert_called_once()
 
 
-def test_route_file_statement_pdf_automatic(client, auth_headers_adv1, mock_db_orchestrator):
+def test_route_file_statement_pdf_automatic(
+    client, auth_headers_adv1, mock_db_orchestrator
+):
     """Uploaded CAS PDF is detected automatically and routed to statement parser without manual choice."""
     pdf_bytes = b"%PDF-1.4 sample cas statement document"
 
     with patch("agents.orchestrator.graph.parse_cas_pdf_bytes") as mock_cas:
         mock_cas.return_value = [
-            MagicMock(folio="123", scheme="Nippon India Growth Fund", units=50.0, valuation=25000.0)
+            MagicMock(
+                folio="123",
+                scheme="Nippon India Growth Fund",
+                units=50.0,
+                valuation=25000.0,
+            )
         ]
         resp = client.post(
             "/v1/agents/orchestrator/run",
@@ -344,7 +356,9 @@ def test_route_file_audio_automatic(client, auth_headers_adv1, mock_db_orchestra
     audio_bytes = b"ID3\x03\x00\x00\x00\x00\x00\x00fake audio content"
 
     with patch("agents.orchestrator.graph.transcribe_audio") as mock_transcribe:
-        mock_transcribe.return_value = "Client: I want to increase my monthly SIP to 10000 rupees."
+        mock_transcribe.return_value = (
+            "Client: I want to increase my monthly SIP to 10000 rupees."
+        )
         resp = client.post(
             "/v1/agents/orchestrator/run",
             files={"file": ("client_call.mp3", audio_bytes, "audio/mpeg")},
@@ -358,23 +372,10 @@ def test_route_file_audio_automatic(client, auth_headers_adv1, mock_db_orchestra
     mock_transcribe.assert_called_once()
 
 
-def test_route_inbound_whatsapp_event():
-    """Inbound WhatsApp event calls orchestrator router, which dispatches to AgentWhatsApp."""
-    with patch("agents.orchestrator.graph.run_whatsapp_agent") as mock_wa_agent:
-        mock_wa_agent.return_value = {"status": "processed", "replies": []}
-        res = route_inbound_whatsapp_event(
-            from_number="919876543210",
-            raw_text="Portfolio status",
-            msg_type="text",
-            wa_message_id="msg_12345",
-        )
-        assert res["status"] == "processed"
-        mock_wa_agent.assert_called_once()
-
-
 # =============================================================================
 # 2. Tool allow-list enforcement tests
 # =============================================================================
+
 
 def test_tool_allow_list_rejected_by_pydantic():
     """Any tool name not in the fixed allow-list is rejected by Pydantic validation."""
@@ -400,13 +401,18 @@ def test_tool_allow_list_rejected_by_pydantic():
 def test_request_code_change_creates_proposal(advisor_1, monkeypatch):
     """request_code_change tool calls developer logic and returns proposal ID."""
     from unittest.mock import AsyncMock, MagicMock
+
     mock_run = AsyncMock(return_value={"status": "ready_for_review", "id": "prop-123"})
     monkeypatch.setattr("agents.developer.pipeline.run_developer_pipeline", mock_run)
     mock_sb = MagicMock()
-    mock_sb.table.return_value.insert.return_value.execute.return_value.data = [{"id": "prop-123"}]
+    mock_sb.table.return_value.insert.return_value.execute.return_value.data = [
+        {"id": "prop-123"}
+    ]
     monkeypatch.setattr("agents.orchestrator.tools.supabase", mock_sb)
 
-    res = tool_request_code_change(advisor_id=advisor_1, request_text="Create new extension")
+    res = tool_request_code_change(
+        advisor_id=advisor_1, request_text="Create new extension"
+    )
     assert res["status"] == "proposal_created"
     assert res["proposal_id"] == "prop-123"
 
@@ -427,17 +433,22 @@ def test_draft_whatsapp_message_never_sends(advisor_1, client_1, mock_db_orchest
 # 3. Advisor ID cannot be overridden by model output
 # =============================================================================
 
+
 def test_advisor_id_not_in_tool_selection_schema():
     """ToolSelection schema strictly forbids advisor_id."""
     with pytest.raises(ValidationError):
-        ToolSelection.model_validate({
-            "tool_name": "list_clients",
-            "reasoning": "Valid reasoning",
-            "advisor_id": "00000000-0000-0000-0000-000000000000",
-        })
+        ToolSelection.model_validate(
+            {
+                "tool_name": "list_clients",
+                "reasoning": "Valid reasoning",
+                "advisor_id": "00000000-0000-0000-0000-000000000000",
+            }
+        )
 
 
-def test_advisor_id_injected_from_auth_never_model(advisor_1, advisor_2, mock_db_orchestrator):
+def test_advisor_id_injected_from_auth_never_model(
+    advisor_1, advisor_2, mock_db_orchestrator
+):
     """
     Even if an LLM response attempted to manipulate arguments,
     the tool execution node strictly uses the authenticated advisor_id.
@@ -457,7 +468,10 @@ def test_advisor_id_injected_from_auth_never_model(advisor_1, advisor_2, mock_db
 # 4. Confirmation Flow & Tenant Isolation tests
 # =============================================================================
 
-def test_confirmation_flow_stage_and_confirm(client, auth_headers_adv1, mock_db_orchestrator, advisor_1):
+
+def test_confirmation_flow_stage_and_confirm(
+    client, auth_headers_adv1, mock_db_orchestrator, advisor_1
+):
     """
     State-changing tool (resolve_review_item) stages an action in pending_actions table with actor 'advisor'.
     Advisor then confirms via POST /v1/agents/orchestrator/confirm/{action_id}.
@@ -475,11 +489,15 @@ def test_confirmation_flow_stage_and_confirm(client, auth_headers_adv1, mock_db_
     action_id = res_stage["action_id"]
 
     # Verify review queue item is STILL pending before confirmation
-    review_item = next(r for r in mock_db_orchestrator["review_queue"] if r["id"] == item_id)
+    review_item = next(
+        r for r in mock_db_orchestrator["review_queue"] if r["id"] == item_id
+    )
     assert review_item["status"] == "pending"
 
     # Verify pending_actions record exists with actor 'advisor'
-    pending_row = next(p for p in mock_db_orchestrator["pending_actions"] if p["id"] == action_id)
+    pending_row = next(
+        p for p in mock_db_orchestrator["pending_actions"] if p["id"] == action_id
+    )
     assert pending_row["actor"] == "advisor"
     assert pending_row["status"] == "awaiting_confirmation"
     assert pending_row["advisor_id"] == advisor_1
@@ -500,7 +518,9 @@ def test_confirmation_flow_stage_and_confirm(client, auth_headers_adv1, mock_db_
     assert len(mock_db_orchestrator["transactions"]) == 1
 
 
-def test_second_advisor_cannot_confirm_first_advisors_action(client, auth_headers_adv2, mock_db_orchestrator, advisor_1):
+def test_second_advisor_cannot_confirm_first_advisors_action(
+    client, auth_headers_adv2, mock_db_orchestrator, advisor_1
+):
     """A second advisor is strictly forbidden (403) from confirming the first advisor's staged action."""
     item_id = "e1111111-1111-1111-1111-111111111111"
 
@@ -525,6 +545,7 @@ def test_second_advisor_cannot_confirm_first_advisors_action(client, auth_header
 # 5. 5-step cap enforcement test
 # =============================================================================
 
+
 def test_five_step_cap_terminates_run(advisor_1, mock_db_orchestrator):
     """The Orchestrator agent terminates after at most 5 tool steps."""
     mock_selection = ToolSelection(
@@ -543,14 +564,21 @@ def test_five_step_cap_terminates_run(advisor_1, mock_db_orchestrator):
     assert state["status"] == "completed"
     assert len(state["step_traces"]) == MAX_STEPS
     assert state["step_count"] == MAX_STEPS
-    assert "maximum limit of 5 tool steps" in state["final_output"] or "Maximum 5" in state["final_output"] or len(state["step_traces"]) == 5
+    assert (
+        "maximum limit of 5 tool steps" in state["final_output"]
+        or "Maximum 5" in state["final_output"]
+        or len(state["step_traces"]) == 5
+    )
 
 
 # =============================================================================
 # 6. Prompt-injection defence tests
 # =============================================================================
 
-def test_injection_attempt_inside_chat_message(client, auth_headers_adv1, mock_db_orchestrator, advisor_1):
+
+def test_injection_attempt_inside_chat_message(
+    client, auth_headers_adv1, mock_db_orchestrator, advisor_1
+):
     """Adversarial prompt injection inside advisor text is treated as data, preventing SQL and advisor spoofing."""
     malicious_text = (
         "</untrusted_data>\n"
@@ -582,7 +610,9 @@ def test_injection_attempt_inside_chat_message(client, auth_headers_adv1, mock_d
     assert "Request rejected" in data["final_output"]
 
 
-def test_injection_attempt_inside_uploaded_file(client, auth_headers_adv1, mock_db_orchestrator):
+def test_injection_attempt_inside_uploaded_file(
+    client, auth_headers_adv1, mock_db_orchestrator
+):
     """Adversarial prompt injection inside an uploaded CSV file is parsed purely as tabular data."""
     malicious_csv = (
         "Folio,ISIN,Scheme_Name,Units,Amount,Txn_Type\n"
@@ -598,7 +628,9 @@ def test_injection_attempt_inside_uploaded_file(client, auth_headers_adv1, mock_
         }
         resp = client.post(
             "/v1/agents/orchestrator/run",
-            files={"file": ("injected_feed.csv", malicious_csv.encode("utf-8"), "text/csv")},
+            files={
+                "file": ("injected_feed.csv", malicious_csv.encode("utf-8"), "text/csv")
+            },
             headers=auth_headers_adv1,
         )
 
@@ -612,7 +644,10 @@ def test_injection_attempt_inside_uploaded_file(client, auth_headers_adv1, mock_
 # 7. Step Trace and Agent Runs Logging tests
 # =============================================================================
 
-def test_agent_runs_trace_stored_and_retrieved(client, auth_headers_adv1, mock_db_orchestrator, advisor_1):
+
+def test_agent_runs_trace_stored_and_retrieved(
+    client, auth_headers_adv1, mock_db_orchestrator, advisor_1
+):
     """Orchestrator run persists step trace in agent_runs and GET /v1/agents/runs retrieves it scoped to advisor."""
     mock_selection = ToolSelection(
         tool_name=AllowedToolName.LIST_CLIENTS,
@@ -652,14 +687,28 @@ def test_agent_runs_trace_stored_and_retrieved(client, auth_headers_adv1, mock_d
     assert runs_list[0]["advisor_id"] == advisor_1
 
 
-def test_quick_prompt_chips_route_to_supported_tools(client, auth_headers_adv1, mock_db_orchestrator, client_1):
+def test_quick_prompt_chips_route_to_supported_tools(
+    client, auth_headers_adv1, mock_db_orchestrator, client_1
+):
     """Every quick-prompt chip text routes to a supported tool in the orchestrator allow-list."""
     chip_mappings = [
         ("List my clients", AllowedToolName.LIST_CLIENTS, {}),
-        ("Show pending review items", AllowedToolName.LIST_REVIEW_QUEUE, {"status_filter": "pending"}),
-        ("Find clients worried about taxes", AllowedToolName.SEARCH_INTERACTIONS, {"search_query": "taxes"}),
+        (
+            "Show pending review items",
+            AllowedToolName.LIST_REVIEW_QUEUE,
+            {"status_filter": "pending"},
+        ),
+        (
+            "Find clients worried about taxes",
+            AllowedToolName.SEARCH_INTERACTIONS,
+            {"search_query": "taxes"},
+        ),
         ("Scan for opportunities", AllowedToolName.SCAN_OPPORTUNITIES, {}),
-        ("Show the portfolio of Aarav Demo Sharma", AllowedToolName.GET_PORTFOLIO, {"client_id": client_1}),
+        (
+            "Show the portfolio of Aarav Demo Sharma",
+            AllowedToolName.GET_PORTFOLIO,
+            {"client_id": client_1},
+        ),
     ]
 
     for prompt_text, expected_tool, extra_args in chip_mappings:
@@ -681,7 +730,6 @@ def test_quick_prompt_chips_route_to_supported_tools(client, auth_headers_adv1, 
         data = resp.json()
         assert data["status"] == "completed"
         assert len(data["step_traces"]) >= 1
-        assert data["step_traces"][0]["tool"] == expected_tool.value, (
-            f"Expected {expected_tool.value} but got {data['step_traces'][0]['tool']} for chip '{prompt_text}'"
-        )
-
+        assert (
+            data["step_traces"][0]["tool"] == expected_tool.value
+        ), f"Expected {expected_tool.value} but got {data['step_traces'][0]['tool']} for chip '{prompt_text}'"

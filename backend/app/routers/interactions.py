@@ -6,19 +6,19 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.db import supabase
 from app.schemas import InteractionCreate, InteractionResponse
-from app.security import verify_api_key
+from app.security import AuthContext, require_staff
 
 router = APIRouter(tags=["Interactions"])
 
 
-async def _verify_client_ownership(client_id: UUID, advisor_id: str) -> None:
-    """Verifies client exists and belongs to the authenticated advisor."""
+async def _verify_client_accessible(client_id: UUID, ctx: AuthContext) -> None:
+    """Verifies client exists and belongs to one of the caller's accessible advisors."""
     try:
         client_res = (
             supabase.table("client_profiles")
             .select("client_id")
             .eq("client_id", str(client_id))
-            .eq("advisor_id", advisor_id)
+            .in_("advisor_id", ctx.accessible_advisor_ids)
             .limit(1)
             .execute()
         )
@@ -40,10 +40,10 @@ async def _verify_client_ownership(client_id: UUID, advisor_id: str) -> None:
 )
 async def list_client_interactions(
     client_id: UUID,
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ):
     """List historical omnichannel interactions for a client."""
-    await _verify_client_ownership(client_id, advisor_id)
+    await _verify_client_accessible(client_id, ctx)
 
     try:
         response = (
@@ -71,13 +71,13 @@ async def list_client_interactions(
 )
 async def create_interaction(
     payload: InteractionCreate,
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ):
     """
     Log a new raw client communication interaction.
     Vector embeddings and semantic analysis will be enriched asynchronously by background agents.
     """
-    await _verify_client_ownership(payload.client_id, advisor_id)
+    await _verify_client_accessible(payload.client_id, ctx)
 
     insert_data = {
         "client_id": str(payload.client_id),

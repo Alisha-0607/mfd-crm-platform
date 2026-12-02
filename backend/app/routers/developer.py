@@ -10,7 +10,7 @@ from agents.developer.github_client import create_pull_request
 from agents.developer.pipeline import run_developer_pipeline
 from app.agent_run_helper import record_agent_run
 from app.db import supabase
-from app.security import verify_api_key
+from app.security import AuthContext, require_staff
 
 logger = logging.getLogger(__name__)
 
@@ -19,33 +19,12 @@ router = APIRouter(prefix="/agents/developer", tags=["AgentDeveloper"])
 ALLOWED_ROLES = {"solo", "branch_head", "admin"}
 
 
-def verify_developer_role(advisor_id: str) -> None:
-    """Verifies that the advisor has solo, branch_head, or admin role."""
-    try:
-        resp = (
-            supabase.table("advisors")
-            .select("role")
-            .eq("id", advisor_id)
-            .limit(1)
-            .execute()
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to verify advisor role",
-        ) from exc
-
-    if not resp.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Advisor not found",
-        )
-
-    role = resp.data[0].get("role")
-    if role not in ALLOWED_ROLES:
+def verify_developer_role(ctx: AuthContext) -> None:
+    """Verifies that the caller has solo, branch_head, or admin role."""
+    if ctx.role not in ALLOWED_ROLES:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Advisor role '{role}' is not authorized to access AgentDeveloper.",
+            detail=f"Advisor role '{ctx.role}' is not authorized to access AgentDeveloper.",
         )
 
 
@@ -68,10 +47,10 @@ class ProposalSummaryResponse(BaseModel):
 @router.post("/requests", status_code=status.HTTP_201_CREATED)
 async def create_developer_request(
     payload: CodeChangeRequest,
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ) -> Dict[str, Any]:
     """Submits a plain-language code change request, running the verification pipeline."""
-    verify_developer_role(advisor_id)
+    verify_developer_role(ctx)
 
     # 1. Create initial proposal record with status 'generating'
     try:
@@ -79,7 +58,7 @@ async def create_developer_request(
             supabase.table("code_proposals")
             .insert(
                 {
-                    "advisor_id": advisor_id,
+                    "advisor_id": ctx.user_id,
                     "request_text": payload.request_text,
                     "status": "generating",
                     "attempts": 0,
@@ -106,7 +85,7 @@ async def create_developer_request(
     # 2. Run developer generation pipeline
     with record_agent_run(
         agent_name="AgentDeveloper",
-        advisor_id=advisor_id,
+        advisor_id=ctx.user_id,
         input_summary={
             "request_text": payload.request_text,
             "proposal_id": proposal_id,
@@ -114,7 +93,7 @@ async def create_developer_request(
     ) as tracker:
         result = await run_developer_pipeline(
             proposal_id=proposal_id,
-            advisor_id=advisor_id,
+            advisor_id=ctx.user_id,
             request_text=payload.request_text,
         )
         tracker.complete(
@@ -132,17 +111,17 @@ async def create_developer_request(
 
 @router.get("/proposals")
 async def list_developer_proposals(
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ) -> List[Dict[str, Any]]:
     """Lists code proposals belonging to the authenticated advisor."""
-    verify_developer_role(advisor_id)
+    verify_developer_role(ctx)
 
     resp = (
         supabase.table("code_proposals")
         .select(
             "id, request_text, status, attempts, created_at, updated_at, branch_name, pr_url"
         )
-        .eq("advisor_id", advisor_id)
+        .eq("advisor_id", ctx.user_id)
         .order("created_at", desc=True)
         .execute()
     )
@@ -152,16 +131,16 @@ async def list_developer_proposals(
 @router.get("/proposals/{proposal_id}")
 async def get_developer_proposal(
     proposal_id: str,
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ) -> Dict[str, Any]:
     """Retrieves full proposal details including diff_text and check_results."""
-    verify_developer_role(advisor_id)
+    verify_developer_role(ctx)
 
     resp = (
         supabase.table("code_proposals")
         .select("*")
         .eq("id", proposal_id)
-        .eq("advisor_id", advisor_id)
+        .eq("advisor_id", ctx.user_id)
         .limit(1)
         .execute()
     )
@@ -178,16 +157,16 @@ async def get_developer_proposal(
 @router.post("/proposals/{proposal_id}/approve")
 async def approve_developer_proposal(
     proposal_id: str,
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ) -> Dict[str, Any]:
     """Approves a proposal and triggers pull request creation (never merges)."""
-    verify_developer_role(advisor_id)
+    verify_developer_role(ctx)
 
     resp = (
         supabase.table("code_proposals")
         .select("*")
         .eq("id", proposal_id)
-        .eq("advisor_id", advisor_id)
+        .eq("advisor_id", ctx.user_id)
         .limit(1)
         .execute()
     )
@@ -203,7 +182,6 @@ async def approve_developer_proposal(
     check_results = proposal.get("check_results") or {}
     explanation = check_results.get("report") or proposal.get("request_text") or ""
 
-    # Open PR via GitHub REST API (never merges, never pushes to main)
     success, msg, pr_url = await create_pull_request(
         proposal_id=proposal_id,
         files=files,
@@ -231,16 +209,16 @@ async def approve_developer_proposal(
 @router.post("/proposals/{proposal_id}/reject")
 async def reject_developer_proposal(
     proposal_id: str,
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ) -> Dict[str, Any]:
     """Rejects a code proposal."""
-    verify_developer_role(advisor_id)
+    verify_developer_role(ctx)
 
     resp = (
         supabase.table("code_proposals")
         .select("id")
         .eq("id", proposal_id)
-        .eq("advisor_id", advisor_id)
+        .eq("advisor_id", ctx.user_id)
         .limit(1)
         .execute()
     )

@@ -6,19 +6,19 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.db import supabase
 from app.schemas import HoldingCreate, HoldingResponse, PortfolioSummaryResponse
-from app.security import verify_api_key
+from app.security import AuthContext, require_staff
 
 router = APIRouter(prefix="/clients", tags=["Holdings"])
 
 
-async def _verify_client_ownership(client_id: UUID, advisor_id: str) -> None:
-    """Confirms client exists and is managed by the requesting advisor."""
+async def _verify_client_accessible(client_id: UUID, ctx: AuthContext) -> None:
+    """Confirms client exists and is managed by one of the caller's accessible advisors."""
     try:
         client_res = (
             supabase.table("client_profiles")
             .select("client_id")
             .eq("client_id", str(client_id))
-            .eq("advisor_id", advisor_id)
+            .in_("advisor_id", ctx.accessible_advisor_ids)
             .limit(1)
             .execute()
         )
@@ -38,10 +38,10 @@ async def _verify_client_ownership(client_id: UUID, advisor_id: str) -> None:
 @router.get("/{client_id}/holdings", response_model=List[HoldingResponse])
 async def list_client_holdings(
     client_id: UUID,
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ):
     """List all mutual fund holdings for a specified client."""
-    await _verify_client_ownership(client_id, advisor_id)
+    await _verify_client_accessible(client_id, ctx)
 
     try:
         response = (
@@ -70,10 +70,10 @@ async def list_client_holdings(
 async def create_client_holding(
     client_id: UUID,
     payload: HoldingCreate,
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ):
     """Add or record a mutual fund holding under the client."""
-    await _verify_client_ownership(client_id, advisor_id)
+    await _verify_client_accessible(client_id, ctx)
 
     insert_data = {
         "client_id": str(client_id),
@@ -110,13 +110,13 @@ async def create_client_holding(
 @router.get("/{client_id}/portfolio-summary", response_model=PortfolioSummaryResponse)
 async def get_client_portfolio_summary(
     client_id: UUID,
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ):
     """
     Computes total client portfolio valuation: sum of (total_units * current_nav)
     across all holdings associated with the client profile.
     """
-    await _verify_client_ownership(client_id, advisor_id)
+    await _verify_client_accessible(client_id, ctx)
 
     try:
         response = (

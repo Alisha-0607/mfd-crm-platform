@@ -15,7 +15,33 @@ from app.llm import (
     reset_embedding_health,
     set_cached_ai_answer,
 )
-from app.security import clear_api_key_cache, hash_api_key, verify_api_key
+from app.security import (
+    AuthContext,
+    clear_api_key_cache,
+    hash_api_key,
+    verify_api_key,
+)
+
+
+def _ctx(advisor_id, role="solo"):
+    """Builds a login context for tests that override verify_api_key."""
+    return AuthContext(
+        user_id=str(advisor_id),
+        role=role,
+        firm_id=None,
+        accessible_advisor_ids=[str(advisor_id)],
+    )
+
+
+def _mock_list_queries(mock_supabase, mock_resp):
+    """Answers the list queries whether a route filters with .eq() or .in_()."""
+    select_chain = mock_supabase.table.return_value.select.return_value
+    for first in (select_chain.eq.return_value, select_chain.in_.return_value):
+        first.execute.return_value = mock_resp
+        first.eq.return_value.execute.return_value = mock_resp
+        first.in_.return_value.execute.return_value = mock_resp
+        first.order.return_value.limit.return_value.execute.return_value = mock_resp
+        first.order.return_value.range.return_value.execute.return_value = mock_resp
 
 
 class FakeRedis:
@@ -63,14 +89,19 @@ def test_api_key_cache_hit_and_throttled_last_used(client, mock_supabase):
 
     mock_resp = MagicMock()
     mock_resp.data = [key_record]
-    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value = mock_resp
+    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value = (
+        mock_resp
+    )
 
     req = Request({"type": "http", "headers": []})
 
     # First call - cache miss, hits DB and schedules last_used_at update
     adv = verify_api_key(req, api_key=api_key, background_tasks=BackgroundTasks())
-    assert adv == advisor_id
-    assert mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.call_count == 1
+    assert adv.user_id == advisor_id
+    assert (
+        mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.call_count
+        == 1
+    )
 
     # Second call within 5 min - cache hit, should NOT query api_keys table
     mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.reset_mock()
@@ -78,7 +109,7 @@ def test_api_key_cache_hit_and_throttled_last_used(client, mock_supabase):
 
     bg_tasks_2 = BackgroundTasks()
     adv2 = verify_api_key(req, api_key=api_key, background_tasks=bg_tasks_2)
-    assert adv2 == advisor_id
+    assert adv2.user_id == advisor_id
     # No DB query for key lookup
     mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.assert_not_called()
     # No last_used_at update scheduled or run within 10 minutes
@@ -95,18 +126,16 @@ def test_dashboard_cache_isolation_and_invalidation(client, mock_supabase):
     mock_resp = MagicMock()
     mock_resp.data = []
     mock_resp.count = 0
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = mock_resp
-    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = mock_resp
-    mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value = mock_resp
+    _mock_list_queries(mock_supabase, mock_resp)
 
     from app.main import app
     from app.security import verify_api_key
 
-    app.dependency_overrides[verify_api_key] = lambda: adv1
+    app.dependency_overrides[verify_api_key] = lambda: _ctx(adv1)
     try:
         r1 = client.get("/v1/dashboard/summary")
         assert r1.status_code == 200
-        data1 = r1.json()
+        r1.json()
     finally:
         app.dependency_overrides.pop(verify_api_key, None)
 
@@ -128,13 +157,12 @@ def test_commissions_totals_cached(client, mock_supabase):
     mock_resp = MagicMock()
     mock_resp.data = []
     mock_resp.count = 0
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = mock_resp
-    mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.range.return_value.execute.return_value = mock_resp
+    _mock_list_queries(mock_supabase, mock_resp)
 
     from app.main import app
     from app.security import verify_api_key
 
-    app.dependency_overrides[verify_api_key] = lambda: adv1
+    app.dependency_overrides[verify_api_key] = lambda: _ctx(adv1)
     try:
         r1 = client.get("/v1/commissions")
         assert r1.status_code == 200
@@ -167,14 +195,16 @@ def test_fake_redis_api_key_and_ai_cache(mock_supabase):
 
     mock_resp = MagicMock()
     mock_resp.data = [key_record]
-    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value = mock_resp
+    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value = (
+        mock_resp
+    )
 
     req = Request({"type": "http", "headers": []})
     bg_tasks = BackgroundTasks()
 
     # 1. First call with FakeRedis active -> DB miss, saved into Redis
     adv = verify_api_key(req, api_key=api_key, background_tasks=bg_tasks)
-    assert adv == advisor_id
+    assert adv.user_id == advisor_id
     assert fake_redis.get(f"api_key:{key_hash}") == advisor_id
     assert len(bg_tasks.tasks) == 1
 
@@ -189,7 +219,7 @@ def test_fake_redis_api_key_and_ai_cache(mock_supabase):
     bg_tasks_2 = BackgroundTasks()
 
     adv2 = verify_api_key(req, api_key=api_key, background_tasks=bg_tasks_2)
-    assert adv2 == advisor_id
+    assert adv2.user_id == advisor_id
     mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.assert_not_called()
     assert len(bg_tasks_2.tasks) == 0  # Throttled (10 min)
 
@@ -231,10 +261,13 @@ def test_fake_redis_api_key_and_ai_cache(mock_supabase):
     assert get_cached_ai_answer(task_name, prompt, client_id) is None
     assert set_cached_ai_answer(task_name, prompt, client_id, answer) is False
 
-    # verify_api_key succeeds without raising when Redis fails
+    # The failed Redis calls above switch Redis off for a short time; allow retries
+    cache.set_redis_client(None)
+
+    # verify_api_key succeeds without raising when Redis is unavailable
     mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.reset_mock()
     adv3 = verify_api_key(req, api_key=api_key, background_tasks=BackgroundTasks())
-    assert adv3 == advisor_id
+    assert adv3.user_id == advisor_id
 
     # Reset Redis client
     cache.set_redis_client(None)

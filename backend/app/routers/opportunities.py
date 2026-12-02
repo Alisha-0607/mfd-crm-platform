@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.db import supabase
 from app.schemas import OpportunityResponse, OpportunityStatusUpdate
-from app.security import verify_api_key
+from app.security import AuthContext, require_staff
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ async def list_opportunities(
     client_id: Optional[UUID] = Query(
         None, description="Filter by client profile UUID"
     ),
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ):
     """List opportunities surfaced for the authenticated advisor with optional filtering."""
     try:
@@ -33,16 +33,35 @@ async def list_opportunities(
             .select(
                 "id, advisor_id, client_id, opportunity_type, reason, suggested_message, status, created_at, updated_at"
             )
-            .eq("advisor_id", advisor_id)
+            .in_("advisor_id", ctx.accessible_advisor_ids)
         )
         if status:
             query = query.eq("status", status)
         if client_id:
+            # Confirm the requested client is within caller's scope
+            try:
+                cli_check = (
+                    supabase.table("client_profiles")
+                    .select("client_id")
+                    .eq("client_id", str(client_id))
+                    .in_("advisor_id", ctx.accessible_advisor_ids)
+                    .limit(1)
+                    .execute()
+                )
+            except Exception:
+                cli_check = None
+            if not cli_check or not cli_check.data:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Client not found for this advisor",
+                )
             query = query.eq("client_id", str(client_id))
 
         query = query.order("created_at", desc=True)
         res = query.execute()
         rows = res.data or []
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("Failed to list opportunities: %s", exc)
         raise HTTPException(
@@ -94,7 +113,7 @@ async def list_opportunities(
 async def update_opportunity_status(
     opportunity_id: UUID,
     payload: OpportunityStatusUpdate,
-    advisor_id: str = Depends(verify_api_key),
+    ctx: AuthContext = Depends(require_staff),
 ):
     """Update workflow status of an opportunity ('new', 'dismissed', 'done')."""
     opp_id_str = str(opportunity_id)
@@ -107,7 +126,7 @@ async def update_opportunity_status(
                 "id, advisor_id, client_id, opportunity_type, reason, suggested_message, created_at"
             )
             .eq("id", opp_id_str)
-            .eq("advisor_id", advisor_id)
+            .in_("advisor_id", ctx.accessible_advisor_ids)
             .limit(1)
             .execute()
         )
@@ -133,7 +152,7 @@ async def update_opportunity_status(
             supabase.table("opportunities")
             .update(update_data)
             .eq("id", opp_id_str)
-            .eq("advisor_id", advisor_id)
+            .in_("advisor_id", ctx.accessible_advisor_ids)
             .execute()
         )
     except Exception as exc:
