@@ -24,7 +24,7 @@ const STEPS_DATA = [
   {
     key: "advise",
     title: "ADVISE",
-    desc: "1536-dimensional semantic memory drafts compliant client summaries and WhatsApp advisory proposals.",
+    desc: "1536-dimensional semantic memory drafts compliant client summaries and chat advisory proposals.",
   },
 ];
 
@@ -168,7 +168,7 @@ export const Steps = forwardRef<StepsHandle>((_, ref) => {
                   <div>
                     <div className="flex justify-between items-center mb-4 pb-2 border-b border-paper/20">
                       <span className="font-mono text-xs uppercase tracking-wider text-paper/80">
-                        WhatsApp Advisory
+                        Chat Advisory
                       </span>
                       <span className="bg-teal/80 text-paper font-mono text-[10px] px-2 py-0.5 rounded-full">
                         1536-dim Memory
@@ -178,7 +178,7 @@ export const Steps = forwardRef<StepsHandle>((_, ref) => {
                     {/* WhatsApp Chat Bubble */}
                     <div className="bg-paper/15 rounded-2xl rounded-tl-none p-3.5 mb-3 text-xs leading-relaxed font-body border border-paper/20 text-paper">
                       <div className="font-semibold text-sand mb-1 font-mono text-[11px]">
-                        AgentWhatsApp · Client Draft
+                        AgentAssistant · Client Draft
                       </div>
                       "Hello Priya, your quarterly review shows ₹2.4L in tax-free LTCG gains. Shall we rebalance ₹15,000/mo into your diversified equity SIP?"
                     </div>
@@ -229,7 +229,7 @@ export const Steps = forwardRef<StepsHandle>((_, ref) => {
                   Learn More
                 </Link>
                 <Link href={DEMO_URL} className={styles.heroBtnGhost}>
-                  Watch The Demo
+                  Explore Workspace
                 </Link>
               </div>
             </div>

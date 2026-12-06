@@ -7,8 +7,11 @@ class AuditorState(TypedDict, total=False):
     """Execution state for AgentAuditor pipeline."""
 
     advisor_id: str
+    firm_id: Optional[str]
+    batch_id: Optional[str]
     file_name: str
     file_bytes: bytes
+    file_hash: Optional[str]
     raw_rows: List[Dict[str, Any]]
     column_mapping: Dict[str, Optional[str]]
     normalized_rows: List[Dict[str, Any]]
@@ -30,3 +33,7 @@ class AuditorState(TypedDict, total=False):
     ai_unavailable_rows: int
     db_round_trips: int
     timings: Dict[str, Dict[str, Any]]
+    cached_holdings: List[Dict[str, Any]]
+    cached_txns: List[Dict[str, Any]]
+    cached_holdings_loaded: bool
+    cached_txns_loaded: bool

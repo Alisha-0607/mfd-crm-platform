@@ -20,6 +20,7 @@ from app.routers import (
     developer,
     holdings,
     interactions,
+    jobs,
     opportunities,
     platform,
     portal,
@@ -136,6 +137,7 @@ v1_router.include_router(agents.router)
 v1_router.include_router(chat.router)
 v1_router.include_router(developer.router)
 v1_router.include_router(review_queue.router)
+v1_router.include_router(jobs.router)
 v1_router.include_router(platform.router)
 v1_router.include_router(portal.router)
 

@@ -101,7 +101,9 @@ def portal_summary(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any]
     try:
         h_res = (
             supabase.table("mutual_fund_holdings")
-            .select("scheme_name, amc_code, total_units, current_nav")
+            .select(
+                "scheme_name, amc_code, total_units, current_nav, valuation_timestamp"
+            )
             .eq("client_id", cid)
             .execute()
         )
@@ -111,11 +113,16 @@ def portal_summary(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any]
     holdings = h_res.data or []
     net_worth: float = 0.0
     scheme_values: Dict[str, float] = {}
+    nav_timestamps = []
     for h in holdings:
         val = float(h.get("total_units", 0)) * float(h.get("current_nav", 0))
         net_worth += val
         name = h.get("scheme_name", "Unknown")
         scheme_values[name] = scheme_values.get(name, 0.0) + val
+        ts = h.get("valuation_timestamp")
+        if isinstance(ts, str) and ts.strip():
+            nav_timestamps.append(ts.strip())
+    nav_as_of = max(nav_timestamps) if nav_timestamps else None
 
     allocation = []
     if net_worth > 0:
@@ -173,6 +180,7 @@ def portal_summary(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any]
         "allocation": allocation,
         "next_sip_date": next_sip_date,
         "next_premium_date": next_premium_date,
+        "nav_as_of": nav_as_of,
     }
 
 

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { PortalHoldingsResponse, PortalHoldingItem } from "@/types/portal";
-import { formatRupees } from "@/lib/portalUtils";
+import { formatRupees, formatPortalDate } from "@/lib/portalUtils";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 
@@ -47,6 +47,15 @@ export default function PortalHoldingsPage() {
       const nav = Number(h.current_nav || 0);
       return sum + units * nav;
     }, 0);
+  }, [holdings]);
+
+  const latestNavAsOf = useMemo(() => {
+    const timestamps = holdings
+      .map((h) => h.valuation_timestamp)
+      .filter((t): t is string => Boolean(t && t.trim()));
+    if (timestamps.length === 0) return null;
+    timestamps.sort();
+    return formatPortalDate(timestamps[timestamps.length - 1]);
   }, [holdings]);
 
   const filteredHoldings = useMemo(() => {
@@ -121,6 +130,11 @@ export default function PortalHoldingsPage() {
                 <p className="font-display text-2xl sm:text-3xl text-ink mt-1">
                   {formatRupees(totalValue)}
                 </p>
+                {latestNavAsOf && (
+                  <span className="text-[11px] font-mono text-muted mt-1 block">
+                    NAV as of {latestNavAsOf}
+                  </span>
+                )}
               </div>
               <div className="w-10 h-10 rounded-full bg-sand border border-line flex items-center justify-center text-teal">
                 <TrendingUp className="w-5 h-5" />
@@ -192,10 +206,16 @@ export default function PortalHoldingsPage() {
                       <h3 className="font-body font-semibold text-base text-ink truncate">
                         {h.scheme_name || "Mutual Fund Scheme"}
                       </h3>
-                      <div className="flex items-center gap-4 text-xs text-muted font-body">
+                      <div className="flex items-center gap-4 text-xs text-muted font-body flex-wrap">
                         <span>Units: <strong className="text-ink font-mono">{units.toFixed(3)}</strong></span>
                         <span>•</span>
                         <span>NAV: <strong className="text-ink font-mono">{formatRupees(nav)}</strong></span>
+                        {h.valuation_timestamp && (
+                          <>
+                            <span>•</span>
+                            <span>NAV as of {formatPortalDate(h.valuation_timestamp)}</span>
+                          </>
+                        )}
                       </div>
                     </div>
 

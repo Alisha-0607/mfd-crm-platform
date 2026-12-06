@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
-from agents.auditor.graph import run_auditor
+from agents.auditor.graph import DuplicateFileError, run_auditor
 from agents.crm.graph import run_crm_agent
 from agents.crm.schemas import OpportunitiesResult
 from agents.crm.transcribe import ALLOWED_AUDIO_EXTENSIONS, MAX_AUDIO_BYTES
@@ -26,6 +26,7 @@ from app.agent_run_helper import record_agent_run
 from app.config import settings
 from app.db import supabase
 from app import cache
+from app.jobs import create_job, format_job_summary, update_job
 from app.llm import embed_text, generate_json, is_embedding_healthy
 from app.schemas import (
     AgentRunRecordResponse,
@@ -77,16 +78,33 @@ async def run_auditor_agent(
     from an uploaded RTA transaction feed file.
     """
     advisor_id = ctx.user_id
+    job_id: Optional[str] = None
     try:
         file_bytes = await file.read()
         file_name = file.filename or "uploaded_rta_feed.csv"
+        job_id = create_job(
+            user_id=ctx.user_id,
+            job_type="import",
+            advisor_id=advisor_id,
+            file_name=file_name,
+            message="Queued for import...",
+        )
+        update_job(
+            job_id,
+            status="running",
+            progress=30,
+            message="Processing and auditing transactions...",
+        )
         with record_agent_run(
             agent_name="AgentAuditor",
             advisor_id=advisor_id,
             input_summary={"file_name": file_name, "file_size_bytes": len(file_bytes)},
         ) as tracker:
             summary = run_auditor(
-                advisor_id=advisor_id, file_name=file_name, file_bytes=file_bytes
+                advisor_id=advisor_id,
+                file_name=file_name,
+                file_bytes=file_bytes,
+                firm_id=ctx.firm_id,
             )
             cache.invalidate_all_for_advisor(advisor_id)
             res_dict = (
@@ -95,8 +113,67 @@ async def run_auditor_agent(
                 else (summary if isinstance(summary, dict) else {})
             )
             tracker.complete(result_summary=res_dict)
+
+            rows_imported = int(res_dict.get("auto_applied") or 0)
+            rows_need_review = int(res_dict.get("queued") or 0)
+            rows_duplicates = int(res_dict.get("duplicates_skipped") or 0)
+            rows_failed = int(res_dict.get("rows_failed") or 0)
+            is_failed = res_dict.get("status") == "failed" or (
+                rows_failed > 0 and rows_imported == 0 and rows_need_review == 0
+            )
+            if is_failed:
+                update_job(
+                    job_id,
+                    status="failed",
+                    progress=100,
+                    rows_imported=rows_imported,
+                    rows_need_review=rows_need_review,
+                    rows_duplicates=rows_duplicates,
+                    result_summary=res_dict,
+                    error_message="Import failed during processing.",
+                )
+            else:
+                update_job(
+                    job_id,
+                    status="done",
+                    progress=100,
+                    rows_imported=rows_imported,
+                    rows_need_review=rows_need_review,
+                    rows_duplicates=rows_duplicates,
+                    result_summary=res_dict,
+                    message=format_job_summary(
+                        rows_imported=rows_imported,
+                        rows_need_review=rows_need_review,
+                        rows_duplicates=rows_duplicates,
+                    ),
+                )
+
+            if isinstance(summary, dict):
+                summary["job_id"] = job_id
+                return summary
+            if hasattr(summary, "model_copy"):
+                return summary.model_copy(update={"job_id": job_id})
             return summary
+    except DuplicateFileError as exc:
+        if job_id:
+            update_job(
+                job_id,
+                status="failed",
+                progress=100,
+                error_message=str(exc),
+            )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
     except Exception as exc:
+        if job_id:
+            update_job(
+                job_id,
+                status="failed",
+                progress=100,
+                error_message=str(exc),
+            )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"AgentAuditor execution failed: {str(exc)}",
@@ -163,6 +240,23 @@ async def run_crm_agent_endpoint(
 
     # 3. Execute LangGraph CRM Agent
     db_channel = "WhatsApp" if channel == "InAppChat" else channel
+    job_id: Optional[str] = None
+    if file is not None:
+        job_id = create_job(
+            user_id=ctx.user_id,
+            job_type="audio_note",
+            advisor_id=advisor_id,
+            client_id=str(client_id),
+            file_name=audio_filename,
+            message="Queued audio note...",
+        )
+        update_job(
+            job_id,
+            status="running",
+            progress=30,
+            message="Transcribing and analyzing audio note...",
+        )
+
     try:
         with record_agent_run(
             agent_name="AgentCRM",
@@ -183,7 +277,29 @@ async def run_crm_agent_endpoint(
                     "opportunities_count": len(final_state.get("opportunities") or []),
                 }
             )
+        if job_id:
+            update_job(
+                job_id,
+                status="done",
+                progress=100,
+                rows_imported=1,
+                rows_need_review=0,
+                rows_duplicates=0,
+                message=format_job_summary(
+                    rows_imported=1, rows_need_review=0, rows_duplicates=0
+                ),
+                result_summary={
+                    "opportunities_count": len(final_state.get("opportunities") or [])
+                },
+            )
     except Exception as exc:
+        if job_id:
+            update_job(
+                job_id,
+                status="failed",
+                progress=100,
+                error_message=str(exc),
+            )
         logger.error("AgentCRM workflow failed: %s", exc, exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -198,6 +314,7 @@ async def run_crm_agent_endpoint(
     )
 
     return CRMRunResponse(
+        job_id=job_id,
         interaction_id=(
             UUID(final_state["interaction_id"])
             if final_state.get("interaction_id")

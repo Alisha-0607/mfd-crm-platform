@@ -12,7 +12,13 @@ desktop/dist/
 frontend/.next/
 out/
 frontend/out/
+backend/samples/out/
 *.ogg
 *.mp3
 *.m4a
 *.wav
+
+# Android / Capacitor signing & local SDK config
+*.jks
+*.keystore
+local.properties

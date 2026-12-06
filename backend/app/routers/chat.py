@@ -64,6 +64,9 @@ class JobProgressInfo(BaseModel):
     summary: Optional[str] = None
     file_name: Optional[str] = None
     message: Optional[str] = None
+    rows_imported: int = 0
+    rows_need_review: int = 0
+    rows_duplicates: int = 0
 
 
 class ChatResponse(BaseModel):

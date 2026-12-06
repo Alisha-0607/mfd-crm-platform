@@ -6,9 +6,12 @@ Called by POST /v1/agents/orchestrator/scheduled (API-key auth).
 
 from datetime import datetime, timedelta, timezone
 import logging
+import math
 import time
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 from uuid import uuid4
+
+import httpx
 
 from app.db import supabase
 from app.llm import embed_text, is_embedding_healthy
@@ -19,6 +22,9 @@ logger = logging.getLogger(__name__)
 PENDING_ACTION_TTL_HOURS = 24
 # Review-queue items older than this are "stale"
 STALE_REVIEW_QUEUE_DAYS = 7
+# AMFI daily NAV text feed
+AMFI_NAV_URL = "https://www.amfiindia.com/spages/NAVAll.txt"
+AMFI_HTTP_TIMEOUT_SECONDS = 30.0
 
 
 # ---------------------------------------------------------------------------
@@ -166,6 +172,158 @@ def _job_stale_review_summary(advisor_id: str) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# Job 5: AMFI daily NAV refresh
+# ---------------------------------------------------------------------------
+def _parse_amfi_date(raw_date: str) -> str:
+    """Parse an AMFI NAV date string (e.g. '04-Dec-2026') into UTC ISO-8601."""
+    cleaned = raw_date.strip()
+    for fmt in ("%d-%b-%Y", "%d-%m-%Y", "%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            dt = datetime.strptime(cleaned, fmt)
+            return dt.replace(tzinfo=timezone.utc).isoformat()
+        except ValueError:
+            continue
+    return datetime.now(timezone.utc).isoformat()
+
+
+def parse_amfi_nav_text(content: str) -> Dict[str, Tuple[float, str]]:
+    """
+    Parse AMFI NAVAll.txt content into a mapping of ISIN -> (nav, valuation_timestamp).
+    Skips header, category, and N.A./invalid NAV lines.
+    """
+    if not content or not content.strip():
+        return {}
+
+    nav_map: Dict[str, Tuple[float, str]] = {}
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or ";" not in line:
+            continue
+
+        parts = line.split(";")
+        if len(parts) < 5:
+            continue
+
+        # Skip header row
+        if parts[0].strip().lower() == "scheme code":
+            continue
+
+        nav_str = parts[4].strip()
+        if not nav_str or nav_str.lower() in {"-", "n.a.", "na"}:
+            continue
+
+        try:
+            nav_val = float(nav_str)
+        except ValueError:
+            continue
+
+        if not math.isfinite(nav_val) or nav_val <= 0:
+            continue
+
+        date_str = parts[5].strip() if len(parts) > 5 else ""
+        valuation_ts = _parse_amfi_date(date_str)
+
+        for raw_isin in (parts[1], parts[2]):
+            isin = raw_isin.strip().upper()
+            if len(isin) == 12 and isin.isalnum():
+                nav_map[isin] = (nav_val, valuation_ts)
+
+    return nav_map
+
+
+def _download_amfi_nav_text(url: str = AMFI_NAV_URL) -> str:
+    """Download the AMFI daily NAV text file."""
+    response = httpx.get(url, timeout=AMFI_HTTP_TIMEOUT_SECONDS, follow_redirects=True)
+    response.raise_for_status()
+    return response.text
+
+
+def _job_refresh_amfi_navs(advisor_id: str) -> Dict[str, Any]:
+    """
+    Download AMFI daily NAVs and update mutual_fund_holdings.current_nav
+    and valuation_timestamp for matching ISINs of the advisor's clients.
+    Fail safe: on download or parse failure, keep old values and log a plain message.
+    """
+    try:
+        raw_text = _download_amfi_nav_text()
+    except Exception:
+        logger.warning("AMFI NAV refresh skipped: could not download daily NAV file.")
+        return {
+            "status": "skipped",
+            "reason": "download_failed",
+            "updated": 0,
+            "message": "Could not download AMFI NAV file; existing values kept.",
+        }
+
+    nav_map = parse_amfi_nav_text(raw_text)
+    if not nav_map:
+        logger.warning(
+            "AMFI NAV refresh skipped: could not parse any valid NAV entries."
+        )
+        return {
+            "status": "skipped",
+            "reason": "parse_failed",
+            "updated": 0,
+            "message": "Could not parse AMFI NAV file; existing values kept.",
+        }
+
+    clients_res = (
+        supabase.table("client_profiles")
+        .select("client_id")
+        .eq("advisor_id", advisor_id)
+        .execute()
+    )
+    client_ids = [str(c["client_id"]) for c in (clients_res.data or [])]
+    if not client_ids:
+        return {
+            "status": "completed",
+            "updated": 0,
+            "matched": 0,
+            "parsed_isins": len(nav_map),
+            "message": "no clients",
+        }
+
+    holdings_res = (
+        supabase.table("mutual_fund_holdings")
+        .select("holding_id, isin, current_nav, valuation_timestamp")
+        .in_("client_id", client_ids)
+        .execute()
+    )
+    holdings = holdings_res.data or []
+
+    updated = 0
+    matched = 0
+    for holding in holdings:
+        isin = (holding.get("isin") or "").strip().upper()
+        if isin not in nav_map:
+            continue
+        matched += 1
+        new_nav, new_ts = nav_map[isin]
+        supabase.table("mutual_fund_holdings").update(
+            {
+                "current_nav": new_nav,
+                "valuation_timestamp": new_ts,
+            }
+        ).eq("holding_id", holding["holding_id"]).execute()
+        updated += 1
+
+    if updated > 0:
+        from app import cache
+
+        cache.invalidate_all_for_advisor(advisor_id)
+
+    return {
+        "status": "completed",
+        "updated": updated,
+        "matched": matched,
+        "parsed_isins": len(nav_map),
+    }
+
+
+refresh_amfi_navs = _job_refresh_amfi_navs
+
+
+# ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
 def run_scheduled_jobs(advisor_id: str) -> Dict[str, Any]:
@@ -178,6 +336,7 @@ def run_scheduled_jobs(advisor_id: str) -> Dict[str, Any]:
         "opportunity_scan": _job_scan_opportunities,
         "expire_pending_actions": _job_expire_pending_actions,
         "stale_review_summary": _job_stale_review_summary,
+        "amfi_nav_refresh": _job_refresh_amfi_navs,
     }
 
     results: Dict[str, Any] = {}

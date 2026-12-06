@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from app import cache
 from app.db import supabase
-from app.security import AuthContext, require_staff
+from app.security import AuthContext, require_staff, verify_api_key
 
 router = APIRouter(tags=["Dashboard"])
 
@@ -17,6 +17,7 @@ class UserProfileResponse(BaseModel):
     full_name: str
     email: str
     role: str
+    client_id: str | None = None
     created_at: str | None = None
     updated_at: str | None = None
 
@@ -37,14 +38,65 @@ class DashboardSummaryResponse(BaseModel):
     assets_series_6m: List[Dict[str, Any]]
     commission_series_6m: List[Dict[str, Any]]
     last_10_agent_runs: List[Dict[str, Any]]
+    nav_as_of: str | None = None
+
+
+class RefreshNavsResponse(BaseModel):
+    status: str
+    updated: int = 0
+    matched: int = 0
+    reason: str | None = None
+    message: str | None = None
+
+
+def _get_client_profile(ctx: AuthContext) -> Dict[str, Any]:
+    """Returns the signed-in client's own profile (never another client's)."""
+    if not ctx.client_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Client profile not found",
+        )
+    try:
+        res = (
+            supabase.table("client_profiles")
+            .select("client_id, full_name, email")
+            .eq("client_id", ctx.client_id)
+            .limit(1)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to fetch user profile: {str(exc)}",
+        ) from exc
+
+    if not res.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Client profile not found",
+        )
+
+    row = res.data[0]
+    return {
+        "id": str(row["client_id"]),
+        "client_id": str(row["client_id"]),
+        "full_name": row.get("full_name") or "",
+        "email": row.get("email") or "",
+        "role": "client",
+    }
 
 
 @router.get("/me", response_model=UserProfileResponse)
-def get_current_user_profile(ctx: AuthContext = Depends(require_staff)):
+def get_current_user_profile(ctx: AuthContext = Depends(verify_api_key)):
     """
-    Returns the authenticated advisor's profile details.
-    Scoped strictly to caller's verified user_id.
+    Returns the authenticated user's own profile, for any role.
+    - Staff and platform admins: their advisors row.
+    - Clients: their own client_profiles row only.
+    Scoped strictly to the caller's verified identity.
     """
+    if ctx.role == "client":
+        return _get_client_profile(ctx)
+
     try:
         res = (
             supabase.table("advisors")
@@ -103,7 +155,7 @@ def get_dashboard_summary(ctx: AuthContext = Depends(require_staff)):
                 return []
             return (
                 supabase.table("mutual_fund_holdings")
-                .select("total_units, current_nav")
+                .select("total_units, current_nav, valuation_timestamp")
                 .in_("client_id", client_ids)
                 .execute()
                 .data
@@ -170,13 +222,18 @@ def get_dashboard_summary(ctx: AuthContext = Depends(require_staff)):
             comm_rows = f_comms.result()
             last_10_runs = f_runs.result()
 
-        # Compute AUM
+        # Compute AUM and latest NAV valuation timestamp
         total_aum = 0.0
+        nav_timestamps: List[str] = []
         for h in holdings_data:
             units = float(h.get("total_units") or 0.0)
             nav = float(h.get("current_nav") or 0.0)
             total_aum += units * nav
+            ts = h.get("valuation_timestamp")
+            if isinstance(ts, str) and ts.strip():
+                nav_timestamps.append(ts.strip())
         total_aum = round(total_aum, 2)
+        nav_as_of = max(nav_timestamps) if nav_timestamps else None
 
         now = datetime.now(timezone.utc)
         current_month_str = now.strftime("%Y-%m")
@@ -236,6 +293,7 @@ def get_dashboard_summary(ctx: AuthContext = Depends(require_staff)):
             "assets_series_6m": assets_series,
             "commission_series_6m": commission_series,
             "last_10_agent_runs": last_10_runs,
+            "nav_as_of": nav_as_of,
         }
 
         # Cache the result
@@ -247,3 +305,22 @@ def get_dashboard_summary(ctx: AuthContext = Depends(require_staff)):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to generate dashboard summary: {str(exc)}",
         ) from exc
+
+
+@router.post("/dashboard/refresh-navs", response_model=RefreshNavsResponse)
+def refresh_dashboard_navs(ctx: AuthContext = Depends(require_staff)):
+    """
+    Staff-only manual trigger to download AMFI daily NAVs and update
+    mutual_fund_holdings.current_nav and valuation_timestamp.
+    """
+    from agents.orchestrator.scheduled import refresh_amfi_navs
+
+    result = refresh_amfi_navs(ctx.user_id)
+    cache.invalidate_all_for_advisor(ctx.user_id)
+    return RefreshNavsResponse(
+        status=str(result.get("status", "completed")),
+        updated=int(result.get("updated", 0) or 0),
+        matched=int(result.get("matched", 0) or 0),
+        reason=result.get("reason"),
+        message=result.get("message"),
+    )

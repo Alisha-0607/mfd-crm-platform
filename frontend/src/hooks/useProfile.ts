@@ -14,6 +14,19 @@ export const ROLE_HOME: Record<UserRole, string> = {
   staff: "/dashboard",
 };
 
+/**
+ * Maps the role stored in the database (solo, rm, branch_head, firm_admin,
+ * ops, compliance, platform_admin, client, ...) to one of the three app areas.
+ * "admin" is the older name for the platform administrator role.
+ */
+export function normalizeRole(raw: string | null | undefined): UserRole | null {
+  if (!raw) return null;
+  const value = raw.toLowerCase();
+  if (value === "client") return "client";
+  if (value === "platform_admin" || value === "admin") return "platform_admin";
+  return "staff";
+}
+
 interface UseProfileResult {
   role: UserRole | null;
   profile: UserProfile | null;
@@ -43,7 +56,7 @@ export function useProfile(): UseProfileResult {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (cancelled) return;
       if (!session) {
-        // No session — treat as not loading; role stays null
+        // No session - treat as not loading; role stays null
         setLoading(false);
         return;
       }
@@ -73,9 +86,7 @@ export function useProfile(): UseProfileResult {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
 
-  const role = profile?.role
-    ? (profile.role as UserRole)
-    : null;
+  const role = normalizeRole(profile?.role);
 
   return { role, profile, loading, error, retry };
 }

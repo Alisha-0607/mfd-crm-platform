@@ -118,7 +118,7 @@ export default function LoginPage() {
 
             {/* Bottom footnote */}
             <div className="relative z-10 pt-4 border-t border-cream/20 text-xs font-mono uppercase tracking-wider text-cream/70 flex items-center justify-between">
-              <span>Solo Advisor Demo</span>
+              <span>Solo Advisor Workspace</span>
               <span>v1.0 Production</span>
             </div>
           </div>
@@ -237,7 +237,7 @@ export default function LoginPage() {
 
             <div className="mt-8 pt-5 border-t border-line flex items-center justify-center gap-1.5 text-[11px] text-muted font-mono uppercase tracking-wider">
               <ShieldCheck className="w-3.5 h-3.5 text-sage" />
-              <span>Single-tenant safe demo environment</span>
+              <span>Single-tenant safe environment</span>
             </div>
           </div>
 

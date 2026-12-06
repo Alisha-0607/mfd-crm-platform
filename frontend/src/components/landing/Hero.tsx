@@ -115,13 +115,13 @@ export const Hero: React.FC = () => {
         {/* Subline */}
         <p className={styles.heroSubline}>
           An AI-native workspace for mutual fund distributors: reconciliation, client memory and a
-          WhatsApp assistant, run by AI agents.
+          chat assistant, run by AI agents.
         </p>
 
         {/* Actions */}
         <div className={styles.heroActions}>
           <Link href={DEMO_URL} className={styles.heroBtnPoppy}>
-            Try The Demo
+            Get started
           </Link>
           <a
             href="/login"

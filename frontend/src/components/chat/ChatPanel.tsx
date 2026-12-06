@@ -18,7 +18,8 @@ import {
   X,
   FileCheck,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, invalidateCache } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
 import { ChatHistoryMessage } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -36,11 +37,14 @@ export interface ConfirmationCardData {
 
 export interface JobProgressData {
   job_id: string;
-  status: "running" | "completed" | "failed";
+  status: "queued" | "running" | "done" | "completed" | "failed";
   progress: number;
   file_name?: string;
   message?: string;
   summary?: string;
+  rows_imported?: number;
+  rows_need_review?: number;
+  rows_duplicates?: number;
 }
 
 export interface ChatMessage {
@@ -104,6 +108,29 @@ function formatFieldValue(val: any): string {
   return String(val);
 }
 
+/**
+ * Formats a plain-language job result (rows imported, need review, duplicates) with no IDs or JSON.
+ */
+function formatJobPlainSummary(job: JobProgressData): string {
+  if (job.summary) {
+    return sanitizeDisplayText(job.summary);
+  }
+  const imp = job.rows_imported ?? 0;
+  const rev = job.rows_need_review ?? 0;
+  const dup = job.rows_duplicates ?? 0;
+  if (
+    job.rows_imported !== undefined ||
+    job.rows_need_review !== undefined ||
+    job.rows_duplicates !== undefined
+  ) {
+    return `${imp} ${imp === 1 ? "row imported" : "rows imported"}, ${rev} ${rev === 1 ? "needs review" : "need review"}, ${dup} ${dup === 1 ? "duplicate" : "duplicates"}.`;
+  }
+  if (job.message) {
+    return sanitizeDisplayText(job.message);
+  }
+  return "Processing completed.";
+}
+
 function formatTime(isoOrDate?: string | Date): string {
   const dt = isoOrDate ? new Date(isoOrDate) : new Date();
   if (Number.isNaN(dt.getTime())) return "";
@@ -165,9 +192,17 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadedFileId, setUploadedFileId] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [realtimeFailed, setRealtimeFailed] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUserId(session?.user?.id ?? null);
+    });
+  }, []);
 
   const buildWelcomeMessage = (): ChatMessage => {
     const welcomeTime = formatTime(new Date());
@@ -234,49 +269,109 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
-  // Poll for running background import jobs
-  useEffect(() => {
-    const runningJobs = messages.filter(
-      (m) => m.job && m.job.status === "running" && m.job.job_id
-    );
-    if (runningJobs.length === 0) return;
+  // Subscribe to caller's own jobs via Supabase Realtime; fall back to 2s polling if Realtime fails
+  const activeJobIdsKey = messages
+    .filter((m) => m.job && (m.job.status === "queued" || m.job.status === "running") && m.job.job_id)
+    .map((m) => m.job!.job_id)
+    .join(",");
 
-    const interval = setInterval(async () => {
-      for (const msg of runningJobs) {
-        if (!msg.job) continue;
+  useEffect(() => {
+    if (!activeJobIdsKey) return;
+    const activeIds = new Set(activeJobIdsKey.split(",").filter(Boolean));
+    if (activeIds.size === 0) return;
+
+    const applyJobUpdate = (row: any) => {
+      const rowId = String(row?.id || row?.job_id || "");
+      if (!rowId || !activeIds.has(rowId)) return;
+
+      const rawStatus = row.status || "running";
+      const nextStatus: JobProgressData["status"] =
+        rawStatus === "queued" || rawStatus === "running" || rawStatus === "done" || rawStatus === "failed"
+          ? rawStatus
+          : rawStatus === "completed"
+          ? "done"
+          : "running";
+      const nextProgress = Math.max(0, Math.min(100, Number(row.progress ?? 0)));
+      const imp = Number(row.rows_imported ?? 0);
+      const rev = Number(row.rows_need_review ?? 0);
+      const dup = Number(row.rows_duplicates ?? 0);
+      const plainSummary =
+        row.summary ||
+        (nextStatus === "done"
+          ? `${imp} ${imp === 1 ? "row imported" : "rows imported"}, ${rev} ${rev === 1 ? "needs review" : "need review"}, ${dup} ${dup === 1 ? "duplicate" : "duplicates"}.`
+          : undefined);
+
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.job && m.job.job_id === rowId
+            ? {
+                ...m,
+                job: {
+                  ...m.job,
+                  status: nextStatus,
+                  progress: nextProgress,
+                  message: sanitizeDisplayText(row.error_message || row.message || m.job.message || ""),
+                  summary: plainSummary ? sanitizeDisplayText(plainSummary) : m.job.summary,
+                  rows_imported: row.rows_imported !== undefined ? imp : m.job.rows_imported,
+                  rows_need_review: row.rows_need_review !== undefined ? rev : m.job.rows_need_review,
+                  rows_duplicates: row.rows_duplicates !== undefined ? dup : m.job.rows_duplicates,
+                },
+              }
+            : m
+        )
+      );
+    };
+
+    if (userId && !realtimeFailed) {
+      try {
+        const channel = supabase
+          .channel(`chat-jobs-${userId}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "jobs",
+              filter: `user_id=eq.${userId}`,
+            },
+            (payload: any) => {
+              if (payload?.new) applyJobUpdate(payload.new);
+            }
+          )
+          .subscribe((status: string) => {
+            if (
+              status === "CHANNEL_ERROR" ||
+              status === "TIMED_OUT" ||
+              status === "CLOSED"
+            ) {
+              setRealtimeFailed(true);
+            }
+          });
+
+        return () => {
+          supabase.removeChannel(channel);
+        };
+      } catch {
+        setRealtimeFailed(true);
+      }
+    }
+
+    const pollJobs = async () => {
+      for (const jobId of activeIds) {
         try {
-          const jobData = await api.get<JobProgressData>(
-            `/v1/chat/jobs/${msg.job.job_id}`
-          );
-          if (
-            jobData &&
-            (jobData.status !== "running" || jobData.progress !== msg.job.progress)
-          ) {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === msg.id
-                  ? {
-                      ...m,
-                      job: {
-                        ...m.job!,
-                        status: jobData.status,
-                        progress: jobData.progress,
-                        message: jobData.message,
-                        summary: jobData.summary,
-                      },
-                    }
-                  : m
-              )
-            );
-          }
+          invalidateCache(`/v1/jobs/${jobId}`);
+          const jobData = await api.get<any>(`/v1/jobs/${jobId}`);
+          if (jobData) applyJobUpdate(jobData);
         } catch {
           // Silent polling error
         }
       }
-    }, 2500);
+    };
 
+    pollJobs();
+    const interval = setInterval(pollJobs, 2000);
     return () => clearInterval(interval);
-  }, [messages]);
+  }, [activeJobIdsKey, userId, realtimeFailed]);
 
   // File selection & upload
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -636,13 +731,17 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                           {msg.job.file_name || "Feed Import"}
                         </span>
                       </div>
-                      {msg.job.status === "running" ? (
+                      {msg.job.status === "queued" ? (
+                        <Badge variant="cerulean" size="sm">
+                          Queued
+                        </Badge>
+                      ) : msg.job.status === "running" ? (
                         <Badge variant="cerulean" size="sm">
                           Processing
                         </Badge>
-                      ) : msg.job.status === "completed" ? (
+                      ) : msg.job.status === "done" || msg.job.status === "completed" ? (
                         <Badge variant="success" size="sm">
-                          Complete
+                          Done
                         </Badge>
                       ) : (
                         <Badge variant="danger" size="sm">
@@ -651,22 +750,43 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                       )}
                     </div>
 
-                    {msg.job.status === "running" ? (
+                    {msg.job.status === "queued" || msg.job.status === "running" ? (
                       <div className="space-y-1.5">
                         <div className="w-full bg-sand rounded-full h-2 overflow-hidden">
                           <div
-                            className="bg-teal h-full transition-all duration-500 rounded-full animate-pulse"
-                            style={{ width: `${msg.job.progress}%` }}
+                            className="bg-teal h-full transition-all duration-500 rounded-full"
+                            style={{ width: `${Math.max(5, Math.min(100, msg.job.progress))}%` }}
                           />
                         </div>
-                        <p className="text-[11px] text-muted flex items-center gap-1.5">
-                          <Loader2 className="w-3 h-3 animate-spin text-teal" />
-                          {msg.job.message || "Auditing transactions in background..."}
-                        </p>
+                        <div className="flex items-center justify-between text-[11px] text-muted">
+                          <span className="flex items-center gap-1.5">
+                            <Loader2 className="w-3 h-3 animate-spin text-teal" />
+                            {sanitizeDisplayText(
+                              msg.job.message ||
+                                (msg.job.status === "queued"
+                                  ? "Queued for processing..."
+                                  : "Processing in background...")
+                            )}
+                          </span>
+                          <span className="font-mono tabular-nums">
+                            {Math.max(0, Math.min(100, msg.job.progress))}%
+                          </span>
+                        </div>
+                      </div>
+                    ) : msg.job.status === "done" || msg.job.status === "completed" ? (
+                      <div className="space-y-2">
+                        <div className="w-full bg-sand rounded-full h-2 overflow-hidden">
+                          <div className="bg-sage h-full rounded-full w-full" />
+                        </div>
+                        <div className="p-2.5 bg-sand/30 rounded-[10px] text-xs font-body text-ink">
+                          {formatJobPlainSummary(msg.job)}
+                        </div>
                       </div>
                     ) : (
-                      <div className="p-2.5 bg-sand/30 rounded-[10px] text-xs font-body text-ink">
-                        {msg.job.summary || "Import completed successfully."}
+                      <div className="p-2.5 bg-pink-pale/40 rounded-[10px] text-xs font-body text-wine">
+                        {sanitizeDisplayText(
+                          msg.job.message || "Processing failed. Please check the file and try again."
+                        )}
                       </div>
                     )}
                   </div>

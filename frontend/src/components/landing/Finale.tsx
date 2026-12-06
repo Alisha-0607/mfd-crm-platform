@@ -79,7 +79,7 @@ export const Finale: React.FC = () => {
 
       {/* Poppy pill TRY THE DEMO */}
       <Link href={DEMO_URL} className={styles.heroBtnPoppy}>
-        Try The Demo
+        Get started
       </Link>
     </section>
   );

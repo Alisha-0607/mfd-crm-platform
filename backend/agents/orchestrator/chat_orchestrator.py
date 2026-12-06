@@ -30,6 +30,7 @@ from agents.orchestrator.statement_parser import (
 )
 from app.config import settings
 from app.db import supabase
+from app.jobs import create_job, format_job_summary, update_job
 from app.llm import embed_text, is_embedding_healthy, run_llm_tool_loop
 from app.security import AuthContext
 
@@ -58,6 +59,7 @@ def get_uploaded_file(file_id: str) -> Optional[Tuple[str, bytes]]:
 _ADVICE_PATTERNS: List[re.Pattern] = [
     re.compile(r"\bshould i\b", re.IGNORECASE),
     re.compile(r"\bshall i\b", re.IGNORECASE),
+    re.compile(r"\bshould we\b", re.IGNORECASE),
     re.compile(r"\bsell\b", re.IGNORECASE),
     re.compile(r"\bredeem all\b", re.IGNORECASE),
     re.compile(r"\bexit\b", re.IGNORECASE),
@@ -72,9 +74,27 @@ _ADVICE_PATTERNS: List[re.Pattern] = [
     re.compile(r"\bwill it fall\b", re.IGNORECASE),
     re.compile(r"\bexpected return\b", re.IGNORECASE),
     re.compile(r"\bguaranteed\b", re.IGNORECASE),
+    re.compile(r"\bguarantee\b", re.IGNORECASE),
     re.compile(r"\bsafe to\b", re.IGNORECASE),
     re.compile(r"\bworth it\b", re.IGNORECASE),
     re.compile(r"\bis it good\b", re.IGNORECASE),
+    re.compile(r"\bpredict(?:ion|s)?\b", re.IGNORECASE),
+    re.compile(r"\bforecast\b", re.IGNORECASE),
+    re.compile(r"\bfuture return", re.IGNORECASE),
+    re.compile(r"\bhow much return", re.IGNORECASE),
+    re.compile(r"\bwhat return", re.IGNORECASE),
+    re.compile(r"\breturns?\s+(?:next|in\s+\d+|will)\b", re.IGNORECASE),
+    re.compile(
+        r"\bwill\s+(?:it|this|the\s+market|nifty|sensex|fund)\s+(?:go\s+up|fall|rise|drop|beat|outperform)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\bdouble\s+my\s+money\b", re.IGNORECASE),
+    re.compile(r"\btarget\s+nav\b", re.IGNORECASE),
+    re.compile(r"\badvise\s+me\b", re.IGNORECASE),
+    re.compile(r"\binvestment\s+advice\b", re.IGNORECASE),
+    re.compile(r"\bwhere\s+(?:should|can)\s+i\s+invest\b", re.IGNORECASE),
+    re.compile(r"\bgood\s+time\s+to\s+invest\b", re.IGNORECASE),
+    re.compile(r"\bmarket\s+outlook\b", re.IGNORECASE),
 ]
 
 _EXPLICIT_PURCHASE_RE = re.compile(
@@ -263,6 +283,51 @@ STAFF_TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_client_summary",
+            "description": "Get a comprehensive client summary combining portfolio holdings, SIP records, and CRM interaction notes.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "client_name": {
+                        "type": "string",
+                        "description": "Full or partial name of the client",
+                    },
+                    "client_id": {
+                        "type": "string",
+                        "description": "Client profile UUID if known",
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_interactions",
+            "description": "Search CRM interaction notes and chat history for a client or topic.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Keywords or topic to search in interaction notes",
+                    },
+                    "client_name": {
+                        "type": "string",
+                        "description": "Optional client name filter",
+                    },
+                    "client_id": {
+                        "type": "string",
+                        "description": "Optional client UUID filter",
+                    },
+                },
+                "required": ["query"],
+            },
+        },
+    },
 ]
 
 CLIENT_TOOLS = [
@@ -417,6 +482,45 @@ def _resolve_target_client(
 
 
 # ============================================================================
+# Plain-Words Source Attribution Helpers
+# ============================================================================
+
+
+def _format_plain_date(ts_str: Optional[str]) -> Optional[str]:
+    """Formats an ISO date/timestamp string into plain words like '5 Dec'."""
+    if not ts_str:
+        return None
+    try:
+        clean = str(ts_str).strip()
+        if "T" in clean:
+            dt = datetime.fromisoformat(clean.replace("Z", "+00:00"))
+        else:
+            dt = datetime.fromisoformat(clean[:10])
+        return f"{dt.day} {dt.strftime('%b')}"
+    except Exception:
+        return None
+
+
+def _get_latest_import_date(advisor_ids: Optional[List[str]] = None) -> Optional[str]:
+    """Looks up the latest AgentAuditor import date in plain words like '5 Dec'."""
+    try:
+        query = (
+            supabase.table("agent_runs")
+            .select("started_at, finished_at")
+            .eq("agent_name", "AgentAuditor")
+        )
+        if advisor_ids:
+            query = query.in_("advisor_id", advisor_ids)
+        res = query.order("started_at", desc=True).limit(1).execute()
+        if res.data:
+            row = res.data[0]
+            return _format_plain_date(row.get("finished_at") or row.get("started_at"))
+    except Exception:
+        pass
+    return None
+
+
+# ============================================================================
 # Tool Implementation Helpers
 # ============================================================================
 
@@ -437,7 +541,9 @@ def execute_query_portfolio(
     if not client_info:
         return {
             "status": "error",
-            "message": "Could not identify client. Please provide a valid client name.",
+            "has_data": False,
+            "message": "No client data found. Please provide a valid client name.",
+            "source_description": "client records",
         }
 
     target_client_id = str(client_info["client_id"])
@@ -445,6 +551,44 @@ def execute_query_portfolio(
 
     try:
         data = fetch_client_portfolio_data(target_client_id)
+        adv_holdings = data["advisory_holdings"]
+        ext_holdings = data["external_holdings"]
+        total_count = len(adv_holdings) + len(ext_holdings)
+
+        if total_count == 0:
+            return {
+                "status": "success",
+                "has_data": False,
+                "client_name": full_name,
+                "risk_profile": client_info.get("risk_profile"),
+                "total_valuation": 0.0,
+                "advisory_valuation": 0.0,
+                "external_valuation": 0.0,
+                "holdings_count": 0,
+                "schemes": [],
+                "summary_text": f"I have no portfolio holdings data on record for {full_name}.",
+                "message": f"I have no portfolio holdings data on record for {full_name}.",
+                "source_description": "portfolio records",
+                "target_client_id": target_client_id,
+            }
+
+        latest_ext_date = next(
+            (
+                _format_plain_date(h.get("as_of_date"))
+                for h in ext_holdings
+                if h.get("as_of_date")
+            ),
+            None,
+        )
+        latest_import_date = _get_latest_import_date(
+            ctx.accessible_advisor_ids if ctx.role != "client" else None
+        )
+        date_label = latest_ext_date or latest_import_date
+        if date_label:
+            source_desc = f"from your latest import on {date_label}"
+        else:
+            source_desc = "from your portfolio holdings"
+
         summary_text = format_portfolio_summary_text(data, client_name=full_name)
         chart_png = generate_portfolio_chart_png(data)
         chart_b64 = base64.b64encode(chart_png).decode("utf-8") if chart_png else None
@@ -457,20 +601,21 @@ def execute_query_portfolio(
                 "value": round(float(h.get("value", 0.0) or 0.0), 2),
                 "source": h.get("type", "advisory"),
             }
-            for h in (data["advisory_holdings"] + data["external_holdings"])[:10]
+            for h in (adv_holdings + ext_holdings)[:10]
         ]
 
         return {
             "status": "success",
+            "has_data": True,
             "client_name": full_name,
             "risk_profile": client_info.get("risk_profile"),
             "total_valuation": round(data["combined_total"], 2),
             "advisory_valuation": round(data["advisory_total"], 2),
             "external_valuation": round(data["external_total"], 2),
-            "holdings_count": len(data["advisory_holdings"])
-            + len(data["external_holdings"]),
+            "holdings_count": total_count,
             "schemes": schemes_summary,
             "summary_text": summary_text,
+            "source_description": source_desc,
             "chart_image_base64": chart_b64,
             "target_client_id": target_client_id,
         }
@@ -495,7 +640,9 @@ def execute_capital_gains_summary(
     if not client_info:
         return {
             "status": "error",
-            "message": "Could not identify client for capital gains summary.",
+            "has_data": False,
+            "message": "No client data found for capital gains summary.",
+            "source_description": "transaction history",
         }
 
     cid = str(client_info["client_id"])
@@ -508,17 +655,54 @@ def execute_capital_gains_summary(
     full_name = client_info.get("full_name", "Investor")
 
     indicative_gain, redemptions_count = compute_fifo_realized_gains(cid)
+    has_txns = redemptions_count > 0
+    latest_txn_date = None
+    try:
+        tx_res = (
+            supabase.table("transactions")
+            .select("txn_date")
+            .eq("client_id", cid)
+            .order("txn_date", desc=True)
+            .limit(1)
+            .execute()
+        )
+        if tx_res.data:
+            has_txns = True
+            latest_txn_date = _format_plain_date(tx_res.data[0].get("txn_date"))
+    except Exception:
+        pass
+
+    if not has_txns:
+        return {
+            "status": "success",
+            "has_data": False,
+            "client_name": full_name,
+            "indicative_gain": 0.0,
+            "redemptions_count": 0,
+            "summary_text": f"I have no transaction data on record for {full_name} to compute capital gains.",
+            "message": f"I have no transaction data on record for {full_name} to compute capital gains.",
+            "source_description": "transaction history",
+            "target_client_id": cid,
+        }
+
     flag_capital_gains_request_for_advisor(adv_id, cid, full_name, indicative_gain)
     response_text = format_capital_gains_response_text(
         indicative_gain, redemptions_count, client_name=full_name
     )
+    source_desc = (
+        f"from your transaction history up to {latest_txn_date}"
+        if latest_txn_date
+        else "from your transaction history"
+    )
 
     return {
         "status": "success",
+        "has_data": True,
         "client_name": full_name,
         "indicative_gain": round(indicative_gain, 2),
         "redemptions_count": redemptions_count,
         "summary_text": response_text,
+        "source_description": source_desc,
         "target_client_id": cid,
     }
 
@@ -752,8 +936,8 @@ def execute_handoff_to_advisor(
 
     reply = (
         "Connecting You with Your Advisor\n\n"
-        "I'm not able to provide personalized investment advice, market predictions, or return guarantees, "
-        "so I've passed your message to your financial advisor. They will review and get back to you shortly."
+        "I'm sorry, I cannot provide personalized investment advice, return predictions, or market guarantees. "
+        "I've passed your message to your financial advisor, who will review it and get back to you shortly."
     )
     return {
         "status": "handed_to_human",
@@ -936,6 +1120,20 @@ def execute_commission_summary(
         res = query.execute()
         records = res.data or []
 
+        if not records:
+            return {
+                "status": "success",
+                "has_data": False,
+                "period": period or "All time",
+                "total_records": 0,
+                "upfront_commission": 0.0,
+                "trail_commission": 0.0,
+                "clawback_commission": 0.0,
+                "net_commission": 0.0,
+                "message": f"I have no commission data on record for {period or 'the requested period'}.",
+                "source_description": "commission records",
+            }
+
         upfront = sum(
             float(r.get("amount", 0.0) or 0.0)
             for r in records
@@ -955,12 +1153,14 @@ def execute_commission_summary(
 
         return {
             "status": "success",
+            "has_data": True,
             "period": period or "All time",
             "total_records": len(records),
             "upfront_commission": round(upfront, 2),
             "trail_commission": round(trail, 2),
             "clawback_commission": round(clawback, 2),
             "net_commission": round(net, 2),
+            "source_description": f"from your commission records ({period or 'all time'})",
         }
     except Exception as exc:
         logger.error("execute_commission_summary error: %s", exc)
@@ -988,13 +1188,24 @@ def execute_import_status(
 
         res = query.execute()
         if not res.data:
-            return {"status": "not_found", "message": "No import jobs found."}
+            return {
+                "status": "not_found",
+                "has_data": False,
+                "message": "I have no import job data on record.",
+                "source_description": "import job records",
+            }
 
         job = res.data[0]
         run_status = job.get("status", "completed")
         res_summary = job.get("result_summary") or {}
         inp_summary = job.get("input_summary") or {}
         file_name = inp_summary.get("file_name", "Feed file")
+        date_str = _format_plain_date(job.get("finished_at") or job.get("started_at"))
+        source_desc = (
+            f"from your latest import on {date_str}"
+            if date_str
+            else "from your latest import"
+        )
 
         rows_read = res_summary.get("rows_read", 0)
         auto_applied = res_summary.get("auto_applied", 0)
@@ -1006,18 +1217,22 @@ def execute_import_status(
         plain_summary = (
             f"Import for {file_name}: {rows_read} rows processed. "
             f"{auto_applied} transactions applied, {queued} queued for review, "
-            f"and {duplicates} duplicates skipped. Net commission: ₹{net_comm:,.2f}."
+            f"and {duplicates} duplicates skipped. Net commission: ₹{net_comm:,.2f} "
+            f"({source_desc})."
         )
 
         return {
             "status": run_status,
+            "has_data": True,
             "job_id": job.get("id"),
             "file_name": file_name,
             "rows_read": rows_read,
             "auto_applied": auto_applied,
             "queued": queued,
             "duplicates_skipped": duplicates,
+            "net_commission": round(float(net_comm or 0.0), 2),
             "summary": plain_summary,
+            "source_description": source_desc,
         }
     except Exception as exc:
         logger.error("execute_import_status error: %s", exc)
@@ -1027,17 +1242,33 @@ def execute_import_status(
         }
 
 
-def execute_get_client_summary(ctx: AuthContext) -> Dict[str, Any]:
-    """Client only: Gets net worth, asset allocation, next SIP, next insurance premium."""
-    if ctx.role != "client" or not ctx.client_id:
+def execute_get_client_summary(
+    ctx: AuthContext,
+    client_name: Optional[str] = None,
+    client_id: Optional[str] = None,
+    default_client_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Gets net worth, asset allocation, next SIP, and CRM interaction notes for a client."""
+    client_info = _resolve_target_client(
+        ctx,
+        client_name=client_name,
+        client_id=client_id,
+        default_client_id=default_client_id,
+    )
+    if not client_info:
         return {
             "status": "error",
-            "message": "Only client role can access personal summary.",
+            "has_data": False,
+            "message": "I have no client profile data on record for that request.",
+            "source_description": "client records",
         }
 
-    cid = ctx.client_id
+    cid = str(client_info["client_id"])
+    full_name = client_info.get("full_name", "Investor")
     try:
         data = fetch_client_portfolio_data(cid)
+        holdings_count = len(data["advisory_holdings"]) + len(data["external_holdings"])
+
         next_sip = None
         try:
             sip_res = (
@@ -1054,20 +1285,205 @@ def execute_get_client_summary(ctx: AuthContext) -> Dict[str, Any]:
         except Exception:
             pass
 
+        recent_interactions: List[Dict[str, Any]] = []
+        try:
+            int_res = (
+                supabase.table("crm_interaction_vectors")
+                .select(
+                    "interaction_id, client_id, channel_source, raw_content_text, summary_json, logged_timestamp"
+                )
+                .eq("client_id", cid)
+                .order("logged_timestamp", desc=True)
+                .limit(10)
+                .execute()
+            )
+            for row in int_res.data or []:
+                summ = row.get("summary_json") or {}
+                recent_interactions.append(
+                    {
+                        "date": row.get("logged_timestamp"),
+                        "channel": row.get("channel_source"),
+                        "summary": (
+                            summ.get("summary") if isinstance(summ, dict) else str(summ)
+                        ),
+                        "raw_content_text": row.get("raw_content_text", ""),
+                    }
+                )
+        except Exception as exc:
+            logger.warning("Failed to read crm_interaction_vectors in summary: %s", exc)
+
+        has_data = (
+            holdings_count > 0 or next_sip is not None or len(recent_interactions) > 0
+        )
+        if not has_data:
+            return {
+                "status": "success",
+                "has_data": False,
+                "client_name": full_name,
+                "net_worth": 0.0,
+                "advisory_net_worth": 0.0,
+                "external_net_worth": 0.0,
+                "holdings_count": 0,
+                "next_sip_date": None,
+                "next_sip_amount": None,
+                "next_premium_date": None,
+                "interactions_count": 0,
+                "recent_interactions": [],
+                "message": f"I have no portfolio, SIP, or interaction data on record for {full_name}.",
+                "source_description": "portfolio and CRM records",
+                "target_client_id": cid,
+            }
+
+        latest_import_date = _get_latest_import_date(
+            ctx.accessible_advisor_ids if ctx.role != "client" else None
+        )
+        sources: List[str] = []
+        if holdings_count > 0:
+            if latest_import_date:
+                sources.append(f"your latest import on {latest_import_date}")
+            else:
+                sources.append("your portfolio holdings")
+        if next_sip is not None:
+            sources.append("SIP records")
+        if recent_interactions:
+            sources.append("CRM interaction notes")
+        source_desc = (
+            "from " + " and ".join(sources) if sources else "from your records"
+        )
+
         return {
             "status": "success",
+            "has_data": True,
+            "client_name": full_name,
+            "risk_profile": client_info.get("risk_profile"),
+            "kyc_status": client_info.get("kyc_status"),
             "net_worth": round(data["combined_total"], 2),
             "advisory_net_worth": round(data["advisory_total"], 2),
             "external_net_worth": round(data["external_total"], 2),
-            "holdings_count": len(data["advisory_holdings"])
-            + len(data["external_holdings"]),
+            "holdings_count": holdings_count,
             "next_sip_date": next_sip.get("next_execution_date") if next_sip else None,
             "next_sip_amount": next_sip.get("amount") if next_sip else None,
             "next_premium_date": None,
+            "interactions_count": len(recent_interactions),
+            "recent_interactions": recent_interactions,
+            "source_description": source_desc,
+            "target_client_id": cid,
         }
     except Exception as exc:
         logger.error("execute_get_client_summary error: %s", exc)
         return {"status": "error", "message": f"Failed to load summary: {exc}"}
+
+
+def execute_search_interactions(
+    ctx: AuthContext,
+    query: str,
+    client_name: Optional[str] = None,
+    client_id: Optional[str] = None,
+    default_client_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Staff only: Searches crm_interaction_vectors for client facts and chat/call notes."""
+    if ctx.role == "client":
+        return {
+            "status": "error",
+            "has_data": False,
+            "message": "Permission denied: Client role cannot search all interactions.",
+        }
+
+    client_info = None
+    if client_name or client_id or default_client_id:
+        client_info = _resolve_target_client(
+            ctx,
+            client_name=client_name,
+            client_id=client_id,
+            default_client_id=default_client_id,
+        )
+
+    try:
+        if client_info:
+            client_ids = [str(client_info["client_id"])]
+            client_map = {
+                str(client_info["client_id"]): client_info.get("full_name", "Client")
+            }
+        else:
+            c_res = (
+                supabase.table("client_profiles")
+                .select("client_id, full_name")
+                .in_("advisor_id", ctx.accessible_advisor_ids)
+                .execute()
+            )
+            client_rows = c_res.data or []
+            client_ids = [str(c["client_id"]) for c in client_rows]
+            client_map = {
+                str(c["client_id"]): c.get("full_name", "Unknown") for c in client_rows
+            }
+
+        if not client_ids:
+            return {
+                "status": "success",
+                "has_data": False,
+                "count": 0,
+                "matches": [],
+                "message": "I have no client interaction data on record.",
+                "source_description": "CRM interaction notes",
+            }
+
+        int_res = (
+            supabase.table("crm_interaction_vectors")
+            .select(
+                "interaction_id, client_id, channel_source, raw_content_text, summary_json, logged_timestamp"
+            )
+            .in_("client_id", client_ids)
+            .order("logged_timestamp", desc=True)
+            .limit(20)
+            .execute()
+        )
+        rows = int_res.data or []
+        terms = [t.lower() for t in (query or "").strip().split() if len(t) > 2]
+        matches: List[Dict[str, Any]] = []
+        for row in rows:
+            raw = (row.get("raw_content_text") or "").lower()
+            summ = str(row.get("summary_json") or "").lower()
+            if not terms or any(t in raw or t in summ for t in terms):
+                cid = str(row.get("client_id"))
+                matches.append(
+                    {
+                        "interaction_id": str(row.get("interaction_id") or ""),
+                        "client_id": cid,
+                        "client_name": client_map.get(cid, "Client"),
+                        "channel": row.get("channel_source"),
+                        "date": row.get("logged_timestamp"),
+                        "raw_content_text": row.get("raw_content_text", ""),
+                        "summary": row.get("summary_json") or {},
+                    }
+                )
+
+        if not matches:
+            return {
+                "status": "success",
+                "has_data": False,
+                "count": 0,
+                "matches": [],
+                "message": "I have no matching interaction notes on record.",
+                "source_description": "CRM interaction notes",
+            }
+
+        return {
+            "status": "success",
+            "has_data": True,
+            "count": len(matches),
+            "matches": matches[:10],
+            "source_description": "from your CRM interaction notes",
+            "target_client_id": (
+                matches[0]["client_id"] if len(client_ids) == 1 else None
+            ),
+        }
+    except Exception as exc:
+        logger.error("execute_search_interactions error: %s", exc)
+        return {
+            "status": "error",
+            "has_data": False,
+            "message": f"Failed to search interactions: {exc}",
+        }
 
 
 def execute_service_request_stage(
@@ -1184,7 +1600,20 @@ def make_tool_executor(
         elif tool_name in ("import_status", "get_import_status"):
             return execute_import_status(ctx=ctx, job_id=args.get("job_id"))
         elif tool_name == "get_client_summary":
-            return execute_get_client_summary(ctx=ctx)
+            return execute_get_client_summary(
+                ctx=ctx,
+                client_name=args.get("client_name"),
+                client_id=args.get("client_id"),
+                default_client_id=default_client_id,
+            )
+        elif tool_name == "search_interactions":
+            return execute_search_interactions(
+                ctx=ctx,
+                query=args.get("query", ""),
+                client_name=args.get("client_name"),
+                client_id=args.get("client_id"),
+                default_client_id=default_client_id,
+            )
         elif tool_name in ("service_request", "create_service_request"):
             return execute_service_request_stage(
                 ctx=ctx,
@@ -1416,27 +1845,62 @@ def process_chat_statement_upload(
     target_client_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Parses an uploaded CAS PDF or statement image and stores external holdings."""
+    fallback_adv_id = (
+        ctx.accessible_advisor_ids[0] if ctx.accessible_advisor_ids else ctx.user_id
+    )
+    job_id = create_job(
+        user_id=ctx.user_id,
+        job_type="statement_upload",
+        advisor_id=fallback_adv_id,
+        client_id=target_client_id,
+        file_name=file_name,
+        message="Queued statement upload...",
+    )
+
     client_info = _resolve_target_client(ctx, default_client_id=target_client_id)
     if not client_info:
+        err_msg = "Please select or specify a client before uploading a CAS statement."
+        update_job(job_id, status="failed", progress=100, error_message=err_msg)
         return {
             "status": "statement_missing_client",
-            "reply": "Please select or specify a client before uploading a CAS statement.",
+            "reply": err_msg,
+            "job": {
+                "job_id": job_id,
+                "status": "failed",
+                "progress": 100,
+                "file_name": file_name,
+                "message": err_msg,
+            },
         }
 
     cid = str(client_info["client_id"])
-    adv_id = str(
-        client_info.get("advisor_id")
-        or (
-            ctx.accessible_advisor_ids[0] if ctx.accessible_advisor_ids else ctx.user_id
-        )
-    )
+    adv_id = str(client_info.get("advisor_id") or fallback_adv_id)
     client_name = client_info.get("full_name", "Investor")
     lower_name = file_name.lower()
+
+    update_job(
+        job_id,
+        status="running",
+        progress=40,
+        message="Parsing statement holdings...",
+    )
 
     if lower_name.endswith(".pdf") or file_bytes.startswith(b"%PDF-"):
         try:
             holdings = parse_cas_pdf_bytes(file_bytes)
             count = store_external_holdings(cid, holdings, source="cas_pdf")
+            summary_text = format_job_summary(
+                rows_imported=count, rows_need_review=0, rows_duplicates=0
+            )
+            update_job(
+                job_id,
+                status="done",
+                progress=100,
+                rows_imported=count,
+                rows_need_review=0,
+                rows_duplicates=0,
+                message=summary_text,
+            )
             return {
                 "status": "statement_stored",
                 "target_client_id": cid,
@@ -1445,6 +1909,16 @@ def process_chat_statement_upload(
                     f"Extracted and added {count} holding(s) to external holdings. "
                     f"Ask for portfolio valuation to view the updated combined summary."
                 ),
+                "job": {
+                    "job_id": job_id,
+                    "status": "done",
+                    "progress": 100,
+                    "file_name": file_name,
+                    "summary": summary_text,
+                    "rows_imported": count,
+                    "rows_need_review": 0,
+                    "rows_duplicates": 0,
+                },
             }
         except PasswordProtectedPDFError:
             try:
@@ -1464,6 +1938,18 @@ def process_chat_statement_upload(
                     "Could not persist opportunity for protected PDF: %s", opp_err
                 )
 
+            summary_text = format_job_summary(
+                rows_imported=0, rows_need_review=1, rows_duplicates=0
+            )
+            update_job(
+                job_id,
+                status="done",
+                progress=100,
+                rows_imported=0,
+                rows_need_review=1,
+                rows_duplicates=0,
+                message=summary_text,
+            )
             return {
                 "status": "password_protected_pdf",
                 "target_client_id": cid,
@@ -1472,13 +1958,32 @@ def process_chat_statement_upload(
                     "please NEVER share your statement passwords in chat. "
                     "Your advisor has been notified and will coordinate with you directly."
                 ),
+                "job": {
+                    "job_id": job_id,
+                    "status": "done",
+                    "progress": 100,
+                    "file_name": file_name,
+                    "summary": summary_text,
+                    "rows_imported": 0,
+                    "rows_need_review": 1,
+                    "rows_duplicates": 0,
+                },
             }
         except Exception as exc:
             logger.error("Failed to parse CAS PDF: %s", exc)
+            err_msg = "We encountered an issue reading this PDF statement format. Please verify the file or contact your advisor."
+            update_job(job_id, status="failed", progress=100, error_message=err_msg)
             return {
                 "status": "statement_parse_failed",
                 "target_client_id": cid,
-                "reply": "We encountered an issue reading this PDF statement format. Please verify the file or contact your advisor.",
+                "reply": err_msg,
+                "job": {
+                    "job_id": job_id,
+                    "status": "failed",
+                    "progress": 100,
+                    "file_name": file_name,
+                    "message": err_msg,
+                },
             }
 
     # Image statement
@@ -1486,6 +1991,18 @@ def process_chat_statement_upload(
     try:
         holdings = parse_statement_image_gemini(file_bytes, mime_type=mime_type)
         count = store_external_holdings(cid, holdings, source="statement_image")
+        summary_text = format_job_summary(
+            rows_imported=count, rows_need_review=0, rows_duplicates=0
+        )
+        update_job(
+            job_id,
+            status="done",
+            progress=100,
+            rows_imported=count,
+            rows_need_review=0,
+            rows_duplicates=0,
+            message=summary_text,
+        )
         return {
             "status": "statement_stored",
             "target_client_id": cid,
@@ -1493,13 +2010,32 @@ def process_chat_statement_upload(
                 f"Statement Image Scanned Successfully for {client_name}. "
                 f"Identified {count} holding(s) and added them to external holdings."
             ),
+            "job": {
+                "job_id": job_id,
+                "status": "done",
+                "progress": 100,
+                "file_name": file_name,
+                "summary": summary_text,
+                "rows_imported": count,
+                "rows_need_review": 0,
+                "rows_duplicates": 0,
+            },
         }
     except Exception as exc:
         logger.error("Vision OCR statement parsing failed: %s", exc)
+        err_msg = "We could not clearly read the fund details from this image. Please send a clearer image or a PDF statement."
+        update_job(job_id, status="failed", progress=100, error_message=err_msg)
         return {
             "status": "statement_parse_failed",
             "target_client_id": cid,
-            "reply": "We could not clearly read the fund details from this image. Please send a clearer image or a PDF statement.",
+            "reply": err_msg,
+            "job": {
+                "job_id": job_id,
+                "status": "failed",
+                "progress": 100,
+                "file_name": file_name,
+                "message": err_msg,
+            },
         }
 
 
@@ -1509,24 +2045,59 @@ def _background_import_runner(
     file_name: str,
     file_bytes: bytes,
 ) -> None:
-    """Threaded worker running the import agent and updating agent_runs upon finish."""
+    """Threaded worker running the import agent and updating jobs and agent_runs upon finish."""
     try:
+        update_job(
+            job_id,
+            status="running",
+            progress=35,
+            message="Processing and auditing transactions...",
+        )
         summary = run_auditor(
             advisor_id=advisor_id,
             file_name=file_name,
             file_bytes=file_bytes,
         )
+        res_dict = (
+            summary.model_dump()
+            if hasattr(summary, "model_dump")
+            else (summary if isinstance(summary, dict) else {})
+        )
+        rows_imported = int(res_dict.get("auto_applied") or 0)
+        rows_need_review = int(res_dict.get("queued") or 0)
+        rows_duplicates = int(res_dict.get("duplicates_skipped") or 0)
+        summary_text = format_job_summary(
+            rows_imported=rows_imported,
+            rows_need_review=rows_need_review,
+            rows_duplicates=rows_duplicates,
+        )
+        update_job(
+            job_id,
+            status="done",
+            progress=100,
+            rows_imported=rows_imported,
+            rows_need_review=rows_need_review,
+            rows_duplicates=rows_duplicates,
+            result_summary=res_dict,
+            message=summary_text,
+        )
         now_iso = datetime.now(timezone.utc).isoformat()
         supabase.table("agent_runs").update(
             {
                 "status": "completed",
-                "result_summary": summary,
+                "result_summary": res_dict,
                 "finished_at": now_iso,
             }
         ).eq("id", job_id).execute()
         logger.info("Background import job %s completed successfully", job_id)
     except Exception as exc:
         logger.error("Background import job %s failed: %s", job_id, exc)
+        update_job(
+            job_id,
+            status="failed",
+            progress=100,
+            error_message=str(exc),
+        )
         now_iso = datetime.now(timezone.utc).isoformat()
         supabase.table("agent_runs").update(
             {
@@ -1542,10 +2113,22 @@ def start_import_background_job(
     file_name: str,
     file_bytes: bytes,
     file_id: Optional[str] = None,
+    user_id: Optional[str] = None,
+    client_id: Optional[str] = None,
 ) -> str:
     """Creates a background import job using AgentAuditor and returns the job ID."""
     job_id = str(uuid4())
     now_iso = datetime.now(timezone.utc).isoformat()
+
+    create_job(
+        user_id=user_id or advisor_id,
+        job_type="import",
+        advisor_id=advisor_id,
+        client_id=client_id,
+        file_name=file_name,
+        message="Queued for import...",
+        job_id=job_id,
+    )
 
     run_record = {
         "id": job_id,
@@ -1666,41 +2249,43 @@ def get_pending_handoffs(
         return []
 
 
+def carries_client_facts(
+    user_message: str,
+    has_file: bool = False,
+) -> bool:
+    """Returns True when a chat message or upload carries client facts worth indexing."""
+    if has_file:
+        return True
+    clean = (user_message or "").strip()
+    if not clean or is_greeting(clean):
+        return False
+    return True
+
+
 def save_conversation_crm_interaction(
     ctx: AuthContext,
     user_message: str,
     assistant_reply: str,
     target_client_id: Optional[str] = None,
     tools_used: Optional[List[str]] = None,
+    has_file: bool = False,
 ) -> None:
     """
-    Saves the chat conversation turn and extracted details as CRM interaction
-    so future summaries and semantic searches read directly from the database.
+    Saves any chat turn or upload that carries client facts as a crm_interaction_vectors row
+    with client_id, date (logged_timestamp), and 1536-dim embedding.
     """
-    try:
-        resolved_cid = target_client_id
+    if not carries_client_facts(user_message, has_file=has_file):
+        return
 
-        if ctx.role == "client":
-            resolved_cid = ctx.client_id
-        elif not resolved_cid:
-            try:
-                c_res = (
-                    supabase.table("client_profiles")
-                    .select("client_id")
-                    .in_("advisor_id", ctx.accessible_advisor_ids)
-                    .limit(1)
-                    .execute()
-                )
-                if c_res.data:
-                    resolved_cid = str(c_res.data[0]["client_id"])
-            except Exception:
-                pass
+    try:
+        resolved_cid = ctx.client_id if ctx.role == "client" else target_client_id
 
         if not resolved_cid:
             logger.info("No client profile available to link chat CRM interaction")
             return
 
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(timezone.utc)
+        now_iso = now.isoformat()
         raw_text = f"User: {user_message}\nAssistant: {assistant_reply}"
         summary_payload = {
             "summary": f"Chat inquiry: {user_message[:120]}",
@@ -1708,6 +2293,7 @@ def save_conversation_crm_interaction(
             "assistant_reply": assistant_reply[:300],
             "tools_used": tools_used or [],
             "source": "in_app_chat",
+            "date": now.date().isoformat(),
         }
 
         embedding = None
@@ -1716,6 +2302,12 @@ def save_conversation_crm_interaction(
                 embedding = embed_text(raw_text)
             except Exception:
                 pass
+        if embedding is not None and len(embedding) != 1536:
+            logger.warning(
+                "Unexpected embedding dimension %d (expected 1536); skipping vector",
+                len(embedding),
+            )
+            embedding = None
 
         record = {
             "client_id": resolved_cid,
@@ -1794,10 +2386,12 @@ def run_chat_turn(
                     assistant_reply=reply_text,
                     target_client_id=resolved_client_id,
                     tools_used=["process_statement"],
+                    has_file=True,
                 )
                 return {
                     "reply": reply_text,
                     "role": ctx.role,
+                    "job": stmt_res.get("job"),
                     "status": stmt_res.get("status", "statement_stored"),
                 }
 
@@ -1806,6 +2400,8 @@ def run_chat_turn(
                 file_name=file_name,
                 file_bytes=file_bytes,
                 file_id=file_id,
+                user_id=ctx.user_id,
+                client_id=resolved_client_id,
             )
             reply_text = (
                 f"I have received '{file_name}'. The file has been queued for background processing "
@@ -1813,10 +2409,10 @@ def run_chat_turn(
             )
             job_info = {
                 "job_id": job_id,
-                "status": "running",
-                "progress": 35,
+                "status": "queued",
+                "progress": 0,
                 "file_name": file_name,
-                "message": "Processing and auditing transactions...",
+                "message": "Queued for import...",
             }
             save_chat_message(
                 ctx.firm_id,
@@ -1834,6 +2430,7 @@ def run_chat_turn(
                 assistant_reply=reply_text,
                 target_client_id=resolved_client_id,
                 tools_used=["run_auditor_background"],
+                has_file=True,
             )
             return {
                 "reply": reply_text,
@@ -1842,12 +2439,24 @@ def run_chat_turn(
                 "status": "running",
             }
 
-    # 2. Deterministic investment-advice safeguard for client messages (greetings are excluded!)
-    if ctx.role == "client" and is_advice_question(clean_msg):
-        handoff_res = execute_handoff_to_advisor(
-            ctx=ctx, reason=clean_msg, default_client_id=resolved_client_id
-        )
-        reply_text = handoff_res["message"]
+    # 2. Deterministic investment-advice & return-prediction safeguard (greetings are excluded!)
+    if is_advice_question(clean_msg):
+        if ctx.role == "client":
+            handoff_res = execute_handoff_to_advisor(
+                ctx=ctx, reason=clean_msg, default_client_id=resolved_client_id
+            )
+            reply_text = handoff_res["message"]
+            result_status = "handed_to_human"
+            tools_used = ["handoff_to_advisor"]
+        else:
+            reply_text = (
+                "I'm sorry, I cannot provide investment advice, fund recommendations, "
+                "or return predictions. I can help you review recorded client holdings, "
+                "indicative capital gains, commissions, or CRM interaction history."
+            )
+            result_status = "refused_advice"
+            tools_used = []
+
         save_chat_message(
             ctx.firm_id, resolved_client_id, advisor_id, "user", clean_msg
         )
@@ -1859,12 +2468,12 @@ def run_chat_turn(
             user_message=clean_msg,
             assistant_reply=reply_text,
             target_client_id=resolved_client_id,
-            tools_used=["handoff_to_advisor"],
+            tools_used=tools_used,
         )
         return {
             "reply": reply_text,
             "role": ctx.role,
-            "status": "handed_to_human",
+            "status": result_status,
         }
 
     # 3. Configure Tools & Role-based System Prompt (Qwen-backed tool loop)
@@ -1879,10 +2488,12 @@ def run_chat_turn(
             "STRICT RULES:\n"
             "1. Greet the investor warmly and naturally when they say hello, hi, namaste, or ask what you can do — NEVER escalate simple greetings to advisor handoff.\n"
             "2. ONLY answer with information pertaining to this investor.\n"
-            "3. When submitting a service request or placing a purchase order, invoke the service_request or place_order tool. The platform automatically presents a confirmation card.\n"
-            "4. If the investor asks for personalized investment advice, fund recommendations, or guaranteed returns, invoke handoff_to_advisor.\n"
-            "5. NEVER output raw JSON, database IDs, or UUIDs in your responses. Present information in friendly, professional prose with formatted amounts (e.g. ₹1,25,000).\n"
-            "6. NEVER promise guaranteed returns or offer tax advice under SEBI guidelines."
+            "3. Every numeric figure in your reply MUST come directly from a tool result. If a tool returns no data (has_data is false), clearly state that you have no data on record.\n"
+            "4. Always include the plain-words source name from the tool result (for example, 'from your latest import on 5 Dec').\n"
+            "5. For summary questions, call get_client_summary to read holdings, SIP records, and CRM interaction notes.\n"
+            "6. When submitting a service request or placing a purchase order, invoke the service_request or place_order tool. The platform automatically presents a confirmation card.\n"
+            "7. Politely refuse investment advice, fund recommendations, or return predictions, and invoke handoff_to_advisor.\n"
+            "8. NEVER output raw JSON, database IDs, or UUIDs in your responses. Present information in friendly, professional prose with formatted amounts (e.g. ₹1,25,000)."
         )
     else:
         client_context_note = ""
@@ -1893,19 +2504,23 @@ def run_chat_turn(
                     f"\nACTIVE CLIENT CONTEXT: You are currently viewing client "
                     f"'{client_info.get('full_name', 'Client')}' (KYC: {client_info.get('kyc_status', 'Pending')}, "
                     f"Risk: {client_info.get('risk_profile', 'Unassigned')}). When the advisor refers to 'this client' "
-                    f"or asks for portfolio/capital gains without naming someone else, use this client."
+                    f"or asks for portfolio/capital gains/summary without naming someone else, use this client."
                 )
 
         system_prompt = (
             f"You are AgentAssistant, the central AI Orchestrator Assistant for an Indian Mutual Fund Distributor (MFD).\n"
             f"The authenticated caller role is '{ctx.role}'.{client_context_note}\n"
-            "You can query client portfolios, compute indicative capital gains, search clients, review commission summaries, "
+            "You can query client portfolios, get client summaries (reading CRM interaction notes plus structured tables), "
+            "search interaction notes, compute indicative capital gains, search clients, review commission summaries, "
             "check import statuses, and log CRM interaction notes.\n"
             "STRICT RULES:\n"
             "1. Respond warmly and helpfully to greetings like 'hi' or 'hello' without escalating.\n"
-            "2. Whenever the advisor asks to record, save, or log a note, invoke the log_crm_interaction tool. The platform will present a confirmation card before saving.\n"
-            "3. NEVER reveal raw UUIDs, client IDs, internal table schemas, or raw JSON strings to the advisor. Format results clearly with client names, rupee amounts (₹), percentages, and clean markdown.\n"
-            "4. Keep responses concise, actionable, and compliant."
+            "2. Every numeric figure in your reply MUST come directly from a tool result. If a tool returns no data (has_data is false), clearly state that you have no data on record.\n"
+            "3. Always include the plain-words source name from the tool result (for example, 'from your latest import on 5 Dec').\n"
+            "4. Politely refuse investment advice, fund recommendations, or return predictions.\n"
+            "5. Whenever the advisor asks to record, save, or log a note, invoke the log_crm_interaction tool. The platform will present a confirmation card before saving.\n"
+            "6. NEVER reveal raw UUIDs, client IDs, internal table schemas, or raw JSON strings to the advisor. Format results clearly with client names, rupee amounts (₹), percentages, and clean markdown.\n"
+            "7. Keep responses concise, actionable, and compliant."
         )
 
     messages = [{"role": "user", "content": clean_msg}]
@@ -1922,16 +2537,66 @@ def run_chat_turn(
     executed_calls = loop_result.get("tool_calls_executed", [])
     tools_executed = [tc.get("tool") for tc in executed_calls]
 
-    # Attach optional portfolio chart if query_portfolio returned one
+    # Attach optional portfolio chart, target_client_id, and source attribution
     image_base64 = None
     target_cid = resolved_client_id
+    source_descriptions: List[str] = []
+    all_no_data = bool(executed_calls)
+    no_data_messages: List[str] = []
+
     for tc in executed_calls:
         res = tc.get("result") or {}
         if isinstance(res, dict):
             if res.get("target_client_id") and not target_cid:
                 target_cid = res["target_client_id"]
+            elif (
+                not target_cid
+                and tc.get("tool") == "search_client_by_name"
+                and isinstance(res.get("clients"), list)
+                and len(res["clients"]) == 1
+                and res["clients"][0].get("client_id")
+            ):
+                target_cid = str(res["clients"][0]["client_id"])
+
             if res.get("chart_image_base64") and not image_base64:
                 image_base64 = res["chart_image_base64"]
+
+            has_data_flag = res.get("has_data")
+            if has_data_flag is False or res.get("status") == "not_found":
+                if res.get("message"):
+                    no_data_messages.append(str(res["message"]))
+            else:
+                all_no_data = False
+                if res.get("source_description"):
+                    src = str(res["source_description"])
+                    if src not in source_descriptions:
+                        source_descriptions.append(src)
+
+    # Grounding guard:
+    # 1) If all executed tools returned no data, ensure reply clearly states no data.
+    if executed_calls and all_no_data and not conf_card_raw:
+        lower_reply = reply_content.lower()
+        if "no data" not in lower_reply and "no " not in lower_reply:
+            reply_content = (
+                no_data_messages[0]
+                if no_data_messages
+                else "I have no data on record for that request."
+            )
+    # 2) If no tool was executed, prevent ungrounded numeric currency/percentage answers.
+    elif (
+        not executed_calls
+        and not conf_card_raw
+        and re.search(r"₹\s*\d|\b\d+(?:\.\d+)?%", reply_content)
+    ):
+        reply_content = (
+            "I have no data from a verified tool lookup to answer with exact figures. "
+            "Please ask about a specific portfolio, commission, or import so I can look it up."
+        )
+    # 3) Append plain-words source attribution when tool returned data and reply omitted it.
+    elif source_descriptions and not conf_card_raw:
+        primary_source = source_descriptions[0]
+        if primary_source.lower() not in reply_content.lower():
+            reply_content = f"{reply_content.rstrip()} ({primary_source})"
 
     # Persist to chat_messages + crm_interaction_vectors
     save_chat_message(ctx.firm_id, target_cid, advisor_id, "user", clean_msg)

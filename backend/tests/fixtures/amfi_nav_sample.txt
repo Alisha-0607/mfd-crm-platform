@@ -1,0 +1,7 @@
+Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date
+
+Open Ended Schemes(Equity Scheme - Mid Cap Fund)
+HDFC Mutual Fund
+119551;INF179K01BE2;INF179K01BF9;HDFC Mid-Cap Opportunities Fund - Growth Plan - Direct Plan;185.4230;04-Dec-2026
+120503;INF846K01EW2;-;Axis Midcap Fund - Direct Plan - Growth;112.8500;04-Dec-2026
+120504;-;INF846K01EX0;Axis Midcap Fund - Direct Plan - IDCW;N.A.;04-Dec-2026

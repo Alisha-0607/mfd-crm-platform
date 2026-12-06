@@ -24,7 +24,7 @@ from agents.auditor.client_matcher import (
     BatchDisambiguationItem,
 )
 from agents.auditor.commissions import calculate_commissions_for_txns
-from agents.auditor.graph import run_auditor
+from agents.auditor.graph import DuplicateFileError, run_auditor
 from app.llm import (
     AIUnavailableError,
     generate_json,
@@ -2134,3 +2134,219 @@ def test_benchmark_rta_clean_all_duplicates_with_timings(mock_supabase):
     assert (
         timings["commissions"]["db_round_trips"] == 0
     ), "Commissions node must have 0 DB round trips on all-duplicate run"
+
+
+# ============================================================================
+# 13. IMPORT AUDIT, VALIDATION, IDEMPOTENCY & CACHE INVALIDATION TESTS
+# ============================================================================
+
+
+def test_duplicate_file_hash_refused_by_auditor(mock_supabase):
+    """Uploading a file whose SHA-256 hash was already imported raises DuplicateFileError."""
+    orig_table = _build_mock_table()
+
+    def mock_table(table_name):
+        tbl = orig_table(table_name)
+        if table_name == "import_batches":
+            tbl.select.return_value.eq.return_value.eq.return_value.neq.return_value.limit.return_value.execute.return_value = MagicMock(
+                data=[{"id": "batch-existing-1", "file_name": "rta.csv", "status": "completed"}]
+            )
+        return tbl
+
+    mock_supabase.table.side_effect = mock_table
+
+    csv_bytes = (
+        "investor_name,folio_number,isin,scheme_name,amc_code,txn_type,units,amount,nav,txn_date,brokerage_amount\n"
+        "Aarav Demo Sharma,101/DEMO/01,INF965501011,HDFC Top 100,HDFC_MF,SIP,100,10000,100,2026-11-02,50\n"
+    ).encode("utf-8")
+
+    with pytest.raises(DuplicateFileError):
+        run_auditor(ADVISOR_ID, "rta.csv", csv_bytes)
+
+
+@patch("app.routers.agents.run_auditor")
+def test_duplicate_file_hash_returns_409_from_router(
+    mock_run_auditor, client, mock_supabase
+):
+    """POST /v1/agents/auditor/run returns HTTP 409 when file hash was already imported."""
+    mock_supabase.table(
+        "api_keys"
+    ).select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [
+        {"id": "k1", "advisor_id": ADVISOR_ID, "is_active": True}
+    ]
+    mock_supabase.table(
+        "api_keys"
+    ).update.return_value.eq.return_value.execute.return_value.data = []
+
+    mock_run_auditor.side_effect = DuplicateFileError(
+        "File 'rta.csv' has already been imported", batch_id="b-1"
+    )
+
+    headers = {"X-API-Key": "test_key"}
+    files = {"file": ("rta.csv", b"investor_name,amount\nAarav,25000\n", "text/csv")}
+
+    res = client.post("/v1/agents/auditor/run", headers=headers, files=files)
+    assert res.status_code == 409
+    assert "already been imported" in res.json()["detail"].lower()
+
+
+def test_same_transaction_across_files_is_idempotent(mock_supabase):
+    """Same (folio, isin, date, units, amount, type) in a new file creates no duplicate."""
+    clear_column_mapping_cache()
+    existing_txn = {
+        "txn_id": "txn-existing-1",
+        "client_id": C1_ID,
+        "folio_number": "101/DEMO/01",
+        "isin": "INF965501011",
+        "txn_type": "SIP",
+        "units": 280.0,
+        "amount": 26600.0,
+        "nav": 95.0,
+        "txn_date": "2026-11-02T00:00:00+00:00",
+    }
+    mock_supabase.table.side_effect = _build_mock_table(
+        existing_txns=[existing_txn], existing_queue=[]
+    )
+
+    csv_data = (
+        "investor_name,folio_number,isin,scheme_name,amc_code,txn_type,units,amount,nav,txn_date,brokerage_amount\n"
+        "Aarav Demo Sharma,101/DEMO/01,INF965501011,HDFC Top 100,HDFC_MF,SIP,280.0,26600.0,95.0,2026-11-02,133.0\n"
+    )
+    summary = run_auditor(ADVISOR_ID, "second_file.csv", csv_data.encode("utf-8"))
+
+    assert summary["rows_read"] == 1
+    assert summary["auto_applied"] == 0
+    assert summary["duplicates_existing"] == 1
+    assert summary["duplicates_skipped"] == 1
+
+
+def test_validation_bad_rows_sent_to_review_queue_never_dropped(mock_supabase):
+    """Bad date, non-numeric, negative units, and invalid ISIN go to review_queue with plain reasons."""
+    clear_column_mapping_cache()
+    orig_table = _build_mock_table(existing_txns=[], existing_queue=[])
+    queued_inserted = []
+
+    def mock_table(table_name):
+        tbl = orig_table(table_name)
+        if table_name == "review_queue":
+
+            def track_insert(records):
+                queued_inserted.extend(records)
+                return MagicMock(data=[])
+
+            tbl.insert.side_effect = track_insert
+        return tbl
+
+    mock_supabase.table.side_effect = mock_table
+
+    csv_data = (
+        "investor_name,folio_number,isin,scheme_name,amc_code,txn_type,units,amount,nav,txn_date,brokerage_amount\n"
+        "Aarav Demo Sharma,101/DEMO/01,INF965501011,HDFC Top 100,HDFC_MF,SIP,100.0,10000.0,100.0,2026-11-02,50.0\n"
+        "Aarav Demo Sharma,101/DEMO/01,INF965501011,HDFC Top 100,HDFC_MF,SIP,100.0,10000.0,100.0,not-a-date,50.0\n"
+        "Priya Demo Patel,202/DEMO/01,INF200K01022,SBI Bluechip,SBI_MF,PURCHASE,abc,10000.0,100.0,2026-11-03,40.0\n"
+        "Rohan Demo Iyer,303/DEMO/01,INF789K01077,UTI Nifty 50,UTI_MF,PURCHASE,-50.0,5000.0,100.0,2026-11-03,20.0\n"
+        "Neha Demo Gupta,404/DEMO/01,BADISIN,Mirae Asset,MIRAE_ASSET,SIP,200.0,20000.0,100.0,2026-11-04,80.0\n"
+    )
+    summary = run_auditor(ADVISOR_ID, "validation.csv", csv_data.encode("utf-8"))
+
+    assert summary["rows_read"] == 5
+    assert summary["auto_applied"] == 1
+    assert summary["queued"] == 4
+    assert len(queued_inserted) == 4
+    reasons = [item["reason"].lower() for item in queued_inserted]
+    assert any("date" in r for r in reasons)
+    assert any("numeric" in r for r in reasons)
+    assert any("negative" in r for r in reasons)
+    assert any("isin" in r for r in reasons)
+
+
+def test_recompute_holdings_and_batch_id_linked_on_import(mock_supabase):
+    """Imports link transactions to batch_id, update import_batches, and recompute holdings."""
+    clear_column_mapping_cache()
+    prior_txn = {
+        "txn_id": "txn-prior-1",
+        "client_id": C1_ID,
+        "folio_number": "101/DEMO/01",
+        "isin": "INF965501011",
+        "txn_type": "SIP",
+        "units": 200.0,
+        "amount": 19000.0,
+        "nav": 95.0,
+        "txn_date": "2026-10-02T00:00:00+00:00",
+    }
+    orig_table = _build_mock_table(existing_txns=[prior_txn], existing_queue=[])
+    inserted_txns = []
+    upserted_holdings = []
+    batch_updates = []
+
+    def mock_table(table_name):
+        tbl = orig_table(table_name)
+        if table_name == "transactions":
+
+            def track_txn_insert(records):
+                inserted_txns.extend(records)
+                return MagicMock(data=[{"txn_id": str(uuid.uuid4())} for _ in records])
+
+            tbl.insert.side_effect = track_txn_insert
+        elif table_name == "mutual_fund_holdings":
+
+            def track_upsert(records):
+                upserted_holdings.extend(records)
+                return MagicMock(data=records)
+
+            tbl.upsert.side_effect = track_upsert
+        elif table_name == "import_batches":
+            tbl.select.return_value.eq.return_value.eq.return_value.neq.return_value.limit.return_value.execute.return_value = MagicMock(
+                data=[]
+            )
+
+            def track_update(payload):
+                batch_updates.append(payload)
+                upd = MagicMock()
+                upd.eq.return_value.execute.return_value = MagicMock(data=[payload])
+                return upd
+
+            tbl.update.side_effect = track_update
+        return tbl
+
+    mock_supabase.table.side_effect = mock_table
+
+    csv_data = (
+        "investor_name,folio_number,isin,scheme_name,amc_code,txn_type,units,amount,nav,txn_date,brokerage_amount\n"
+        "Aarav Demo Sharma,101/DEMO/01,INF965501011,HDFC Top 100,HDFC_MF,SIP,300.0,28500.0,95.0,2026-11-02,142.5\n"
+    )
+    summary = run_auditor(ADVISOR_ID, "batch_test.csv", csv_data.encode("utf-8"))
+
+    assert summary["auto_applied"] == 1
+    assert summary["batch_id"] is not None
+    assert len(inserted_txns) == 1
+    assert inserted_txns[0]["batch_id"] == summary["batch_id"]
+    assert len(upserted_holdings) == 1
+    assert upserted_holdings[0]["total_units"] == 500.0
+    assert len(batch_updates) == 1
+    assert batch_updates[0]["status"] == "completed"
+    assert batch_updates[0]["rows_total"] == 1
+    assert batch_updates[0]["rows_ok"] == 1
+    assert batch_updates[0]["rows_review"] == 0
+    assert batch_updates[0]["rows_duplicate"] == 0
+
+
+def test_dashboard_cache_cleared_after_import(mock_supabase):
+    """Dashboard cache for the advisor is invalidated after an import completes."""
+    from app import cache
+
+    clear_column_mapping_cache()
+    mock_supabase.table.side_effect = _build_mock_table(
+        existing_txns=[], existing_queue=[]
+    )
+
+    cache.set("dashboard", ADVISOR_ID, {"total_aum": 99999.0}, 60)
+    assert cache.get("dashboard", ADVISOR_ID) is not None
+
+    csv_data = (
+        "investor_name,folio_number,isin,scheme_name,amc_code,txn_type,units,amount,nav,txn_date,brokerage_amount\n"
+        "Aarav Demo Sharma,101/DEMO/01,INF965501011,HDFC Top 100,HDFC_MF,SIP,100.0,10000.0,100.0,2026-11-02,50.0\n"
+    )
+    run_auditor(ADVISOR_ID, "cache_clear.csv", csv_data.encode("utf-8"))
+
+    assert cache.get("dashboard", ADVISOR_ID) is None

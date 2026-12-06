@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { AppShell } from "@/components/layout/AppShell";
@@ -11,7 +11,8 @@ import { HeroHeader } from "@/components/ui/HeroHeader";
 import { StatStrip } from "@/components/ui/StatStrip";
 import { BarsGraphic } from "@/components/ui/Art";
 import { useToast } from "@/components/ui/Toast";
-import { api } from "@/lib/api";
+import { api, invalidateCache } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
 import {
   FileCheck,
   CheckCircle2,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 
 interface AuditorRunResult {
+  job_id?: string;
   run_id?: string;
   status?: string;
   rows_read: number;
@@ -43,6 +45,31 @@ interface AuditorRunResult {
     clawback: number;
     net: number;
   };
+}
+
+interface ImportJobState {
+  id?: string;
+  status: "queued" | "running" | "done" | "failed";
+  progress: number;
+  message?: string;
+  summary?: string;
+  rows_imported: number;
+  rows_need_review: number;
+  rows_duplicates: number;
+}
+
+function formatPlainImportSummary(
+  rowsImported: number,
+  rowsNeedReview: number,
+  rowsDuplicates: number
+): string {
+  const imp = Number(rowsImported || 0);
+  const rev = Number(rowsNeedReview || 0);
+  const dup = Number(rowsDuplicates || 0);
+  const impLabel = imp === 1 ? "row imported" : "rows imported";
+  const revLabel = rev === 1 ? "needs review" : "need review";
+  const dupLabel = dup === 1 ? "duplicate" : "duplicates";
+  return `${imp} ${impLabel}, ${rev} ${revLabel}, ${dup} ${dupLabel}.`;
 }
 
 type DisplayStatus = "completed" | "partial" | "failed";
@@ -78,6 +105,104 @@ export default function ImportPage() {
   const [activeStep, setActiveStep] = useState(1);
   const [result, setResult] = useState<AuditorRunResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [realtimeFailed, setRealtimeFailed] = useState(false);
+  const [activeJob, setActiveJob] = useState<ImportJobState | null>(null);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUserId(session?.user?.id ?? null);
+    });
+  }, []);
+
+  const shouldTrackJob =
+    loading || (activeJob !== null && (activeJob.status === "queued" || activeJob.status === "running"));
+
+  useEffect(() => {
+    if (!shouldTrackJob) return;
+
+    const applyJobRow = (row: any) => {
+      if (!row) return;
+      if (row.job_type && row.job_type !== "import") return;
+      if (activeJob?.id && row.id && String(row.id) !== activeJob.id) return;
+
+      const rawStatus = row.status || "running";
+      const nextStatus: ImportJobState["status"] =
+        rawStatus === "queued" || rawStatus === "running" || rawStatus === "done" || rawStatus === "failed"
+          ? rawStatus
+          : rawStatus === "completed"
+          ? "done"
+          : "running";
+
+      const imp = Number(row.rows_imported ?? 0);
+      const rev = Number(row.rows_need_review ?? 0);
+      const dup = Number(row.rows_duplicates ?? 0);
+
+      setActiveJob({
+        id: row.id ? String(row.id) : activeJob?.id,
+        status: nextStatus,
+        progress: Math.max(0, Math.min(100, Number(row.progress ?? 0))),
+        message: row.error_message || row.message || undefined,
+        summary:
+          row.summary ||
+          (nextStatus === "done" ? formatPlainImportSummary(imp, rev, dup) : undefined),
+        rows_imported: imp,
+        rows_need_review: rev,
+        rows_duplicates: dup,
+      });
+    };
+
+    if (userId && !realtimeFailed) {
+      try {
+        const channel = supabase
+          .channel(`import-jobs-${userId}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "jobs",
+              filter: `user_id=eq.${userId}`,
+            },
+            (payload: any) => {
+              if (payload?.new) applyJobRow(payload.new);
+            }
+          )
+          .subscribe((status: string) => {
+            if (
+              status === "CHANNEL_ERROR" ||
+              status === "TIMED_OUT" ||
+              status === "CLOSED"
+            ) {
+              setRealtimeFailed(true);
+            }
+          });
+
+        return () => {
+          supabase.removeChannel(channel);
+        };
+      } catch {
+        setRealtimeFailed(true);
+      }
+    }
+
+    if (!activeJob?.id) return;
+    const jobId = activeJob.id;
+
+    const pollJob = async () => {
+      try {
+        invalidateCache(`/v1/jobs/${jobId}`);
+        const jobData = await api.get<any>(`/v1/jobs/${jobId}`);
+        if (jobData) applyJobRow(jobData);
+      } catch {
+        // Silent polling error
+      }
+    };
+
+    pollJob();
+    const interval = setInterval(pollJob, 2000);
+    return () => clearInterval(interval);
+  }, [shouldTrackJob, userId, realtimeFailed, activeJob?.id]);
 
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
@@ -116,6 +241,14 @@ export default function ImportPage() {
     setLoading(true);
     setActiveStep(2);
     setErrorMessage(null);
+    setActiveJob({
+      status: "queued",
+      progress: 0,
+      message: "Queued for import...",
+      rows_imported: 0,
+      rows_need_review: 0,
+      rows_duplicates: 0,
+    });
 
     const stepInterval = setInterval(() => {
       setActiveStep((prev) => (prev < 4 ? prev + 1 : prev));
@@ -129,10 +262,31 @@ export default function ImportPage() {
       clearInterval(stepInterval);
       setActiveStep(4);
       setResult(res);
+      const imp = Number(res.auto_applied ?? 0);
+      const rev = Number(res.queued ?? 0);
+      const dup = Number(res.duplicates_skipped ?? 0);
+      setActiveJob({
+        id: res.job_id,
+        status: res.status === "failed" ? "failed" : "done",
+        progress: 100,
+        summary: formatPlainImportSummary(imp, rev, dup),
+        rows_imported: imp,
+        rows_need_review: rev,
+        rows_duplicates: dup,
+      });
       toastSuccess("RTA Feed ingested and audited successfully!");
     } catch (err: any) {
       clearInterval(stepInterval);
       const msg = err.message || "Failed to process RTA feed";
+      setActiveJob((prev) => ({
+        id: prev?.id,
+        status: "failed",
+        progress: 100,
+        message: msg,
+        rows_imported: prev?.rows_imported ?? 0,
+        rows_need_review: prev?.rows_need_review ?? 0,
+        rows_duplicates: prev?.rows_duplicates ?? 0,
+      }));
       toastError(msg);
       setErrorMessage(msg);
     } finally {
@@ -231,10 +385,28 @@ export default function ImportPage() {
                 );
               })}
             </div>
-            {loading && (
-              <div className="mt-3 pt-3 border-t border-line flex items-center justify-center gap-2 text-xs text-poppy font-medium animate-pulse">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>AgentAuditor is processing transactions & calculating commissions...</span>
+            {(loading || (activeJob && (activeJob.status === "queued" || activeJob.status === "running"))) && (
+              <div className="mt-3 pt-3 border-t border-line space-y-2">
+                <div className="flex items-center justify-between text-xs text-poppy font-medium">
+                  <span className="flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>
+                      {activeJob?.message ||
+                        "Processing transactions and auditing commissions..."}
+                    </span>
+                  </span>
+                  <span className="font-mono tabular-nums">
+                    {Math.max(0, Math.min(100, activeJob?.progress ?? 10))}%
+                  </span>
+                </div>
+                <div className="w-full bg-sand rounded-full h-2 overflow-hidden">
+                  <div
+                    className="bg-poppy h-full transition-all duration-500 rounded-full"
+                    style={{
+                      width: `${Math.max(5, Math.min(100, activeJob?.progress ?? 10))}%`,
+                    }}
+                  />
+                </div>
               </div>
             )}
           </GlassCard>
@@ -262,6 +434,7 @@ export default function ImportPage() {
                   onClick={() => {
                     setSelectedFile(null);
                     setErrorMessage(null);
+                    setActiveJob(null);
                     setActiveStep(1);
                   }}
                 >
@@ -372,6 +545,14 @@ export default function ImportPage() {
                           {statusCfg.label}
                         </Badge>
                       </div>
+                      <p className="text-sm text-ink mt-1 font-normal" data-testid="plain-job-summary">
+                        {activeJob?.summary ||
+                          formatPlainImportSummary(
+                            result.auto_applied,
+                            result.queued,
+                            result.duplicates_skipped
+                          )}
+                      </p>
                       <p className="text-xs text-muted mt-0.5 font-normal">
                         Completed in {(result.duration_seconds ?? 0).toFixed(2)}s • {displayNum(result.ai_calls)} AI inference calls
                         {result.time_budget_hit && (
@@ -389,6 +570,7 @@ export default function ImportPage() {
                         setSelectedFile(null);
                         setResult(null);
                         setErrorMessage(null);
+                        setActiveJob(null);
                         setActiveStep(1);
                       }}
                     >
