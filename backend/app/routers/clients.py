@@ -1,11 +1,18 @@
 """Clients API router for investor profile lifecycle."""
 
 import hashlib
+from typing import Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.db import supabase
 from app import cache
-from app.schemas import ClientCreate, ClientListResponse, ClientResponse, ClientUpdate
+from app.schemas import (
+    ClientCreate,
+    ClientInviteResponse,
+    ClientListResponse,
+    ClientResponse,
+    ClientUpdate,
+)
 from app.security import AuthContext, require_staff
 
 router = APIRouter(prefix="/clients", tags=["Clients"])
@@ -43,6 +50,36 @@ def _assert_client_accessible(client_id: str, ctx: AuthContext) -> None:
         )
 
 
+def _resolve_portal_status(auth_user_id: Optional[str]) -> str:
+    """Resolve client portal status ('not_invited', 'invited', or 'active')."""
+    if not auth_user_id:
+        return "not_invited"
+    try:
+        user_res = supabase.auth.admin.get_user_by_id(str(auth_user_id))
+        user = getattr(user_res, "user", None)
+        if user is None and isinstance(user_res, dict):
+            user = user_res.get("user")
+        if user is not None:
+            last_sign_in = (
+                user.get("last_sign_in_at")
+                if isinstance(user, dict)
+                else getattr(user, "last_sign_in_at", None)
+            )
+            confirmed_at = (
+                user.get("email_confirmed_at") or user.get("confirmed_at")
+                if isinstance(user, dict)
+                else (
+                    getattr(user, "email_confirmed_at", None)
+                    or getattr(user, "confirmed_at", None)
+                )
+            )
+            if last_sign_in or confirmed_at:
+                return "active"
+    except Exception:
+        pass
+    return "invited"
+
+
 @router.get("", response_model=ClientListResponse)
 def list_clients(
     page: int = Query(1, ge=1, description="Page number"),
@@ -58,7 +95,7 @@ def list_clients(
         response = (
             supabase.table("client_profiles")
             .select(
-                "client_id, advisor_id, full_name, email, mobile_number, risk_profile, kyc_status, created_at, updated_at",
+                "client_id, advisor_id, firm_id, auth_user_id, full_name, email, mobile_number, risk_profile, kyc_status, created_at, updated_at",
                 count="exact",
             )
             .in_("advisor_id", ctx.accessible_advisor_ids)
@@ -91,7 +128,7 @@ def get_client(
         response = (
             supabase.table("client_profiles")
             .select(
-                "client_id, advisor_id, full_name, email, mobile_number, risk_profile, kyc_status, created_at, updated_at"
+                "client_id, advisor_id, firm_id, auth_user_id, full_name, email, mobile_number, risk_profile, kyc_status, created_at, updated_at"
             )
             .eq("client_id", str(client_id))
             .in_("advisor_id", ctx.accessible_advisor_ids)
@@ -110,7 +147,11 @@ def get_client(
             detail="Client profile not found",
         )
 
-    return response.data[0]
+    client_data = dict(response.data[0])
+    client_data["portal_status"] = _resolve_portal_status(
+        client_data.get("auth_user_id")
+    )
+    return client_data
 
 
 @router.post("", response_model=ClientResponse, status_code=status.HTTP_201_CREATED)
@@ -133,6 +174,8 @@ def create_client(
         "risk_profile": payload.risk_profile,
         "kyc_status": payload.kyc_status,
     }
+    if ctx.firm_id:
+        insert_data["firm_id"] = ctx.firm_id
 
     try:
         response = supabase.table("client_profiles").insert(insert_data).execute()
@@ -247,3 +290,87 @@ def get_client_transactions(
         "page": page,
         "limit": limit,
     }
+
+
+@router.post("/{client_id}/invite", response_model=ClientInviteResponse)
+def invite_client_to_portal(
+    client_id: UUID,
+    ctx: AuthContext = Depends(require_staff),
+):
+    """
+    Invite an existing client to the client portal using Supabase Auth admin.
+    Verifies the client belongs to the caller's accessible advisors, sends an invite
+    to the client's email, and persists client_profiles.auth_user_id.
+    Returns only 'invited' or a plain error; never returns passwords or tokens.
+    """
+    try:
+        res = (
+            supabase.table("client_profiles")
+            .select("client_id, advisor_id, email, auth_user_id")
+            .eq("client_id", str(client_id))
+            .in_("advisor_id", ctx.accessible_advisor_ids)
+            .limit(1)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to verify client profile",
+        ) from exc
+
+    if not res.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Client profile not found",
+        )
+
+    client_row = res.data[0]
+    email = (client_row.get("email") or "").strip()
+    if not email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Client email is required to send a portal invite",
+        )
+
+    try:
+        invite_res = supabase.auth.admin.invite_user_by_email(email)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to send portal invite",
+        ) from exc
+
+    auth_user = getattr(invite_res, "user", None)
+    auth_user_id = getattr(auth_user, "id", None) if auth_user else None
+    if not auth_user_id and isinstance(invite_res, dict):
+        user_dict = invite_res.get("user") or invite_res
+        auth_user_id = user_dict.get("id") if isinstance(user_dict, dict) else None
+
+    if not auth_user_id:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to create portal user",
+        )
+
+    try:
+        update_res = (
+            supabase.table("client_profiles")
+            .update({"auth_user_id": str(auth_user_id)})
+            .eq("client_id", str(client_id))
+            .in_("advisor_id", ctx.accessible_advisor_ids)
+            .execute()
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to link portal user to client profile",
+        ) from exc
+
+    if not update_res.data:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to update client profile with portal user",
+        )
+
+    cache.invalidate_all_for_advisor(ctx.user_id)
+    return ClientInviteResponse(status="invited")

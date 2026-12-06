@@ -27,7 +27,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/commissions": "Commissions & Revenue Leaks",
   "/search": "Ask Your Clients",
   "/opportunities": "Client Opportunities",
-  "/whatsapp": "WhatsApp Client Assistant",
+  "/whatsapp": "Client Chat Assistant",
   "/command-center": "Agent Command Center",
   "/agent-activity": "Agent Audit & Run Logs",
   "/ai-builder": "AI Builder & Architecture",

@@ -24,7 +24,7 @@ export const Footer: React.FC = () => {
                 Semantic Memory
               </a>
               <Link href={DEMO_URL} className={styles.footerLinkItem}>
-                WhatsApp Advisory
+                Chat Advisory
               </Link>
               <Link href={DEMO_URL} className={styles.footerLinkItem}>
                 Commission Audits
@@ -43,7 +43,7 @@ export const Footer: React.FC = () => {
                 {AGENT_NAMES.crm}
               </a>
               <a href="#agents" className={styles.footerLinkItem}>
-                {AGENT_NAMES.whatsapp}
+                {AGENT_NAMES.assistant}
               </a>
               <a href="#agents" className={styles.footerLinkItem}>
                 {AGENT_NAMES.orchestrator}
@@ -84,7 +84,7 @@ export const Footer: React.FC = () => {
 
         {/* Bottom row: mono small text, footnote */}
         <div className={styles.footerBottomRow}>
-          <span>Demo environment with simulated data.</span>
+          <span>Sample data environment.</span>
           <span>© 2026 {APP_NAME} Technologies. All rights reserved.</span>
           <span>ENTERPRISE MFD PLATFORM</span>
         </div>

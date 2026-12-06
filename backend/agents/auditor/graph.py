@@ -1,13 +1,15 @@
 """LangGraph state graph implementation for AgentAuditor with performance hardening, time budgets, and batched DB operations."""
 
 from datetime import datetime, timezone
+import hashlib
 import json
 import logging
 import time
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 import uuid
 from langgraph.graph import END, StateGraph
 
+from app import cache
 from app.db import supabase
 from app.llm import AIUnavailableError, get_ai_calls_count
 from agents.auditor.client_matcher import ClientCandidate, match_clients_batch
@@ -18,6 +20,17 @@ from agents.auditor.parsers import parse_file_content
 from agents.auditor.state import AuditorState
 
 logger = logging.getLogger(__name__)
+
+
+class DuplicateFileError(Exception):
+    """Raised when a file with the same SHA-256 hash has already been imported."""
+
+    def __init__(
+        self, message: str, batch_id: Optional[str] = None, file_hash: str = ""
+    ):
+        super().__init__(message)
+        self.batch_id = batch_id
+        self.file_hash = file_hash
 
 
 def _is_budget_exceeded(state: AuditorState) -> bool:
@@ -143,7 +156,19 @@ def node_normalize(state: AuditorState) -> Dict[str, Any]:
             if result:
                 normalized_rows.extend(result)
         except Exception as exc:
-            failed_rows.append({"row_index": i, "raw_row": raw_row, "error": str(exc)})
+            mapped_fields = {}
+            for k in ("investor_name", "folio_number", "isin", "txn_type", "txn_date"):
+                col = column_mapping.get(k)
+                if col and col in raw_row and raw_row[col] is not None:
+                    mapped_fields[k] = str(raw_row[col]).strip()
+            failed_rows.append(
+                {
+                    "row_index": i,
+                    "raw_row": raw_row,
+                    "mapped_fields": mapped_fields,
+                    "error": str(exc),
+                }
+            )
 
     dt = (time.perf_counter() - t0) * 1000.0
     dt_sec = round(time.perf_counter() - t0, 4)
@@ -168,10 +193,10 @@ def node_normalize(state: AuditorState) -> Dict[str, Any]:
 
 def _load_advisor_candidates(
     advisor_id: str,
-) -> Tuple[List[ClientCandidate], List[Dict[str, Any]], int]:
+) -> Tuple[List[ClientCandidate], List[Dict[str, Any]], List[Dict[str, Any]], int]:
     """
     Fetches candidate clients and their transaction/holding history for an advisor.
-    Returns (candidates, raw_holdings_data, db_round_trips_count).
+    Returns (candidates, raw_holdings_data, raw_txns_data, db_round_trips_count).
     """
     db_calls = 0
 
@@ -185,7 +210,7 @@ def _load_advisor_candidates(
     db_calls += 1
     clients_data = clients_res.data or []
     if not clients_data:
-        return [], [], db_calls
+        return [], [], [], db_calls
 
     client_ids = [c["client_id"] for c in clients_data]
 
@@ -204,7 +229,9 @@ def _load_advisor_candidates(
     # 3. Fetch past transactions for these clients
     txns_res = (
         supabase.table("transactions")
-        .select("client_id, folio_number, isin, txn_date")
+        .select(
+            "txn_id, client_id, folio_number, isin, txn_type, units, amount, nav, txn_date"
+        )
         .in_("client_id", client_ids)
         .execute()
     )
@@ -248,7 +275,7 @@ def _load_advisor_candidates(
             )
         )
 
-    return candidates, holdings_data, db_calls
+    return candidates, holdings_data, txns_data, db_calls
 
 
 def node_match_clients(state: AuditorState) -> Dict[str, Any]:
@@ -281,7 +308,9 @@ def node_match_clients(state: AuditorState) -> Dict[str, Any]:
         return {"scored_rows": queued, "time_budget_hit": True, "timings": timings}
 
     advisor_id = state["advisor_id"]
-    candidates, existing_holdings, db_calls = _load_advisor_candidates(advisor_id)
+    candidates, existing_holdings, existing_txns, db_calls = _load_advisor_candidates(
+        advisor_id
+    )
     db_trips += db_calls
 
     scored_rows, ai_unavail = match_clients_batch(
@@ -312,6 +341,10 @@ def node_match_clients(state: AuditorState) -> Dict[str, Any]:
         "ai_unavailable_rows": state.get("ai_unavailable_rows", 0) + ai_unavail,
         "db_round_trips": db_trips,
         "time_budget_hit": state.get("time_budget_hit", False) or budget_hit,
+        "cached_holdings": existing_holdings,
+        "cached_txns": existing_txns,
+        "cached_holdings_loaded": True,
+        "cached_txns_loaded": True,
         "timings": timings,
     }
 
@@ -333,13 +366,18 @@ def node_decide(state: AuditorState) -> Dict[str, Any]:
     # Also route any failed rows from normalization
     for f in state.get("failed_rows", []):
         raw_r = f.get("raw_row", {})
+        mf = f.get("mapped_fields") or {}
         err_msg = f.get("error", "Row normalization failed")
         queued.append(
             {
-                "investor_name": raw_r.get("investor_name", "Unknown"),
-                "folio_number": raw_r.get("folio_number", ""),
-                "isin": raw_r.get("isin", ""),
-                "txn_type": raw_r.get("txn_type", "UNKNOWN"),
+                "investor_name": mf.get("investor_name")
+                or raw_r.get("investor_name")
+                or "Unknown",
+                "folio_number": mf.get("folio_number")
+                or raw_r.get("folio_number")
+                or "",
+                "isin": mf.get("isin") or raw_r.get("isin") or "",
+                "txn_type": mf.get("txn_type") or raw_r.get("txn_type") or "UNKNOWN",
                 "units": 0.0,
                 "amount": (
                     float(raw_r.get("amount", 0.0) or 0.0)
@@ -347,7 +385,7 @@ def node_decide(state: AuditorState) -> Dict[str, Any]:
                     else 0.0
                 ),
                 "nav": 0.0,
-                "txn_date": raw_r.get("txn_date", ""),
+                "txn_date": mf.get("txn_date") or raw_r.get("txn_date") or "",
                 "reason": "AI unavailable" if f.get("ai_unavailable") else err_msg,
                 "confidence": 0.0,
                 "decision": "review_queue",
@@ -382,44 +420,52 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
     logger.info("Node 'persist' started")
 
     advisor_id = state["advisor_id"]
+    batch_id = state.get("batch_id")
     source_file = state.get("file_name", "unknown")
     applied_rows = state.get("applied_rows", [])
     queued_rows = state.get("queued_rows", [])
     db0 = state.get("db_round_trips", 0)
     db_trips = db0
 
-    # 1. Fetch existing transactions once to detect exact duplicates
+    # 1. Fetch existing transactions once (or reuse cached) to detect exact duplicates
     client_ids = list(
         {r["matched_client_id"] for r in applied_rows if r.get("matched_client_id")}
     )
-    existing_txns = []
+    existing_txns: List[Dict[str, Any]] = []
     if client_ids:
-        try:
-            res = (
-                supabase.table("transactions")
-                .select(
-                    "txn_id, client_id, folio_number, isin, txn_type, units, amount, txn_date"
+        if state.get("cached_txns_loaded"):
+            client_id_set = {str(cid) for cid in client_ids}
+            existing_txns = [
+                t
+                for t in (state.get("cached_txns") or [])
+                if str(t.get("client_id")) in client_id_set
+            ]
+        else:
+            try:
+                res = (
+                    supabase.table("transactions")
+                    .select(
+                        "txn_id, client_id, folio_number, isin, txn_type, units, amount, nav, txn_date"
+                    )
+                    .in_("client_id", client_ids)
+                    .execute()
                 )
-                .in_("client_id", client_ids)
-                .execute()
-            )
-            db_trips += 1
-            existing_txns = res.data or []
-        except Exception:
-            existing_txns = []
+                db_trips += 1
+                existing_txns = res.data or []
+            except Exception:
+                existing_txns = []
 
     def make_txn_fingerprint(
         t: Dict[str, Any],
-    ) -> Tuple[str, str, str, str, float, float, str]:
+    ) -> Tuple[str, str, str, float, float, str]:
         date_str = str(t.get("txn_date", ""))[:10]
         return (
-            str(t.get("client_id") or t.get("matched_client_id")),
             str(t.get("folio_number", "")).strip().upper(),
             str(t.get("isin", "")).strip().upper(),
-            str(t.get("txn_type", "")).strip().upper(),
-            float(t.get("units", 0.0)),
-            float(t.get("amount", 0.0)),
             date_str,
+            round(float(t.get("units", 0.0)), 4),
+            round(float(t.get("amount", 0.0)), 2),
+            str(t.get("txn_type", "")).strip().upper(),
         )
 
     db_fingerprints = {make_txn_fingerprint(t) for t in existing_txns}
@@ -469,6 +515,8 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
             "raw_record": row.get("raw_record", {}),
             "match_confidence": row.get("confidence", 100.0),
         }
+        if batch_id:
+            txn_record["batch_id"] = batch_id
         txns_to_insert.append(txn_record)
         rows_for_insert.append(row)
 
@@ -490,20 +538,29 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
                 r["txn_id"] = str(uuid.uuid4())
                 persisted_applied.append(r)
 
-    # 3. Batched holdings upsert (load existing holdings for client_ids, compute new balances, one upsert)
+    # 3. Recompute holdings from transactions for affected clients
     holdings_to_upsert: List[Dict[str, Any]] = []
+    updated_holdings_cache = list(state.get("cached_holdings") or [])
     if client_ids and persisted_applied:
         try:
-            h_res = (
-                supabase.table("mutual_fund_holdings")
-                .select(
-                    "holding_id, client_id, folio_number, isin, amc_code, scheme_name, total_units, current_nav"
+            if state.get("cached_holdings_loaded"):
+                client_id_set = {str(cid) for cid in client_ids}
+                existing_holdings_data = [
+                    h
+                    for h in updated_holdings_cache
+                    if str(h.get("client_id")) in client_id_set
+                ]
+            else:
+                h_res = (
+                    supabase.table("mutual_fund_holdings")
+                    .select(
+                        "holding_id, client_id, folio_number, isin, amc_code, scheme_name, total_units, current_nav"
+                    )
+                    .in_("client_id", client_ids)
+                    .execute()
                 )
-                .in_("client_id", client_ids)
-                .execute()
-            )
-            db_trips += 1
-            existing_holdings_data = h_res.data or []
+                db_trips += 1
+                existing_holdings_data = h_res.data or []
 
             existing_holdings_map = {
                 (
@@ -514,72 +571,90 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
                 for h in existing_holdings_data
             }
 
-            # Aggregate net changes per holding key
-            unit_deltas: Dict[Tuple[str, str, str], float] = {}
-            latest_rows: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+            # Combine existing transactions + newly persisted transactions (deduped)
+            # and recompute total_units from scratch per (client_id, folio, isin).
+            all_txns_for_clients: List[Dict[str, Any]] = []
+            seen_recompute_fps: set = set()
+            for t in existing_txns + persisted_applied:
+                fp_t = make_txn_fingerprint(t)
+                if fp_t not in seen_recompute_fps:
+                    seen_recompute_fps.add(fp_t)
+                    all_txns_for_clients.append(t)
 
-            for r in persisted_applied:
-                key = (
+            recomputed_units: Dict[Tuple[str, str, str], float] = {}
+            latest_rows: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+            affected_keys = {
+                (
                     str(r["matched_client_id"]),
                     str(r["folio_number"]).strip().upper(),
                     str(r["isin"]).strip().upper(),
                 )
-                ttype = r.get("txn_type", "").upper()
-                u = float(r.get("units", 0.0))
+                for r in persisted_applied
+            }
+
+            for t in all_txns_for_clients:
+                cid_val = str(t.get("client_id") or t.get("matched_client_id") or "")
+                key = (
+                    cid_val,
+                    str(t.get("folio_number", "")).strip().upper(),
+                    str(t.get("isin", "")).strip().upper(),
+                )
+                if key not in affected_keys:
+                    continue
+                ttype = str(t.get("txn_type", "")).upper()
+                u = float(t.get("units", 0.0) or 0.0)
                 if ttype in ("PURCHASE", "SIP", "SWITCH_IN"):
-                    unit_deltas[key] = unit_deltas.get(key, 0.0) + u
+                    recomputed_units[key] = recomputed_units.get(key, 0.0) + u
                 elif ttype in ("REDEMPTION", "SWITCH_OUT"):
-                    unit_deltas[key] = unit_deltas.get(key, 0.0) - u
-                latest_rows[key] = r
+                    recomputed_units[key] = recomputed_units.get(key, 0.0) - u
+                latest_rows[key] = t
 
             now_iso = datetime.now(timezone.utc).isoformat()
-            for key, delta in unit_deltas.items():
+            for key in affected_keys:
                 cid, folio, isin = key
-                r_sample = latest_rows[key]
+                r_sample = latest_rows.get(key, {})
                 existing = existing_holdings_map.get(key)
+                new_units = max(0.0, round(recomputed_units.get(key, 0.0), 4))
+                nav_val = float(r_sample.get("nav", 0.0) or 0.0)
                 if existing:
-                    new_units = max(
-                        0.0, float(existing.get("total_units", 0.0)) + delta
-                    )
-                    nav_val = r_sample.get("nav", 0.0)
-                    holdings_to_upsert.append(
-                        {
-                            "holding_id": existing["holding_id"],
-                            "client_id": cid,
-                            "folio_number": folio,
-                            "isin": isin,
-                            "amc_code": r_sample.get(
-                                "amc_code", existing.get("amc_code", "OTHER_MF")
-                            ),
-                            "scheme_name": r_sample.get(
-                                "scheme_name",
-                                existing.get("scheme_name", "Mutual Fund Scheme"),
-                            ),
-                            "total_units": new_units,
-                            "current_nav": (
-                                nav_val
-                                if nav_val > 0
-                                else float(existing.get("current_nav", 0.0))
-                            ),
-                            "valuation_timestamp": now_iso,
-                        }
-                    )
+                    record = {
+                        "holding_id": existing["holding_id"],
+                        "client_id": cid,
+                        "folio_number": folio,
+                        "isin": isin,
+                        "amc_code": r_sample.get(
+                            "amc_code", existing.get("amc_code", "OTHER_MF")
+                        ),
+                        "scheme_name": r_sample.get(
+                            "scheme_name",
+                            existing.get("scheme_name", "Mutual Fund Scheme"),
+                        ),
+                        "total_units": new_units,
+                        "current_nav": (
+                            nav_val
+                            if nav_val > 0
+                            else float(existing.get("current_nav", 0.0))
+                        ),
+                        "valuation_timestamp": now_iso,
+                    }
+                    holdings_to_upsert.append(record)
+                    existing["total_units"] = new_units
+                    existing["current_nav"] = record["current_nav"]
                 else:
-                    new_units = max(0.0, delta)
-                    holdings_to_upsert.append(
-                        {
-                            "client_id": cid,
-                            "folio_number": folio,
-                            "isin": isin,
-                            "amc_code": r_sample.get("amc_code", "OTHER_MF"),
-                            "scheme_name": r_sample.get(
-                                "scheme_name", "Mutual Fund Scheme"
-                            ),
-                            "total_units": new_units,
-                            "current_nav": float(r_sample.get("nav", 0.0)),
-                            "valuation_timestamp": now_iso,
-                        }
-                    )
+                    record = {
+                        "client_id": cid,
+                        "folio_number": folio,
+                        "isin": isin,
+                        "amc_code": r_sample.get("amc_code", "OTHER_MF"),
+                        "scheme_name": r_sample.get(
+                            "scheme_name", "Mutual Fund Scheme"
+                        ),
+                        "total_units": new_units,
+                        "current_nav": nav_val,
+                        "valuation_timestamp": now_iso,
+                    }
+                    holdings_to_upsert.append(record)
+                    updated_holdings_cache.append(record)
 
             if holdings_to_upsert:
                 # Use upsert or bulk update/insert
@@ -685,6 +760,7 @@ def node_persist(state: AuditorState) -> Dict[str, Any]:
         "duplicates_in_file": duplicates_in_file,
         "duplicates_existing": duplicates_existing,
         "rows_failed": rows_failed,
+        "cached_holdings": updated_holdings_cache,
         "db_round_trips": db_trips,
         "timings": timings,
     }
@@ -744,29 +820,40 @@ def node_commissions(state: AuditorState) -> Dict[str, Any]:
     except Exception:
         pass
 
-    # 2. Fetch holdings snapshot for trail calculation
+    # 2. Fetch holdings snapshot for trail calculation (reuse cached if available)
     client_ids = list(
         {r["matched_client_id"] for r in applied_txns if r.get("matched_client_id")}
     )
     holdings_snapshot: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
     if client_ids:
-        try:
-            h_res = (
-                supabase.table("mutual_fund_holdings")
-                .select("client_id, folio_number, isin, total_units, current_nav")
-                .in_("client_id", client_ids)
-                .execute()
-            )
-            db_trips += 1
-            for h in h_res.data or []:
-                key = (
-                    str(h["client_id"]),
-                    str(h["folio_number"]).strip().upper(),
-                    str(h["isin"]).strip().upper(),
+        if state.get("cached_holdings_loaded"):
+            client_id_set = {str(cid) for cid in client_ids}
+            for h in state.get("cached_holdings") or []:
+                if str(h.get("client_id")) in client_id_set:
+                    key = (
+                        str(h["client_id"]),
+                        str(h["folio_number"]).strip().upper(),
+                        str(h["isin"]).strip().upper(),
+                    )
+                    holdings_snapshot[key] = h
+        else:
+            try:
+                h_res = (
+                    supabase.table("mutual_fund_holdings")
+                    .select("client_id, folio_number, isin, total_units, current_nav")
+                    .in_("client_id", client_ids)
+                    .execute()
                 )
-                holdings_snapshot[key] = h
-        except Exception:
-            pass
+                db_trips += 1
+                for h in h_res.data or []:
+                    key = (
+                        str(h["client_id"]),
+                        str(h["folio_number"]).strip().upper(),
+                        str(h["isin"]).strip().upper(),
+                    )
+                    holdings_snapshot[key] = h
+            except Exception:
+                pass
 
     # 3. Fetch past purchases for clawback calculation
     past_purchases = []
@@ -831,6 +918,8 @@ def node_report(state: AuditorState) -> Dict[str, Any]:
     logger.info("Node 'report' started")
 
     advisor_id = state["advisor_id"]
+    batch_id = state.get("batch_id")
+    file_hash = state.get("file_hash")
     file_name = state.get("file_name", "unknown")
     raw_rows = state.get("raw_rows", [])
     applied = state.get("applied_rows", [])
@@ -872,6 +961,24 @@ def node_report(state: AuditorState) -> Dict[str, Any]:
     except Exception:
         pass
 
+    if batch_id:
+        try:
+            supabase.table("import_batches").update(
+                {
+                    "status": run_status,
+                    "rows_total": len(raw_rows),
+                    "rows_ok": len(applied),
+                    "rows_review": len(queued),
+                    "rows_duplicate": duplicates_in_file + duplicates_existing,
+                }
+            ).eq("id", batch_id).execute()
+            db_trips += 1
+        except Exception:
+            pass
+
+    # Clear dashboard cache for this advisor after each import
+    cache.invalidate_all_for_advisor(advisor_id)
+
     dt_sec = round(time.perf_counter() - t0, 4)
     timings["report"] = {
         "seconds": dt_sec,
@@ -881,6 +988,8 @@ def node_report(state: AuditorState) -> Dict[str, Any]:
 
     result_summary = {
         "run_id": run_id,
+        "batch_id": batch_id,
+        "file_hash": file_hash,
         "status": run_status,
         "rows_read": len(raw_rows),
         "auto_applied": len(applied),
@@ -949,13 +1058,61 @@ def run_auditor(
     file_name: str,
     file_bytes: bytes,
     time_budget: float = 90.0,
+    firm_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Entry point for running the Auditor agent on an uploaded RTA file."""
     start_time = time.perf_counter()
+    file_hash = hashlib.sha256(file_bytes).hexdigest()
+
+    # Refuse a file whose hash was already imported for this advisor
+    try:
+        existing_batch_res = (
+            supabase.table("import_batches")
+            .select("id, file_name, status")
+            .eq("advisor_id", advisor_id)
+            .eq("file_hash", file_hash)
+            .neq("status", "failed")
+            .limit(1)
+            .execute()
+        )
+        if isinstance(existing_batch_res.data, list) and existing_batch_res.data:
+            existing_id = existing_batch_res.data[0].get("id")
+            raise DuplicateFileError(
+                f"File '{file_name}' has already been imported (batch_id={existing_id})",
+                batch_id=str(existing_id) if existing_id else None,
+                file_hash=file_hash,
+            )
+    except DuplicateFileError:
+        raise
+    except Exception as exc:
+        logger.debug("Skipping import_batches duplicate pre-check: %s", exc)
+
+    batch_id = str(uuid.uuid4())
+    try:
+        supabase.table("import_batches").insert(
+            {
+                "id": batch_id,
+                "firm_id": firm_id,
+                "advisor_id": advisor_id,
+                "file_name": file_name,
+                "file_hash": file_hash,
+                "status": "processing",
+                "rows_total": 0,
+                "rows_ok": 0,
+                "rows_review": 0,
+                "rows_duplicate": 0,
+            }
+        ).execute()
+    except Exception as exc:
+        logger.debug("Skipping import_batches insert: %s", exc)
+
     initial_state: AuditorState = {
         "advisor_id": advisor_id,
+        "firm_id": firm_id,
+        "batch_id": batch_id,
         "file_name": file_name,
         "file_bytes": file_bytes,
+        "file_hash": file_hash,
         "raw_rows": [],
         "column_mapping": {},
         "normalized_rows": [],
@@ -977,7 +1134,20 @@ def run_auditor(
         "ai_unavailable_rows": 0,
         "db_round_trips": 0,
         "timings": {},
+        "cached_holdings": [],
+        "cached_txns": [],
+        "cached_holdings_loaded": False,
+        "cached_txns_loaded": False,
     }
 
-    final_state = auditor_agent.invoke(initial_state)
-    return final_state.get("run_summary", {})
+    try:
+        final_state = auditor_agent.invoke(initial_state)
+        return final_state.get("run_summary", {})
+    except Exception:
+        try:
+            supabase.table("import_batches").update({"status": "failed"}).eq(
+                "id", batch_id
+            ).execute()
+        except Exception:
+            pass
+        raise

@@ -19,9 +19,10 @@ import {
   Leaf,
   ArchFrame,
 } from "@/components/ui/Art";
-import { api } from "@/lib/api";
+import { api, invalidateCache } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { formatDisplayName } from "@/lib/displayName";
+import { useProfile } from "@/hooks/useProfile";
 import { DashboardSummary, AgentRun } from "@/types";
 import {
   ArrowRight,
@@ -32,15 +33,18 @@ import {
   Users,
   DollarSign,
   TrendingUp,
+  RefreshCw,
 } from "lucide-react";
 import { AumChart } from "@/components/dashboard/AumChart";
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { error: toastError } = useToast();
+  const { error: toastError, success: toastSuccess } = useToast();
+  const { role } = useProfile();
 
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshingNavs, setRefreshingNavs] = useState(false);
   const [userName, setUserName] = useState("there");
 
   useEffect(() => {
@@ -83,6 +87,44 @@ export default function DashboardPage() {
       currency: "INR",
       maximumFractionDigits: 0,
     }).format(val || 0);
+  };
+
+  const formatNavDate = (dateStr?: string | null) => {
+    if (!dateStr) return null;
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return new Intl.DateTimeFormat("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(d);
+  };
+
+  const navAsOfLabel = formatNavDate(data?.nav_as_of);
+
+  const handleRefreshNavs = async () => {
+    setRefreshingNavs(true);
+    try {
+      const res = await api.post<{
+        status: string;
+        updated: number;
+        matched: number;
+        message?: string;
+      }>("/v1/dashboard/refresh-navs", {});
+      if (res.status === "skipped") {
+        toastError(res.message || "Could not refresh NAVs; existing values kept.");
+      } else {
+        toastSuccess(`Refreshed NAVs for ${res.updated} holding(s).`);
+        invalidateCache("/v1/dashboard");
+        invalidateCache("/v1/clients");
+        const updatedSummary = await api.get<DashboardSummary>("/v1/dashboard/summary");
+        setData(updatedSummary);
+      }
+    } catch (err: any) {
+      toastError(err.message || "Failed to refresh NAVs");
+    } finally {
+      setRefreshingNavs(false);
+    }
   };
 
   const todayFormatted = new Intl.DateTimeFormat("en-IN", {
@@ -286,6 +328,18 @@ export default function DashboardPage() {
                     <span>OPEN REVIEW QUEUE</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
+
+                  {role === "staff" && (
+                    <button
+                      type="button"
+                      onClick={handleRefreshNavs}
+                      disabled={refreshingNavs}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-line bg-sand/70 hover:bg-sand text-xs uppercase tracking-[0.1em] font-semibold text-ink transition-colors disabled:opacity-60"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${refreshingNavs ? "animate-spin" : ""}`} />
+                      <span>{refreshingNavs ? "Refreshing NAVs..." : "Refresh NAVs"}</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -298,9 +352,16 @@ export default function DashboardPage() {
                   <div className="space-y-3 font-mono text-xs">
                     <div className="flex items-center justify-between pb-2 border-b border-line">
                       <span className="text-muted uppercase tracking-wider">AUM</span>
-                      <span className="text-ink font-semibold tabular-nums text-sm">
-                        {loading ? "..." : formatCurrency(totalAum)}
-                      </span>
+                      <div className="text-right">
+                        <span className="text-ink font-semibold tabular-nums text-sm block">
+                          {loading ? "..." : formatCurrency(totalAum)}
+                        </span>
+                        {!loading && navAsOfLabel && (
+                          <span className="text-[10px] text-muted block">
+                            NAV as of {navAsOfLabel}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex items-center justify-between pb-2 border-b border-line">
@@ -357,7 +418,11 @@ export default function DashboardPage() {
             <StatCard
               title="Assets Under Management"
               value={loading ? "—" : formatCurrency(totalAum)}
-              subtitle="6-Month verified folio holdings"
+              subtitle={
+                navAsOfLabel
+                  ? `NAV as of ${navAsOfLabel}`
+                  : "6-Month verified folio holdings"
+              }
               tint="peach"
               icon={<TrendingUp className="w-4 h-4 text-ink" />}
             />
@@ -489,6 +554,11 @@ export default function DashboardPage() {
                     formatCurrency(totalAum)
                   )}
                 </div>
+                {!loading && navAsOfLabel && (
+                  <span className="text-xs font-mono text-muted mt-1 block">
+                    NAV as of {navAsOfLabel}
+                  </span>
+                )}
               </div>
               <span className="px-3 py-1 rounded-full font-mono text-xs font-semibold bg-sand text-ink border border-line self-start sm:self-auto">
                 6-MONTH TREND

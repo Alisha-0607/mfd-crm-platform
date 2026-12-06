@@ -61,18 +61,33 @@ export default function ClientsPage() {
 
   const handleAddClient = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName || !pan) {
+    const trimmedName = fullName.trim();
+    const trimmedPan = pan.trim().toUpperCase();
+    const trimmedEmail = email.trim();
+    const cleanedMobile = mobileNumber.replace(/[\s\-()]/g, "").trim();
+
+    if (!trimmedName || !trimmedPan) {
       toastError("Full Name and PAN are required.");
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      toastError("Please enter a valid email address.");
+      return;
+    }
+
+    if (!/^\+?[0-9]{10,15}$/.test(cleanedMobile)) {
+      toastError("Please enter a valid 10 to 15 digit mobile number.");
       return;
     }
 
     setSaving(true);
     try {
       await api.post("/v1/clients", {
-        full_name: fullName.trim(),
-        pan: pan.trim().toUpperCase(),
-        email: email.trim() || undefined,
-        mobile_number: mobileNumber.trim() || undefined,
+        full_name: trimmedName,
+        pan: trimmedPan,
+        email: trimmedEmail,
+        mobile_number: cleanedMobile,
         risk_profile: riskProfile,
       });
 
@@ -282,10 +297,11 @@ export default function ClientsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-ink mb-1.5">
-                  Mobile Number
+                  Mobile Number *
                 </label>
                 <input
                   type="tel"
+                  required
                   value={mobileNumber}
                   onChange={(e) => setMobileNumber(e.target.value)}
                   placeholder="+91 98765 43210"
@@ -295,10 +311,11 @@ export default function ClientsPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-ink mb-1.5">
-                  Email Address
+                  Email Address *
                 </label>
                 <input
                   type="email"
+                  required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="vikram@example.com"

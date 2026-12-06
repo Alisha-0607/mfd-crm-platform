@@ -25,7 +25,7 @@ const SLIDES = [
   },
   {
     num: "03 / 03",
-    leftTitle: "WhatsApp Dispatch",
+    leftTitle: "Chat Dispatch",
     leftDesc: "Compliant instant client communication draft generation for portfolio performance summaries.",
     rightTitle: "Advisor In The Loop",
     rightDesc: "One-click approval workflow ensures you always retain full control of client interactions.",

@@ -24,7 +24,6 @@ import {
   Transaction,
   InteractionVector,
   Opportunity,
-  WhatsAppMessage,
 } from "@/types";
 import {
   ArrowLeft,
@@ -41,7 +40,9 @@ import {
   Cell,
   Tooltip,
 } from "recharts";
-
+// Temporary loose type for chat messages until the page is moved to the new chat API.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type WhatsAppMessage = any;
 // Chart order: accent, cerulean-deep, tangerine, sage, pink
 const ALLOCATION_COLORS = [
   "#1F7A87", // teal accent for /clients
@@ -73,6 +74,10 @@ function ClientDetailContent() {
   const [convAudioFile, setConvAudioFile] = useState<File | null>(null);
   const [convChannel, setConvChannel] = useState<"VoiceCall" | "WhatsApp" | "Email">("VoiceCall");
   const [submittingConv, setSubmittingConv] = useState(false);
+
+  // Invite to portal modal state
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [inviting, setInviting] = useState(false);
 
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat("en-IN", {
@@ -141,11 +146,56 @@ function ClientDetailContent() {
     }
   };
 
+  const handleInviteToPortal = async () => {
+    if (!client) return;
+    setInviting(true);
+    try {
+      await api.post<{ status: string }>(`/v1/clients/${client.client_id}/invite`, {});
+      toastSuccess("Portal invitation sent!");
+      setInviteModalOpen(false);
+      setClient((prev) => (prev ? { ...prev, portal_status: "invited" } : prev));
+      fetchClientData();
+    } catch (err: any) {
+      toastError(err.message || "Failed to send portal invite");
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const portalStatus =
+    client?.portal_status || (client?.auth_user_id ? "invited" : "not_invited");
+  const portalStatusLabel =
+    portalStatus === "active"
+      ? "Active"
+      : portalStatus === "invited"
+      ? "Invited"
+      : "Not invited";
+
+  const formatNavDate = (dateStr?: string | null) => {
+    if (!dateStr) return null;
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return new Intl.DateTimeFormat("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(d);
+  };
+
   // Compute total portfolio valuation
   const totalValuation = holdings.reduce(
     (sum, h) => sum + Number(h.total_units || 0) * Number(h.current_nav || 0),
     0
   );
+
+  const latestNavAsOf = React.useMemo(() => {
+    const timestamps = holdings
+      .map((h) => h.valuation_timestamp)
+      .filter((t): t is string => Boolean(t && t.trim()));
+    if (timestamps.length === 0) return null;
+    timestamps.sort();
+    return formatNavDate(timestamps[timestamps.length - 1]);
+  }, [holdings]);
 
   // Group holdings by AMC for allocation donut chart
   const allocationData = React.useMemo(() => {
@@ -186,9 +236,21 @@ function ClientDetailContent() {
     {
       key: "current_nav",
       header: "NAV",
-      render: (h) => (
-        <span className="tabular-nums font-medium">₹{Number(h.current_nav).toFixed(2)}</span>
-      ),
+      render: (h) => {
+        const navDate = formatNavDate(h.valuation_timestamp);
+        return (
+          <div>
+            <span className="tabular-nums font-medium block">
+              ₹{Number(h.current_nav).toFixed(2)}
+            </span>
+            {navDate && (
+              <span className="text-[10px] text-muted block">
+                NAV as of {navDate}
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: "valuation",
@@ -298,6 +360,36 @@ function ClientDetailContent() {
                     ID: {client.client_id.substring(0, 8)}...
                   </span>
                 </div>
+                <div className="flex flex-wrap items-center gap-3 mt-3">
+                  <span className="inline-flex items-center gap-1.5 text-xs text-cream/90 bg-cream/15 px-3 py-1 rounded-full">
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        portalStatus === "active"
+                          ? "bg-emerald-300"
+                          : portalStatus === "invited"
+                          ? "bg-amber-300"
+                          : "bg-cream/50"
+                      }`}
+                    />
+                    Portal status: <strong className="font-semibold">{portalStatusLabel}</strong>
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="!bg-cream !text-ink !border-cream hover:!bg-cream/90"
+                    disabled={!client.email || portalStatus === "active"}
+                    onClick={() => setInviteModalOpen(true)}
+                    icon={<Mail className="w-3.5 h-3.5" />}
+                  >
+                    Invite to portal
+                  </Button>
+                  {!client.email && (
+                    <span className="text-[11px] text-cream/75">
+                      Add an email to invite
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -311,6 +403,11 @@ function ClientDetailContent() {
               <span className="text-xs text-cream/75 mt-0.5 font-normal">
                 {holdings.length} Active Scheme Holdings
               </span>
+              {latestNavAsOf && (
+                <span className="text-[11px] font-mono text-cream/75 mt-1">
+                  NAV as of {latestNavAsOf}
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -665,6 +762,47 @@ function ClientDetailContent() {
           </GlassCard>
         </div>
       </div>
+
+      {/* Invite to Portal Confirmation Dialog */}
+      <Dialog
+        open={inviteModalOpen}
+        onClose={() => setInviteModalOpen(false)}
+        title="Invite Client to Portal"
+        description="Send a portal access invitation to this investor."
+        maxWidth="sm"
+      >
+        <div className="space-y-4 mt-2">
+          <p className="text-sm text-ink">
+            Send a portal invitation email to{" "}
+            <span className="font-semibold">{client?.full_name}</span> at{" "}
+            <span className="font-mono text-xs bg-sand/50 px-2 py-0.5 rounded">
+              {client?.email}
+            </span>
+            ?
+          </p>
+          <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-line">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setInviteModalOpen(false)}
+              disabled={inviting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              loading={inviting}
+              onClick={handleInviteToPortal}
+              icon={<Send className="w-3.5 h-3.5" />}
+            >
+              Confirm &amp; Send Invite
+            </Button>
+          </div>
+        </div>
+      </Dialog>
 
       {/* Add Conversation Dialog */}
       <Dialog

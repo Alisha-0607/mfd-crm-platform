@@ -80,10 +80,10 @@ const AGENTS: AgentItem[] = [
   },
   {
     id: "whatsapp",
-    name: AGENT_NAMES.whatsapp,
-    title: "AGENTWHATSAPP",
+    name: AGENT_NAMES.assistant,
+    title: "AGENTASSISTANT",
     caption:
-      "Drafts personalized, regulatory-compliant client messages and portfolio summaries sent through official WhatsApp channels with advisor-in-the-loop approvals.",
+      "Drafts personalized, regulatory-compliant client messages and portfolio summaries sent through official chat channels with advisor-in-the-loop approvals.",
     gradient: "linear-gradient(135deg, #F29CC0 0%, #BE185D 100%)", // Pink
     iconSvg: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-6 h-6">
@@ -93,14 +93,14 @@ const AGENTS: AgentItem[] = [
     miniUi: (
       <div className="space-y-2 text-paper text-xs font-mono">
         <div className="flex justify-between border-b border-paper/20 pb-2">
-          <span>WHATSAPP CONVERSATION</span>
+          <span>CHAT CONVERSATION</span>
           <span className="text-sand">VERIFIED DISPATCH</span>
         </div>
         <div className="bg-paper/20 rounded-xl rounded-tl-none p-3 text-[11px] font-body leading-relaxed text-paper">
           "Hi Sharma family! Your quarterly mutual fund portfolio performance report is prepared with net AUM of ₹1.42 Cr (+14.8% YoY)."
         </div>
         <div className="flex gap-2 pt-1 font-mono text-[10px]">
-          <span className="bg-paper/30 px-2.5 py-1 rounded text-paper font-semibold">✓ Send WhatsApp</span>
+          <span className="bg-paper/30 px-2.5 py-1 rounded text-paper font-semibold">✓ Send Message</span>
           <span className="border border-paper/30 px-2.5 py-1 rounded text-paper/70">Edit Draft</span>
         </div>
       </div>
@@ -132,7 +132,7 @@ const AGENTS: AgentItem[] = [
           <span className="text-sand">18ms</span>
         </div>
         <div className="bg-paper/10 p-2 rounded flex justify-between items-center text-[11px]">
-          <span>CRM → WhatsApp Dispatch</span>
+          <span>CRM → Chat Dispatch</span>
           <span className="text-sand">42ms</span>
         </div>
         <div className="text-[10px] text-paper/60 pt-1">

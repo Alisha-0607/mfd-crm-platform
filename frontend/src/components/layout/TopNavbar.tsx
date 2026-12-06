@@ -100,7 +100,7 @@ function getNavForRole(
           { name: "Import", href: "/import", icon: <UploadCloud className="w-4 h-4" /> },
           { name: "Ask your clients", href: "/search", icon: <Search className="w-4 h-4" /> },
           { name: "Opportunities", href: "/opportunities", icon: <Sparkles className="w-4 h-4" /> },
-          { name: "WhatsApp", href: "/whatsapp", icon: <MessageSquare className="w-4 h-4" /> },
+          { name: "Chat assistant", href: "/whatsapp", icon: <MessageSquare className="w-4 h-4" /> },
           { name: "Command Center", href: "/command-center", icon: <Terminal className="w-4 h-4" /> },
         ],
       },

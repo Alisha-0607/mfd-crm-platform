@@ -1,9 +1,12 @@
 """Deterministic Python cleaning and normalization for RTA transaction records."""
 
-from datetime import datetime, timezone
+from datetime import timezone
+import math
 import re
 from typing import Any, Dict, List, Optional
 from dateutil import parser as date_parser
+
+_ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 
 # Known AMC standard mappings
 AMC_LOOKUP = {
@@ -27,26 +30,29 @@ def _clean_str(val: Any) -> str:
     return " ".join(s.split()) if s else ""
 
 
-def _parse_float(val: Any) -> float:
+def _parse_float_strict(val: Any, field_name: str) -> Optional[float]:
     if val is None:
-        return 0.0
+        return None
     s = str(val).strip()
-    if not s or s.lower() in ("none", "nan", "null", "-"):
-        return 0.0
-    # Remove currency symbols, commas, spaces
-    cleaned = re.sub(r"[^\d.-]", "", s)
+    if not s or s.lower() in ("none", "nan", "null", "<na>", "-"):
+        return None
+    cleaned = re.sub(r"^(?:Rs\.?|INR)\s*", "", s, flags=re.IGNORECASE)
+    cleaned = re.sub(r"[₹$,\s]", "", cleaned)
     try:
-        return abs(float(cleaned))
-    except (ValueError, TypeError):
-        return 0.0
+        num = float(cleaned)
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"Invalid numeric value for {field_name}: '{s}'") from exc
+    if math.isnan(num) or math.isinf(num):
+        raise ValueError(f"Invalid numeric value for {field_name}: '{s}'")
+    return num
 
 
-def _parse_date(val: Any) -> str:
+def _parse_date_strict(val: Any) -> str:
     if val is None:
-        return datetime.now(timezone.utc).isoformat()
+        raise ValueError("Missing transaction date")
     s = str(val).strip()
-    if not s or s.lower() in ("none", "nan", "null"):
-        return datetime.now(timezone.utc).isoformat()
+    if not s or s.lower() in ("none", "nan", "null", "<na>"):
+        raise ValueError("Missing transaction date")
     try:
         # If starts with 4-digit year (YYYY-MM-DD or YYYY/MM/DD), parse with yearfirst
         if re.match(r"^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}", s):
@@ -58,8 +64,8 @@ def _parse_date(val: Any) -> str:
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.isoformat()
-    except Exception:
-        return datetime.now(timezone.utc).isoformat()
+    except Exception as exc:
+        raise ValueError(f"Invalid transaction date: '{s}'") from exc
 
 
 def _normalize_txn_type(val: Any) -> str:
@@ -125,13 +131,33 @@ def normalize_rows(
         folio_number = folio_number.strip("/")
 
         isin = _clean_str(get_mapped("isin")).upper()
+        if not isin or not _ISIN_RE.match(isin):
+            raise ValueError(f"Invalid ISIN format: '{isin or 'missing'}'")
+
         scheme_name = _clean_str(get_mapped("scheme_name"))
         amc_code = _normalize_amc_code(get_mapped("amc_code"), scheme_name)
         txn_type = _normalize_txn_type(get_mapped("txn_type"))
 
-        units = _parse_float(get_mapped("units"))
-        amount = _parse_float(get_mapped("amount"))
-        nav = _parse_float(get_mapped("nav"))
+        units_opt = _parse_float_strict(get_mapped("units"), "units")
+        amount_opt = _parse_float_strict(get_mapped("amount"), "amount")
+        nav_opt = _parse_float_strict(get_mapped("nav"), "nav")
+        brokerage_opt = _parse_float_strict(
+            get_mapped("brokerage_amount"), "brokerage_amount"
+        )
+
+        if units_opt is not None and units_opt < 0:
+            raise ValueError(f"Units cannot be negative: {units_opt}")
+        if amount_opt is not None and amount_opt < 0:
+            raise ValueError(f"Amount cannot be negative: {amount_opt}")
+        if nav_opt is not None and nav_opt < 0:
+            raise ValueError(f"NAV cannot be negative: {nav_opt}")
+        if brokerage_opt is not None and brokerage_opt < 0:
+            raise ValueError(f"Brokerage amount cannot be negative: {brokerage_opt}")
+
+        units = units_opt if units_opt is not None else 0.0
+        amount = amount_opt if amount_opt is not None else 0.0
+        nav = nav_opt if nav_opt is not None else 0.0
+        brokerage_amount = brokerage_opt if brokerage_opt is not None else 0.0
 
         # Reconcile units, amount, and nav if one is missing
         if nav <= 0 and units > 0 and amount > 0:
@@ -141,8 +167,10 @@ def normalize_rows(
         elif units <= 0 and amount > 0 and nav > 0:
             units = round(amount / nav, 4)
 
-        txn_date = _parse_date(get_mapped("txn_date"))
-        brokerage_amount = _parse_float(get_mapped("brokerage_amount"))
+        if units == 0.0 and amount == 0.0:
+            raise ValueError("Both units and amount are missing or zero")
+
+        txn_date = _parse_date_strict(get_mapped("txn_date"))
 
         normalized_list.append(
             {

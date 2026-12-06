@@ -81,7 +81,7 @@ export const Nav: React.FC = () => {
             Sign In
           </Link>
           <Link href={DEMO_URL} className={styles.navTryDemo}>
-            Try The Demo
+            Get started
           </Link>
         </div>
       </nav>

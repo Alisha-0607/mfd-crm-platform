@@ -7,6 +7,7 @@ export interface PortalSummary {
   }>;
   next_sip_date: string | null;
   next_premium_date: string | null;
+  nav_as_of?: string | null;
 }
 
 export interface PortalHoldingItem {

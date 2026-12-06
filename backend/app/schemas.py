@@ -1,9 +1,36 @@
 """Pydantic schemas for REST API request and response validation."""
 
 from datetime import datetime
+import re
 from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_MOBILE_RE = re.compile(r"^\+?[0-9]{10,15}$")
+
+
+def _validate_email_value(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
+    cleaned = v.strip()
+    if not cleaned:
+        return None
+    if not _EMAIL_RE.match(cleaned):
+        raise ValueError("Invalid email address")
+    return cleaned
+
+
+def _validate_mobile_value(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
+    cleaned = re.sub(r"[\s\-()]", "", v.strip())
+    if not cleaned:
+        return None
+    if not _MOBILE_RE.match(cleaned):
+        raise ValueError("Mobile number must contain 10 to 15 digits")
+    return cleaned
+
 
 # ============================================================================
 # Client Schemas
@@ -38,6 +65,16 @@ class ClientCreate(ClientBase):
         description="10-character Permanent Account Number (PAN)",
     )
 
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_email_value(v)
+
+    @field_validator("mobile_number")
+    @classmethod
+    def validate_mobile_number(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_mobile_value(v)
+
 
 class ClientUpdate(BaseModel):
     """Payload to update an existing client."""
@@ -51,16 +88,35 @@ class ClientUpdate(BaseModel):
     ] = None
     kyc_status: Optional[str] = None
 
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_email_value(v)
+
+    @field_validator("mobile_number")
+    @classmethod
+    def validate_mobile_number(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_mobile_value(v)
+
 
 class ClientResponse(ClientBase):
     """Client profile representation returned to callers (never exposes raw PAN)."""
 
     client_id: UUID
     advisor_id: UUID
+    firm_id: Optional[UUID] = None
+    auth_user_id: Optional[UUID] = None
+    portal_status: Optional[Literal["not_invited", "invited", "active"]] = None
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ClientInviteResponse(BaseModel):
+    """Response returned after inviting a client to the portal."""
+
+    status: Literal["invited"] = "invited"
 
 
 class ClientListResponse(BaseModel):
@@ -198,6 +254,7 @@ class SearchResponse(BaseModel):
 class CRMRunResponse(BaseModel):
     """Response returned by AgentCRM execution."""
 
+    job_id: Optional[str] = None
     interaction_id: Optional[UUID] = None
     client_id: UUID
     channel: str
@@ -292,6 +349,7 @@ class ResolveReviewRequest(BaseModel):
 class AuditorRunResponse(BaseModel):
     """Auditor execution run summary."""
 
+    job_id: Optional[str] = None
     run_id: Optional[str] = None
     status: Optional[str] = None
     rows_read: int
@@ -331,3 +389,23 @@ class AgentRunRecordResponse(BaseModel):
     steps: Optional[List[Dict[str, Any]]] = None
 
     model_config = ConfigDict(from_attributes=True, extra="allow")
+
+
+class JobResponse(BaseModel):
+    """Unified background/async job status and plain-language result."""
+
+    id: str
+    job_type: Literal["import", "audio_note", "statement_upload"]
+    status: Literal["queued", "running", "done", "failed"]
+    progress: int = Field(0, ge=0, le=100)
+    file_name: Optional[str] = None
+    message: Optional[str] = None
+    summary: Optional[str] = None
+    rows_imported: int = 0
+    rows_need_review: int = 0
+    rows_duplicates: int = 0
+    error_message: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)

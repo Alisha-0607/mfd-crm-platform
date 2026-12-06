@@ -13,9 +13,14 @@ export interface UserProfile {
   updated_at?: string;
 }
 
+export type PortalStatus = "not_invited" | "invited" | "active";
+
 export interface ClientProfile {
   client_id: string;
   advisor_id: string;
+  firm_id?: string | null;
+  auth_user_id?: string | null;
+  portal_status?: PortalStatus;
   full_name: string;
   email?: string;
   mobile_number?: string;
@@ -191,6 +196,7 @@ export interface DashboardSummary {
   assets_series_6m: { month: string; aum: number }[];
   commission_series_6m: { month: string; amount: number }[];
   last_10_agent_runs: AgentRun[];
+  nav_as_of?: string | null;
 }
 
 export interface DeveloperProposal {

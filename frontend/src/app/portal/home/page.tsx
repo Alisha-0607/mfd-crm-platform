@@ -116,7 +116,9 @@ export default function PortalHomePage() {
                   {formatRupees(summary?.net_worth ?? 0)}
                 </div>
                 <p className="text-xs text-muted mt-1">
-                  Current valuation across all mutual fund holdings
+                  {summary?.nav_as_of
+                    ? `NAV as of ${formatPortalDate(summary.nav_as_of)}`
+                    : "Current valuation across all mutual fund holdings"}
                 </p>
               </div>
             </div>
