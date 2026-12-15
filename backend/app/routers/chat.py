@@ -6,6 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from agents.orchestrator import (
     cancel_chat_action,
@@ -159,7 +160,7 @@ async def process_chat_message(
     if ctx.role == "client":
         target_cid = ctx.client_id
     elif payload.client_id is not None:
-        _verify_client_accessible(payload.client_id, ctx)
+        await run_in_threadpool(_verify_client_accessible, payload.client_id, ctx)
         target_cid = str(payload.client_id)
 
     advisor_id = (
@@ -175,7 +176,8 @@ async def process_chat_message(
             "text_length": len(payload.message.strip()),
         },
     ) as tracker:
-        result = run_chat_turn(
+        result = await run_in_threadpool(
+            run_chat_turn,
             ctx=ctx,
             message=payload.message,
             file_id=payload.file_id,
@@ -217,7 +219,7 @@ async def process_chat_message(
 
 
 @router.get("/history", response_model=List[Dict[str, Any]])
-def get_chat_history(
+async def get_chat_history(
     client_id: Optional[UUID] = Query(
         None, description="Target client UUID (staff only)"
     ),
@@ -228,12 +230,15 @@ def get_chat_history(
     if ctx.role == "client":
         if not ctx.client_id:
             return []
-        return get_chat_messages_history(client_id=ctx.client_id, limit=limit)
+        return await run_in_threadpool(
+            get_chat_messages_history, client_id=ctx.client_id, limit=limit
+        )
 
     if not client_id:
         return []
-    _verify_client_accessible(client_id, ctx)
-    return get_chat_messages_history(
+    await run_in_threadpool(_verify_client_accessible, client_id, ctx)
+    return await run_in_threadpool(
+        get_chat_messages_history,
         client_id=str(client_id),
         advisor_ids=ctx.accessible_advisor_ids,
         limit=limit,
@@ -241,14 +246,15 @@ def get_chat_history(
 
 
 @router.get("/conversations/{client_id}/messages", response_model=List[Dict[str, Any]])
-def get_client_chat_messages(
+async def get_client_chat_messages(
     client_id: UUID,
     limit: int = Query(100, ge=1, le=500, description="Maximum messages to retrieve"),
     ctx: AuthContext = Depends(require_staff),
 ):
     """Retrieve in-app chat message thread for a specific client profile."""
-    _verify_client_accessible(client_id, ctx)
-    return get_chat_messages_history(
+    await run_in_threadpool(_verify_client_accessible, client_id, ctx)
+    return await run_in_threadpool(
+        get_chat_messages_history,
         client_id=str(client_id),
         advisor_ids=ctx.accessible_advisor_ids,
         limit=limit,
@@ -256,14 +262,16 @@ def get_client_chat_messages(
 
 
 @router.get("/handoffs", response_model=List[Dict[str, Any]])
-def get_chat_handoffs(
+async def get_chat_handoffs(
     limit: int = Query(
         50, ge=1, le=200, description="Maximum pending handoffs to retrieve"
     ),
     ctx: AuthContext = Depends(require_staff),
 ):
     """Retrieve pending client advisor handoffs scoped to the authenticated advisor."""
-    return get_pending_handoffs(advisor_ids=ctx.accessible_advisor_ids, limit=limit)
+    return await run_in_threadpool(
+        get_pending_handoffs, advisor_ids=ctx.accessible_advisor_ids, limit=limit
+    )
 
 
 @router.post("/confirm/{action_id}")
@@ -272,7 +280,7 @@ async def confirm_action_endpoint(
     ctx: AuthContext = Depends(verify_api_key),
 ):
     """Confirms and executes a staged state-changing action."""
-    result = confirm_chat_action(str(action_id), ctx)
+    result = await run_in_threadpool(confirm_chat_action, str(action_id), ctx)
     st = result.get("status")
     if st == "not_found":
         raise HTTPException(
@@ -301,7 +309,7 @@ async def cancel_action_endpoint(
     ctx: AuthContext = Depends(verify_api_key),
 ):
     """Cancels a staged state-changing action."""
-    result = cancel_chat_action(str(action_id), ctx)
+    result = await run_in_threadpool(cancel_chat_action, str(action_id), ctx)
     st = result.get("status")
     if st == "not_found":
         raise HTTPException(
@@ -321,12 +329,14 @@ async def get_job_progress_endpoint(
 ):
     """Polls background import job progress and plain-language summary."""
     try:
-        res = (
-            supabase.table("agent_runs")
-            .select("*")
-            .eq("id", str(job_id))
-            .limit(1)
-            .execute()
+        res = await run_in_threadpool(
+            lambda: (
+                supabase.table("agent_runs")
+                .select("*")
+                .eq("id", str(job_id))
+                .limit(1)
+                .execute()
+            )
         )
         if not res.data:
             raise HTTPException(

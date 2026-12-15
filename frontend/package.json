@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "cap:sync": "cap sync",
-    "cap:open": "cap open android"
+    "cap:open": "cap open android",
+    "cap:icons": "capacitor-assets generate --android --assetPath assets --iconBackgroundColor #FCEFE0 --iconBackgroundColorDark #FCEFE0"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.11",
@@ -28,6 +29,7 @@
     "serve": "^14.2.8"
   },
   "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
     "@capacitor/cli": "^9.1.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

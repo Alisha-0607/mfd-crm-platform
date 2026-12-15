@@ -1,30 +1,11 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { APP_NAME, DEMO_URL } from "@/config/brand";
-import { supabase } from "@/lib/supabase";
 import styles from "./landing.module.css";
 
 export const Nav: React.FC = () => {
-  const router = useRouter();
-  const [isSignedIn, setIsSignedIn] = useState(false);
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setIsSignedIn(!!session);
-    });
-  }, []);
-
-  const handleApiClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    if (isSignedIn) {
-      router.push("/developers");
-    } else {
-      router.push("/login");
-    }
-  };
 
   const handleScrollTo = (id: string) => (e: React.MouseEvent) => {
     e.preventDefault();
@@ -58,13 +39,6 @@ export const Nav: React.FC = () => {
             className={styles.navLink}
           >
             Agents
-          </a>
-          <a
-            href={isSignedIn ? "/developers" : "/login"}
-            onClick={handleApiClick}
-            className={styles.navLink}
-          >
-            API
           </a>
           <a
             href="#footer"

@@ -19,38 +19,28 @@ npx cap add android
 
 > `npx cap add android` creates the `frontend/android/` native project (only needed once).
 
-## 2. Configure Icons & Splash Screen
+## 2. Build & Sync with `APP_URL`
 
-Reuse the existing violet PWA icons located in `frontend/public/icons/`:
-
-- `public/icons/icon-512.png` — base app icon and splash screen emblem
-- `public/icons/icon-512-maskable.png` — adaptive icon foreground
-
-To generate all Android density buckets (`mipmap-*` and `drawable-*`) automatically:
-
-1. Copy `frontend/public/icons/icon-512.png` to `frontend/assets/icon.png` (and optionally `icon-512-maskable.png` to `frontend/assets/icon-foreground.png`, plus a `splash.png` centered on your brand background).
-2. Run:
-   ```bash
-   npx @capacitor/assets generate --android
-   ```
-   Alternatively, right-click `app/res` in Android Studio → **New → Image Asset** and select `frontend/public/icons/icon-512.png`.
-
-## 3. Sync Configuration with Live `APP_URL`
-
-Set `APP_URL` to your live HTTPS Render URL and sync Capacitor:
+Set `APP_URL` to your live HTTPS URL, build the frontend, sync Capacitor, and generate Android icons from `frontend/assets/`:
 
 ```bash
 # macOS / Linux
-APP_URL=https://your-service.onrender.com npm run cap:sync
+export APP_URL=https://your-service.onrender.com
+npm run build
+npx cap sync android
+npm run cap:icons
 
 # Windows PowerShell
-$env:APP_URL="https://your-service.onrender.com"; npm run cap:sync
+$env:APP_URL="https://your-service.onrender.com"
+npm run build
+npx cap sync android
+npm run cap:icons
 ```
 
-> `cleartext` is set to `false` in `frontend/capacitor.config.ts`, so `APP_URL` **must** use `https://`.
+> `androidScheme` is `'https'` and `cleartext` is `false` in `frontend/capacitor.config.ts`, so `APP_URL` **must** use `https://`.
 > If you need to change the package identifier (`com.anvesh.app`), update `appId` in `frontend/capacitor.config.ts` **before** publishing your first release.
 
-## 4. Open in Android Studio
+## 3. Open in Android Studio
 
 ```bash
 npm run cap:open
@@ -58,7 +48,7 @@ npm run cap:open
 
 Wait for Gradle sync to complete.
 
-## 5. Generate a Signed App Bundle (`.aab`)
+## 4. Generate a Signed App Bundle (`.aab`)
 
 1. In Android Studio, select **Build → Generate Signed Bundle / APK…**.
 2. Choose **Android App Bundle** and click **Next**.

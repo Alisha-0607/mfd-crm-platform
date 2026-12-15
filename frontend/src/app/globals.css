@@ -130,12 +130,12 @@
   --accent-soft: #E1EAF4;
   --accent-ink: #1E1512;
 }
-[data-hue="night"], [data-hue="/command-center"], [data-hue="/ai-builder"] {
+[data-hue="night"], [data-hue="/command-center"] {
   --accent: #0F1A30;
   --accent-soft: rgba(15, 26, 48, 0.15);
   --accent-ink: #FFF8E8;
 }
-[data-hue="ink"], [data-hue="/developers"] {
+[data-hue="ink"] {
   --accent: #1E1512;
   --accent-soft: rgba(30, 21, 18, 0.15);
   --accent-ink: #FFF8E8;

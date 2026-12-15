@@ -135,7 +135,6 @@ export default function CommissionsPage() {
           <HeroHeader
             compact
             align="left"
-            badge="[ REVENUE · AUDIT ]"
             title={
               <>
                 COMMISSION <span className="font-script text-poppy lowercase">ledger</span>

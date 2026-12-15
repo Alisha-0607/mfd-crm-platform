@@ -14,8 +14,6 @@ import {
   Terminal,
   Percent,
   Activity,
-  Code2,
-  KeyRound,
   Settings,
   ChevronLeft,
   ChevronRight,
@@ -76,13 +74,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         { name: "Commissions", href: "/commissions", icon: <Percent className="w-4 h-4" /> },
         { name: "Agent activity", href: "/agent-activity", icon: <Activity className="w-4 h-4" /> },
-      ],
-    },
-    {
-      name: "Build",
-      items: [
-        { name: "AI Builder", href: "/ai-builder", icon: <Code2 className="w-4 h-4" /> },
-        { name: "API and developers", href: "/developers", icon: <KeyRound className="w-4 h-4" /> },
       ],
     },
     {

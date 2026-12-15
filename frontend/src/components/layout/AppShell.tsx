@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { TopNavbar } from "./TopNavbar";
 import { api } from "@/lib/api";
+import { useProfile } from "@/hooks/useProfile";
 import { DashboardSummary } from "@/types";
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({
@@ -11,8 +12,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [reviewCount, setReviewCount] = useState(0);
   const pathname = usePathname() || "";
+  const { role } = useProfile();
 
   useEffect(() => {
+    if (role !== "staff") {
+      setReviewCount(0);
+      return;
+    }
     let isMounted = true;
     api
       .get<DashboardSummary>("/v1/dashboard/summary")
@@ -28,19 +34,18 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [role]);
 
   const getHue = (path: string) => {
-    if (path.startsWith("/platform")) return "cerulean";
+    if (path.startsWith("/platform") || path.startsWith("/firm")) return "cerulean";
     if (path.startsWith("/dashboard")) return "tangerine";
     if (path.startsWith("/clients") || path.startsWith("/agent-activity")) return "teal";
-    if (path.startsWith("/import") || path.startsWith("/whatsapp")) return "sage";
+    if (path.startsWith("/import") || path.startsWith("/chat")) return "sage";
     if (path.startsWith("/review")) return "pink";
     if (path.startsWith("/opportunities")) return "gold";
     if (path.startsWith("/commissions")) return "wine";
     if (path.startsWith("/search")) return "cerulean";
-    if (path.startsWith("/command-center") || path.startsWith("/ai-builder")) return "night";
-    if (path.startsWith("/developers")) return "ink";
+    if (path.startsWith("/command-center")) return "night";
     if (path.startsWith("/settings")) return "sand";
     return "tangerine";
   };

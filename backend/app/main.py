@@ -1,11 +1,15 @@
 """Main FastAPI application gateway for MFD & Wealth CRM."""
 
+import asyncio
+from contextlib import asynccontextmanager
 import importlib
 import logging
 import time
 from pathlib import Path
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from app.config import settings
@@ -13,11 +17,13 @@ from app.db import reset_query_count, get_query_count
 from app.routers import (
     agents,
     api_keys,
+    auth,
     chat,
     clients,
     commissions,
     dashboard,
     developer,
+    firm,
     holdings,
     interactions,
     jobs,
@@ -52,12 +58,25 @@ class TimingMiddleware(BaseHTTPMiddleware):
         return response
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Run startup diagnostics without blocking event loop."""
+    try:
+        from app.llm import check_configured_models_on_startup
+
+        await asyncio.to_thread(check_configured_models_on_startup)
+    except Exception as exc:
+        logger.warning("Startup LLM model check error: %s", type(exc).__name__)
+    yield
+
+
 app = FastAPI(
     title="MFD & Wealth CRM API Gateway",
     description="AI-Native CRM and Public REST API for Mutual Fund Distributors",
     version="0.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 # Enable Cross-Origin Resource Sharing (CORS)
@@ -77,6 +96,28 @@ app.add_middleware(
 )
 app.add_middleware(TimingMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Return Pydantic validation errors as a plain string message without echoing sensitive inputs."""
+    messages = []
+    for err in exc.errors():
+        loc = [
+            str(part)
+            for part in err.get("loc", [])
+            if part not in ("body", "query", "path")
+        ]
+        field = ".".join(loc)
+        msg = err.get("msg", "Invalid value")
+        if msg.startswith("Value error, "):
+            msg = msg[len("Value error, ") :]
+        messages.append(f"{field}: {msg}" if field else msg)
+    detail = "; ".join(messages) if messages else "Validation error"
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={"detail": detail},
+    )
 
 
 # Core health check endpoint
@@ -125,10 +166,12 @@ def load_extensions(app_router: APIRouter) -> None:
 
 # Group all v1 endpoints under /v1
 v1_router = APIRouter(prefix="/v1")
+v1_router.include_router(auth.router)
 v1_router.include_router(api_keys.router)
 v1_router.include_router(clients.router)
 v1_router.include_router(commissions.router)
 v1_router.include_router(dashboard.router)
+v1_router.include_router(firm.router)
 v1_router.include_router(holdings.router)
 v1_router.include_router(interactions.router)
 v1_router.include_router(search.router)

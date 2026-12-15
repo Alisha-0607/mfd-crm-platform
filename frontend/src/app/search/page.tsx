@@ -49,7 +49,7 @@ export default function SearchPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [convClientId, setConvClientId] = useState("");
   const [convText, setConvText] = useState("");
-  const [convChannel, setConvChannel] = useState<"VoiceCall" | "WhatsApp" | "Email">("VoiceCall");
+  const [convChannel, setConvChannel] = useState<"VoiceCall" | "InAppChat" | "Email">("VoiceCall");
   const [savingConv, setSavingConv] = useState(false);
 
   const handleSearch = async (e: React.FormEvent) => {
@@ -104,13 +104,12 @@ export default function SearchPage() {
           <HeroHeader
             compact
             align="center"
-            badge="[ SEMANTIC · MEMORY ]"
             title={
               <>
                 ASK YOUR <span className="font-script text-poppy lowercase">clients</span>
               </>
             }
-            subtitle="Search across all client conversations, audio call transcripts, WhatsApp interactions, and notes."
+            subtitle="Search across all client conversations, audio call transcripts, Chat assistant interactions, and notes."
             ctaLabel="Index Note / Call"
             onCta={() => setDrawerOpen(true)}
           />
@@ -249,7 +248,7 @@ export default function SearchPage() {
             <EmptyState
               illustration="magnifier"
               title="Semantic Client Memory is Ready"
-              description="Type any natural-language question above to search across phone calls, notes, and WhatsApp messages."
+              description="Type any natural-language question above to search across phone calls, notes, and Chat assistant messages."
             />
           )}
 
@@ -285,7 +284,7 @@ export default function SearchPage() {
                   className="w-full px-4 py-2.5 rounded-[14px] text-sm bg-surface border border-border text-ink focus:outline-none focus:ring-2 focus:ring-primary font-normal cursor-pointer"
                 >
                   <option value="VoiceCall">Phone Call</option>
-                  <option value="WhatsApp">WhatsApp Message</option>
+                  <option value="InAppChat">Chat assistant</option>
                   <option value="Email">Email Communication</option>
                 </select>
               </div>

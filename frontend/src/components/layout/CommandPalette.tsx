@@ -13,8 +13,6 @@ import {
   Terminal,
   Percent,
   Activity,
-  Code2,
-  KeyRound,
   Settings,
   Search as SearchIcon,
 } from "lucide-react";
@@ -30,16 +28,14 @@ interface CommandItem {
 const COMMAND_ITEMS: CommandItem[] = [
   { id: "dashboard", title: "Dashboard", group: "Overview", path: "/dashboard", icon: <LayoutDashboard className="w-4 h-4" /> },
   { id: "clients", title: "Clients Directory", group: "Overview", path: "/clients", icon: <Users className="w-4 h-4" /> },
+  { id: "commissions", title: "Commissions & Leaks", group: "Overview", path: "/commissions", icon: <Percent className="w-4 h-4" /> },
   { id: "import", title: "Import RTA Feeds", group: "Agents", path: "/import", icon: <UploadCloud className="w-4 h-4" /> },
   { id: "review", title: "Review Queue", group: "Agents", path: "/review", icon: <CheckSquare className="w-4 h-4" /> },
   { id: "search", title: "Ask Your Clients (Semantic Search)", group: "Agents", path: "/search", icon: <Search className="w-4 h-4" /> },
   { id: "opportunities", title: "Client Opportunities", group: "Agents", path: "/opportunities", icon: <Sparkles className="w-4 h-4" /> },
-  { id: "whatsapp", title: "Chat Assistant", group: "Agents", path: "/whatsapp", icon: <MessageSquare className="w-4 h-4" /> },
+  { id: "chat", title: "Chat Assistant", group: "Agents", path: "/chat", icon: <MessageSquare className="w-4 h-4" /> },
   { id: "command-center", title: "Command Center (Orchestrator)", group: "Agents", path: "/command-center", icon: <Terminal className="w-4 h-4" /> },
-  { id: "commissions", title: "Commissions & Leaks", group: "Business", path: "/commissions", icon: <Percent className="w-4 h-4" /> },
-  { id: "agent-activity", title: "Agent Run Activity", group: "Business", path: "/agent-activity", icon: <Activity className="w-4 h-4" /> },
-  { id: "ai-builder", title: "AI Builder (AgentDeveloper)", group: "Build", path: "/ai-builder", icon: <Code2 className="w-4 h-4" /> },
-  { id: "developers", title: "API Keys & Developers", group: "Build", path: "/developers", icon: <KeyRound className="w-4 h-4" /> },
+  { id: "agent-activity", title: "Agent Run Activity", group: "Agents", path: "/agent-activity", icon: <Activity className="w-4 h-4" /> },
   { id: "settings", title: "Settings & Commission Rules", group: "Settings", path: "/settings", icon: <Settings className="w-4 h-4" /> },
 ];
 

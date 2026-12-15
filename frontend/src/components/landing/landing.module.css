@@ -342,10 +342,8 @@
   font-style: italic;
   font-weight: 400;
   color: var(--poppy);
-  font-size: clamp(48px, 9vw, 110px);
+  font-size: clamp(31px, 5.85vw, 72px);
   line-height: 0.85;
-  margin-top: -0.15em;
-  transform: rotate(-3deg);
   display: block;
 }
 
@@ -1160,7 +1158,7 @@
 
 .footerColsGrid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 36px;
   margin-bottom: 48px;
 }

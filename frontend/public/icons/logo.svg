@@ -1,7 +1,0 @@
-<svg viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect width="512" height="512" rx="128" fill="#D7261E"/>
-  <circle cx="256" cy="256" r="180" stroke="#FFF8E8" stroke-width="12" fill="none" opacity="0.3"/>
-  <circle cx="256" cy="256" r="140" fill="#FFF8E8" opacity="0.1"/>
-  <!-- Stylized MFD monogram crest in cream mark -->
-  <path d="M170 340 V180 L256 270 L342 180 V340" stroke="#FFF8E8" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>

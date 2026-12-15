@@ -181,7 +181,7 @@ export default function PortalProfilePage() {
                   {profile?.risk_profile ? (
                     <RiskBadge risk={profile.risk_profile} size="md" />
                   ) : (
-                    <Badge variant="default" size="md">[ MODERATE ]</Badge>
+                    <Badge variant="default" size="md">MODERATE</Badge>
                   )}
                   <p className="text-[11px] text-muted mt-1.5 leading-relaxed">
                     Determines appropriate fund allocation schemes based on your financial goals.

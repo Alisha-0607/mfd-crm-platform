@@ -231,14 +231,14 @@ export default function DashboardPage() {
             },
           },
           {
-            id: "run-whatsapp",
+            id: "run-assistant",
             timeLabel: "12:10 PM • Today",
-            title: "WhatsApp Agent",
+            title: "Chat Assistant",
             badge: "running",
             subtitle: "Client conversational assistant",
             runData: {
-              id: "run-whatsapp",
-              agent_name: "whatsapp",
+              id: "run-assistant",
+              agent_name: "assistant",
               status: "running",
               result_summary: {
                 summary:
@@ -343,10 +343,10 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              {/* Right Column: TiltedCard "[ BOOK SNAPSHOT · ID ]" */}
+              {/* Right Column: TiltedCard "BOOK SNAPSHOT · ID" */}
               <div className="lg:col-span-5 flex justify-center">
                 <TiltedCard
-                  label="[ BOOK SNAPSHOT · ID ]"
+                  label="BOOK SNAPSHOT · ID"
                   className="w-full max-w-sm sm:max-w-md bg-paper dark:bg-paper"
                 >
                   <div className="space-y-3 font-mono text-xs">
@@ -492,49 +492,22 @@ export default function DashboardPage() {
                       </span>
                     )}
 
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <span
-                        className={clsx(
-                          "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-mono text-[11px] font-semibold capitalize border",
-                          item.badge === "completed"
-                            ? "bg-sage-pale text-ink border-sage/30"
-                            : item.badge === "running"
-                            ? "bg-yellow text-ink border-yellow"
-                            : "bg-pink-pale text-wine border-wine/20"
-                        )}
-                      >
-                        [{item.badge}]
-                      </span>
-                    </div>
-
                     <h3 className="text-xl sm:text-2xl font-display uppercase tracking-normal text-ink">
                       {item.title}
                     </h3>
-                    <p className="text-xs text-muted mt-1 leading-relaxed font-body">
-                      {item.subtitle}
-                    </p>
                   </div>
 
-                  {/* Hovered / active card grows to show step summary */}
-                  <div className="mt-4 pt-4 border-t border-line">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-muted block mb-1">
-                      Step Summary
-                    </span>
-                    <p className="text-xs text-ink/80 leading-relaxed font-body">
-                      {getStepSummary(item.runData)}
-                    </p>
-                    {isActive && (
-                      <div className="mt-3 animate-in fade-in duration-200">
-                        <Link
-                          href="/agent-activity"
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-ink hover:text-poppy uppercase tracking-wider"
-                        >
-                          <span>Inspect step logs</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </Link>
-                      </div>
-                    )}
-                  </div>
+                  {isActive && (
+                    <div className="mt-4 pt-4 border-t border-line animate-in fade-in duration-200">
+                      <Link
+                        href="/agent-activity"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-ink hover:text-poppy uppercase tracking-wider"
+                      >
+                        <span>Inspect step logs</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  )}
                 </div>
               )}
             />
@@ -577,7 +550,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* NIGHT BAND WITH FOUR PAPER CARDS (Import, Review queue, Opportunities, WhatsApp assistant) */}
+          {/* NIGHT BAND WITH FOUR PAPER CARDS (Import, Review queue, Opportunities, Chat assistant) */}
           <div className="rounded-[32px] bg-night p-6 sm:p-10 border border-night-2 shadow-card my-10">
             <div className="mb-6">
               <span className="font-mono text-xs uppercase tracking-wider text-sand/70 block mb-1">
@@ -595,10 +568,7 @@ export default function DashboardPage() {
                 className="bg-paper dark:bg-paper text-ink rounded-[24px] p-6 shadow-sm border border-line hover:-translate-y-1 transition-all duration-200 cursor-pointer flex flex-col justify-between group min-h-[220px]"
               >
                 <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-muted">
-                      [ FEED INTAKE ]
-                    </span>
+                  <div className="flex items-center justify-end mb-4">
                     <div className="w-8 h-8 rounded-full bg-sand flex items-center justify-center text-ink border border-line">
                       <UploadCloud className="w-4 h-4" />
                     </div>
@@ -622,10 +592,7 @@ export default function DashboardPage() {
                 className="bg-paper dark:bg-paper text-ink rounded-[24px] p-6 shadow-sm border border-line hover:-translate-y-1 transition-all duration-200 cursor-pointer flex flex-col justify-between group min-h-[220px]"
               >
                 <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-muted">
-                      [ VERIFICATION ]
-                    </span>
+                  <div className="flex items-center justify-end mb-4">
                     <div className="w-8 h-8 rounded-full bg-sand flex items-center justify-center text-ink border border-line">
                       <CheckSquare className="w-4 h-4" />
                     </div>
@@ -651,10 +618,7 @@ export default function DashboardPage() {
                 className="bg-paper dark:bg-paper text-ink rounded-[24px] p-6 shadow-sm border border-line hover:-translate-y-1 transition-all duration-200 cursor-pointer flex flex-col justify-between group min-h-[220px]"
               >
                 <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-muted">
-                      [ ADVISORY SIGNALS ]
-                    </span>
+                  <div className="flex items-center justify-end mb-4">
                     <div className="w-8 h-8 rounded-full bg-sand flex items-center justify-center text-ink border border-line">
                       <Sparkles className="w-4 h-4" />
                     </div>
@@ -672,22 +636,19 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              {/* Card 4: WhatsApp assistant */}
+              {/* Card 4: Chat assistant */}
               <div
-                onClick={() => router.push("/whatsapp")}
+                onClick={() => router.push("/chat")}
                 className="bg-paper dark:bg-paper text-ink rounded-[24px] p-6 shadow-sm border border-line hover:-translate-y-1 transition-all duration-200 cursor-pointer flex flex-col justify-between group min-h-[220px]"
               >
                 <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-muted">
-                      [ CLIENT CHAT ]
-                    </span>
+                  <div className="flex items-center justify-end mb-4">
                     <div className="w-8 h-8 rounded-full bg-sand flex items-center justify-center text-ink border border-line">
                       <MessageSquare className="w-4 h-4" />
                     </div>
                   </div>
                   <h4 className="text-lg font-display uppercase tracking-normal text-ink group-hover:text-poppy transition-colors">
-                    WhatsApp assistant
+                    Chat assistant
                   </h4>
                   <p className="text-xs text-muted mt-2 leading-relaxed font-body">
                     Interactive client conversational order placement, portfolio valuations, and transaction confirmations.

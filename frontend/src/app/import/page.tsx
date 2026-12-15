@@ -333,7 +333,6 @@ export default function ImportPage() {
           <HeroHeader
             compact
             align="left"
-            badge="[ INTAKE · PIPELINE ]"
             title={
               <>
                 STATEMENT <span className="font-script text-poppy lowercase">intake</span>

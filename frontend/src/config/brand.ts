@@ -8,7 +8,6 @@ export const AGENT_NAMES = {
   crm: "AgentCRM",
   assistant: "AgentAssistant",
   orchestrator: "AgentOrchestrator",
-  developer: "AgentDeveloper",
 } as const;
 
 export const BRAND_COLORS = {

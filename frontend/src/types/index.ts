@@ -20,6 +20,7 @@ export interface ClientProfile {
   advisor_id: string;
   firm_id?: string | null;
   auth_user_id?: string | null;
+  pan_masked?: string | null;
   portal_status?: PortalStatus;
   full_name: string;
   email?: string;
@@ -176,15 +177,6 @@ export interface ChatHandoffItem {
   created_at: string;
 }
 
-export interface ApiKeyItem {
-  id: string;
-  name: string;
-  is_active: boolean;
-  created_at: string;
-  last_used_at?: string | null;
-  key?: string; // Plain key shown strictly once on creation
-}
-
 export interface DashboardSummary {
   total_assets_under_management: number;
   total_aum: number;
@@ -197,26 +189,6 @@ export interface DashboardSummary {
   commission_series_6m: { month: string; amount: number }[];
   last_10_agent_runs: AgentRun[];
   nav_as_of?: string | null;
-}
-
-export interface DeveloperProposal {
-  id: string;
-  request_text: string;
-  status: "pending_review" | "approved" | "rejected" | "merged" | "failed" | string;
-  attempts: number;
-  branch_name?: string;
-  pr_url?: string;
-  diff_preview?: string;
-  check_results?: {
-    lint?: boolean;
-    tests?: boolean;
-    security?: boolean;
-    report?: string;
-    rejection_reason?: string;
-    [key: string]: any;
-  };
-  rejection_reason?: string;
-  created_at?: string;
 }
 
 export interface PendingAction {
@@ -270,4 +242,28 @@ export interface PlatformHealthResponse {
   agent_last_runs: AgentLastRun[];
   errors_last_24h: number;
 }
+
+export interface FirmAdvisorOverview {
+  id: string;
+  name: string;
+  role: string;
+  client_count: number;
+  total_aum: number;
+  commission_this_month: number;
+}
+
+export interface FirmTotals {
+  advisor_count: number;
+  client_count: number;
+  total_aum: number;
+  commission_this_month: number;
+}
+
+export interface FirmOverviewResponse {
+  firm_id?: string | null;
+  firm_name: string;
+  advisors: FirmAdvisorOverview[];
+  totals: FirmTotals;
+}
+
 

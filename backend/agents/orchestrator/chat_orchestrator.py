@@ -2476,6 +2476,162 @@ def run_chat_turn(
             "status": result_status,
         }
 
+    # 2b. Fast paths without the LLM (greetings, portfolio/total value, next SIP date, capital gains)
+    fast_reply: Optional[str] = None
+    fast_image_b64: Optional[str] = None
+    fast_tools_used: List[str] = []
+    fast_target_cid: Optional[str] = resolved_client_id
+
+    def _extract_client_name(text: str) -> Optional[str]:
+        cleaned = text.strip().rstrip("?!.")
+        m = re.search(
+            r"\b(?:for|of)\s+(?:client\s+)?([A-Za-z][A-Za-z\s.'-]{1,60})$",
+            cleaned,
+            re.IGNORECASE,
+        )
+        if m:
+            candidate = m.group(1).strip()
+            if candidate.lower() not in {
+                "me",
+                "my",
+                "this client",
+                "the client",
+                "client",
+            }:
+                return candidate
+        m2 = re.search(r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)'s\b", cleaned)
+        if m2:
+            return m2.group(1).strip()
+        return None
+
+    if is_greeting(clean_msg):
+        fast_reply = "Hello! I am AgentAssistant. How can I help you today?"
+    elif re.search(r"\bcapital\s+gains?\b", clean_msg, re.IGNORECASE):
+        cname = (
+            None
+            if (ctx.role == "client" or resolved_client_id)
+            else _extract_client_name(clean_msg)
+        )
+        cg_res = execute_capital_gains_summary(
+            ctx=ctx,
+            client_name=cname,
+            client_id=resolved_client_id,
+            default_client_id=resolved_client_id,
+        )
+        fast_tools_used = ["capital_gains_summary"]
+        if cg_res.get("target_client_id") and not fast_target_cid:
+            fast_target_cid = str(cg_res["target_client_id"])
+        if cg_res.get("has_data"):
+            fast_reply = (
+                f"Indicative FIFO realized gain for **{cg_res.get('client_name', 'Investor')}** is "
+                f"**₹{float(cg_res.get('indicative_gain', 0.0)):,.2f}** across "
+                f"{int(cg_res.get('redemptions_count', 0))} redemption(s) "
+                f"({cg_res.get('source_description', 'from your transaction history')})."
+            )
+        else:
+            fast_reply = (
+                cg_res.get("message")
+                or cg_res.get("summary_text")
+                or "I have no transaction data on record to compute capital gains."
+            )
+    elif re.search(
+        r"\b(?:next\s+sip|upcoming\s+sip|sip\s+date|sip\s+deduction)\b",
+        clean_msg,
+        re.IGNORECASE,
+    ) and not re.search(
+        r"\b(?:start\s+sip|increase\s+sip|cancel\s+sip|stop\s+sip|invest|buy|purchase)\b",
+        clean_msg,
+        re.IGNORECASE,
+    ):
+        cname = (
+            None
+            if (ctx.role == "client" or resolved_client_id)
+            else _extract_client_name(clean_msg)
+        )
+        sum_res = execute_get_client_summary(
+            ctx=ctx,
+            client_name=cname,
+            client_id=resolved_client_id,
+            default_client_id=resolved_client_id,
+        )
+        fast_tools_used = ["get_client_summary"]
+        if sum_res.get("target_client_id") and not fast_target_cid:
+            fast_target_cid = str(sum_res["target_client_id"])
+        if sum_res.get("next_sip_date"):
+            amt = float(sum_res.get("next_sip_amount") or 0.0)
+            scheme = sum_res.get("next_sip_scheme") or "active SIP"
+            fast_reply = (
+                f"Next SIP for **{sum_res.get('client_name', 'Investor')}** is "
+                f"**₹{amt:,.2f}** ({scheme}) scheduled on **{sum_res['next_sip_date']}** "
+                "(from your SIP records)."
+            )
+        elif sum_res.get("has_data") is False:
+            fast_reply = (
+                sum_res.get("message")
+                or "I have no upcoming active SIPs on record (from your SIP records)."
+            )
+        else:
+            fast_reply = (
+                f"I have no upcoming active SIPs on record for "
+                f"{sum_res.get('client_name', 'this client')} (from your SIP records)."
+            )
+    elif re.search(
+        r"\b(?:portfolio|total\s+value|valuation|holdings)\b",
+        clean_msg,
+        re.IGNORECASE,
+    ) and not re.search(
+        r"\b(?:summary|summarize|notes?|wedding|elss|sip|capital\s+gains?|invest|buy|purchase|sell|redeem|upload|statement)\b",
+        clean_msg,
+        re.IGNORECASE,
+    ):
+        cname = (
+            None
+            if (ctx.role == "client" or resolved_client_id)
+            else _extract_client_name(clean_msg)
+        )
+        port_res = execute_query_portfolio(
+            ctx=ctx,
+            client_name=cname,
+            client_id=resolved_client_id,
+            default_client_id=resolved_client_id,
+        )
+        fast_tools_used = ["query_portfolio"]
+        if port_res.get("target_client_id") and not fast_target_cid:
+            fast_target_cid = str(port_res["target_client_id"])
+        if port_res.get("has_data"):
+            fast_reply = (
+                f"Total portfolio value for **{port_res.get('client_name', 'Investor')}** is "
+                f"**₹{float(port_res.get('total_valuation', 0.0)):,.2f}** across "
+                f"{int(port_res.get('holdings_count', 0))} holdings "
+                f"({port_res.get('source_description', 'from your holdings records')})."
+            )
+            fast_image_b64 = port_res.get("chart_image_base64")
+        else:
+            fast_reply = (
+                port_res.get("message")
+                or "I have no portfolio holdings data on record."
+            )
+
+    if fast_reply is not None:
+        save_chat_message(ctx.firm_id, fast_target_cid, advisor_id, "user", clean_msg)
+        save_chat_message(
+            ctx.firm_id, fast_target_cid, advisor_id, "assistant", fast_reply
+        )
+        save_conversation_crm_interaction(
+            ctx=ctx,
+            user_message=clean_msg,
+            assistant_reply=fast_reply,
+            target_client_id=fast_target_cid,
+            tools_used=fast_tools_used,
+        )
+        return {
+            "reply": fast_reply,
+            "role": ctx.role,
+            "confirmation_card": None,
+            "image_base64": fast_image_b64,
+            "status": "success",
+        }
+
     # 3. Configure Tools & Role-based System Prompt (Qwen-backed tool loop)
     tools = get_tools_for_role(ctx.role)
     tool_executor = make_tool_executor(ctx, default_client_id=resolved_client_id)

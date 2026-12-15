@@ -239,10 +239,6 @@ export default function CommandCenterPage() {
         <div data-hue="night" className="space-y-4 max-w-5xl mx-auto flex flex-col h-[calc(100vh-160px)] min-h-[560px]">
           {/* Night Hero Header */}
           <div className="rounded-[32px] bg-night p-6 sm:p-8 border border-night-2 text-cream shadow-card shrink-0">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-medium border border-cream/20 bg-cream/10 text-cream mb-3">
-              <span className="w-1.5 h-1.5 rounded-full bg-poppy" />
-              <span>[ ORCHESTRATOR · PIPELINE ]</span>
-            </div>
             <h1 className="font-display font-normal uppercase text-3xl sm:text-4xl text-cream tracking-normal leading-[0.95]">
               COMMAND <span className="font-script text-poppy lowercase">center</span>
             </h1>
@@ -315,7 +311,7 @@ export default function CommandCenterPage() {
                           {msg.traces.map((trace, i) => (
                             <div key={i} className="leading-relaxed" data-testid="step-trace-item">
                               <span className="font-semibold text-sand">
-                                [{trace.tool || trace.agent || `Step ${trace.step || i + 1}`}]
+                                {trace.tool || trace.agent || `Step ${trace.step || i + 1}`}
                               </span>{" "}
                               {trace.outcome || trace.output || `Executed step ${trace.step}`}
                               {trace.input_summary ? ` (${trace.input_summary})` : ""}

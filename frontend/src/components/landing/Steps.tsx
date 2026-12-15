@@ -64,9 +64,6 @@ export const Steps = forwardRef<StepsHandle>((_, ref) => {
     <section ref={sectionRef} className={styles.stepsTrack}>
       <div className={styles.stepsSticky}>
         <div className="max-w-[1200px] w-full mx-auto">
-          {/* Mono Title */}
-          <div className={styles.stepsMonoTitle}>[ THREE STEPS TO START ]</div>
-
           <div className={styles.stepsMainRow}>
             {/* Left: 32px panel gradient #5C1118 -> #D7261E -> #F28C28 with tilted glass card */}
             <div className={styles.stepsGradientCard}>
@@ -175,7 +172,7 @@ export const Steps = forwardRef<StepsHandle>((_, ref) => {
                       </span>
                     </div>
 
-                    {/* WhatsApp Chat Bubble */}
+                    {/* Chat assistant Bubble */}
                     <div className="bg-paper/15 rounded-2xl rounded-tl-none p-3.5 mb-3 text-xs leading-relaxed font-body border border-paper/20 text-paper">
                       <div className="font-semibold text-sand mb-1 font-mono text-[11px]">
                         AgentAssistant · Client Draft

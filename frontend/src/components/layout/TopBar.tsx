@@ -9,7 +9,6 @@ import {
   Bell,
   LogOut,
   User,
-  ShieldCheck,
 } from "lucide-react";
 import { useTheme } from "./ThemeContext";
 import { supabase } from "@/lib/supabase";
@@ -30,8 +29,6 @@ const PAGE_TITLES: Record<string, string> = {
   "/whatsapp": "Client Chat Assistant",
   "/command-center": "Agent Command Center",
   "/agent-activity": "Agent Audit & Run Logs",
-  "/ai-builder": "AI Builder & Architecture",
-  "/developers": "Developer API & Keys",
   "/settings": "Settings & Commission Rules",
   "/login": "Sign In",
 };
@@ -190,13 +187,6 @@ export const TopBar: React.FC<TopBarProps> = ({ reviewCount = 0 }) => {
                   >
                     <User className="w-3.5 h-3.5 text-muted" />
                     <span>Account Settings</span>
-                  </button>
-                  <button
-                    onClick={() => router.push("/developers")}
-                    className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-ink dark:text-ink hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-left"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-muted" />
-                    <span>API Credentials</span>
                   </button>
                 </div>
 

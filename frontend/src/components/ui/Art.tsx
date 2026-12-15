@@ -342,7 +342,7 @@ export interface TiltedCardProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 export const TiltedCard: React.FC<TiltedCardProps> = ({
-  label = "[ VERIFIED · ID ]",
+  label = "VERIFIED · ID",
   children,
   className,
   ...props

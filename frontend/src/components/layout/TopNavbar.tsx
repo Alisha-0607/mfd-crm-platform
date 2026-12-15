@@ -15,8 +15,6 @@ import {
   Terminal,
   Percent,
   Activity,
-  Code2,
-  KeyRound,
   Settings,
   ChevronDown,
   Sun,
@@ -26,6 +24,9 @@ import {
   MoreHorizontal,
   Building2,
   Home,
+  PieChart,
+  FileText,
+  FolderOpen,
 } from "lucide-react";
 import { APP_NAME } from "@/config/brand";
 import { useTheme } from "./ThemeContext";
@@ -54,14 +55,21 @@ interface DropdownGroup {
 
 // ── Role-scoped nav config ───────────────────────────────────────────────────
 
+const FIRM_OVERVIEW_ROLES = new Set(["firm_admin", "ops", "compliance"]);
+
 function getNavForRole(
   role: UserRole | null,
-  reviewCount: number
+  reviewCount: number,
+  canSeeFirm: boolean
 ): { primary: NavItem[]; groups: DropdownGroup[] } {
   if (role === "client") {
     return {
       primary: [
         { name: "Home", href: "/portal/home", icon: <Home className="w-3.5 h-3.5" /> },
+        { name: "My holdings", href: "/portal/holdings", icon: <PieChart className="w-3.5 h-3.5" /> },
+        { name: "Chat assistant", href: "/portal/chat", icon: <MessageSquare className="w-3.5 h-3.5" /> },
+        { name: "Service requests", href: "/portal/requests", icon: <FileText className="w-3.5 h-3.5" /> },
+        { name: "Documents", href: "/portal/documents", icon: <FolderOpen className="w-3.5 h-3.5" /> },
       ],
       groups: [],
     };
@@ -79,19 +87,29 @@ function getNavForRole(
   }
 
   // staff (default) — full nav
+  const primary: NavItem[] = [
+    { name: "Dashboard", href: "/dashboard", icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
+    { name: "Clients", href: "/clients", icon: <Users className="w-3.5 h-3.5" /> },
+    {
+      name: "Review queue",
+      href: "/review",
+      icon: <CheckSquare className="w-3.5 h-3.5" />,
+      badge: reviewCount > 0 ? reviewCount : undefined,
+    },
+    { name: "Commissions", href: "/commissions", icon: <Percent className="w-3.5 h-3.5" /> },
+    { name: "Search", href: "/search", icon: <Search className="w-3.5 h-3.5" /> },
+  ];
+
+  if (canSeeFirm) {
+    primary.push({
+      name: "Firm",
+      href: "/firm",
+      icon: <Building2 className="w-3.5 h-3.5" />,
+    });
+  }
+
   return {
-    primary: [
-      { name: "Dashboard", href: "/dashboard", icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
-      { name: "Clients", href: "/clients", icon: <Users className="w-3.5 h-3.5" /> },
-      {
-        name: "Review queue",
-        href: "/review",
-        icon: <CheckSquare className="w-3.5 h-3.5" />,
-        badge: reviewCount > 0 ? reviewCount : undefined,
-      },
-      { name: "Commissions", href: "/commissions", icon: <Percent className="w-3.5 h-3.5" /> },
-      { name: "Search", href: "/search", icon: <Search className="w-3.5 h-3.5" /> },
-    ],
+    primary,
     groups: [
       {
         id: "agents",
@@ -100,23 +118,9 @@ function getNavForRole(
           { name: "Import", href: "/import", icon: <UploadCloud className="w-4 h-4" /> },
           { name: "Ask your clients", href: "/search", icon: <Search className="w-4 h-4" /> },
           { name: "Opportunities", href: "/opportunities", icon: <Sparkles className="w-4 h-4" /> },
-          { name: "Chat assistant", href: "/whatsapp", icon: <MessageSquare className="w-4 h-4" /> },
+          { name: "Chat assistant", href: "/chat", icon: <MessageSquare className="w-4 h-4" /> },
           { name: "Command Center", href: "/command-center", icon: <Terminal className="w-4 h-4" /> },
-        ],
-      },
-      {
-        id: "business",
-        label: "Business",
-        items: [
           { name: "Agent activity", href: "/agent-activity", icon: <Activity className="w-4 h-4" /> },
-        ],
-      },
-      {
-        id: "build",
-        label: "Build",
-        items: [
-          { name: "AI Builder", href: "/ai-builder", icon: <Code2 className="w-4 h-4" /> },
-          { name: "Developers", href: "/developers", icon: <KeyRound className="w-4 h-4" /> },
         ],
       },
       {
@@ -136,7 +140,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
   const pathname = usePathname() || "";
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
-  const { role } = useProfile();
+  const { role, profile } = useProfile();
 
   const [cmdOpen, setCmdOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -198,13 +202,18 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
   // Brand link goes to the role's home
   const brandHref = role ? ROLE_HOME[role] : "/dashboard";
 
+  const canSeeFirm = FIRM_OVERVIEW_ROLES.has(
+    (profile?.role || "").toLowerCase()
+  );
+
   const { primary: primaryItems, groups: dropdownGroups } = getNavForRole(
     role,
-    reviewCount
+    reviewCount,
+    canSeeFirm
   );
 
   // Only show review badge for staff
-  const showReviewBadge = !role || role === "staff";
+  const showReviewBadge = role === "staff";
 
   return (
     <>
@@ -251,7 +260,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
                   <span>{item.name}</span>
                   {item.badge !== undefined && (
                     <span className="ml-1 px-1.5 py-0.2 rounded-full font-mono text-[10px] font-semibold bg-sand text-ink border border-line">
-                      [{item.badge}]
+                      {item.badge}
                     </span>
                   )}
                 </Link>
@@ -277,7 +286,9 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
                         : "text-muted hover:text-ink pb-0.5 border-b-2 border-transparent"
                     )}
                   >
-                    <span>{group.label}</span>
+                    <span>
+                      {group.id === "settings" ? "SETTINGS" : group.label}
+                    </span>
                     <ChevronDown
                       className={clsx(
                         "w-3 h-3 text-muted transition-transform duration-150",
@@ -316,16 +327,18 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
 
           {/* Right side */}
           <div className="flex items-center gap-2 shrink-0">
-            {/* Search button */}
-            <button
-              type="button"
-              onClick={() => setCmdOpen(true)}
-              className="w-8 h-8 rounded-full border border-line flex items-center justify-center text-muted hover:text-ink hover:bg-sand/40 transition-colors"
-              title="Search commands (Ctrl+K)"
-              aria-label="Search commands"
-            >
+            {/* Search button (staff only) */}
+            {role !== "client" && (
+              <button
+                type="button"
+                onClick={() => setCmdOpen(true)}
+                className="w-8 h-8 rounded-full border border-line flex items-center justify-center text-muted hover:text-ink hover:bg-sand/40 transition-colors"
+                title="Search commands (Ctrl+K)"
+                aria-label="Search commands"
+              >
               <Search className="w-3.5 h-3.5" />
             </button>
+            )}
 
             {/* Review badge — staff only */}
             {showReviewBadge && (
@@ -336,7 +349,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ reviewCount = 0 }) => {
               >
                 <CheckSquare className="w-3.5 h-3.5 text-muted" />
                 <span className="font-mono text-[11px] font-semibold tabular-nums">
-                  [{reviewCount}]
+                  {reviewCount}
                 </span>
               </Link>
             )}

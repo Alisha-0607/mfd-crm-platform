@@ -15,14 +15,13 @@ const ROLE_PREFIXES: Record<UserRole, string[]> = {
     "/clients",
     "/review",
     "/commissions",
+    "/firm",
     "/search",
     "/import",
     "/opportunities",
-    "/whatsapp",
+    "/chat",
     "/command-center",
     "/agent-activity",
-    "/ai-builder",
-    "/developers",
     "/settings",
   ],
 };
@@ -53,6 +52,7 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({
   // Phase 1: check Supabase session
   const [sessionChecked, setSessionChecked] = useState(false);
   const [hasSession, setHasSession] = useState(false);
+  const [mustChangePassword, setMustChangePassword] = useState(false);
 
   // Phase 2: fetch role (only after session is confirmed)
   const { role, loading: roleLoading, error: roleError, retry } = useProfile();
@@ -60,8 +60,12 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({
   // Timeout for the combined loading state
   const [timedOut, setTimedOut] = useState(false);
 
+  const normalizedPath =
+    pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
   const isPublic =
-    pathname === "/" || pathname === "/login";
+    normalizedPath === "/" ||
+    normalizedPath === "/login" ||
+    normalizedPath === "/set-password";
 
   // ── Phase 1: session check ──────────────────────────────────────────────
   useEffect(() => {
@@ -70,15 +74,20 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!isMounted) return;
       const authenticated = !!session;
+      const needsPasswordChange = Boolean(
+        session?.user?.user_metadata?.must_change_password
+      );
       setHasSession(authenticated);
+      setMustChangePassword(needsPasswordChange);
       setSessionChecked(true);
 
       if (!authenticated && !isPublic) {
         router.replace("/");
         return;
       }
-      if (authenticated && pathname === "/login") {
-        // Will be handled after role resolves
+      if (authenticated && needsPasswordChange && normalizedPath !== "/set-password") {
+        router.replace("/set-password");
+        return;
       }
     });
 
@@ -86,8 +95,15 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!isMounted) return;
+      const needsPasswordChange = Boolean(
+        session?.user?.user_metadata?.must_change_password
+      );
+      setHasSession(!!session);
+      setMustChangePassword(needsPasswordChange);
       if (!session && !isPublic) {
         router.replace("/");
+      } else if (session && needsPasswordChange && normalizedPath !== "/set-password") {
+        router.replace("/set-password");
       }
     });
 
@@ -100,21 +116,26 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({
 
   // ── Phase 2: role-based redirect ────────────────────────────────────────
   useEffect(() => {
-    if (!sessionChecked || !hasSession || roleLoading || !role) return;
+    if (!sessionChecked || !hasSession) return;
+    if (mustChangePassword && normalizedPath !== "/set-password") {
+      router.replace("/set-password");
+      return;
+    }
+    if (roleLoading || !role) return;
 
     const home = ROLE_HOME[role];
 
     // Logged-in user landing on login → send home
-    if (pathname === "/login") {
+    if (normalizedPath === "/login") {
       router.replace(home);
       return;
     }
 
     // User trying to access another role's route → send to own home
-    if (!isPublic && isForeignRoute(pathname, role)) {
+    if (!isPublic && (isForeignRoute(pathname, role) || (role === "client" && !normalizedPath.startsWith("/portal")))) {
       router.replace(home);
     }
-  }, [sessionChecked, hasSession, role, roleLoading, pathname, router, isPublic]);
+  }, [sessionChecked, hasSession, mustChangePassword, role, roleLoading, pathname, normalizedPath, router, isPublic]);
 
   // ── Timeout tracker ─────────────────────────────────────────────────────
   useEffect(() => {
@@ -170,6 +191,22 @@ export const AuthGuard: React.FC<{ children: React.ReactNode }> = ({
             Retry
           </button>
         </div>
+      </div>
+    );
+  }
+
+  const redirecting =
+    hasSession &&
+    ((mustChangePassword && normalizedPath !== "/set-password") ||
+      (!isPublic &&
+        !!role &&
+        (isForeignRoute(pathname, role) ||
+          (role === "client" && !normalizedPath.startsWith("/portal")))));
+
+  if (redirecting) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-page dark:bg-page">
+        <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }

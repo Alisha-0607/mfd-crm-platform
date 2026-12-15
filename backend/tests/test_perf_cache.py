@@ -80,7 +80,7 @@ class FakeRedis:
         self._ttls.clear()
 
 
-def test_api_key_cache_hit_and_throttled_last_used(client, mock_supabase):
+async def test_api_key_cache_hit_and_throttled_last_used(client, mock_supabase):
     """API key lookups are cached for 5 min (300s) and last_used_at throttled to 10 min."""
     clear_api_key_cache()
     api_key = "test_perf_key_123"
@@ -96,7 +96,7 @@ def test_api_key_cache_hit_and_throttled_last_used(client, mock_supabase):
     req = Request({"type": "http", "headers": []})
 
     # First call - cache miss, hits DB and schedules last_used_at update
-    adv = verify_api_key(req, api_key=api_key, background_tasks=BackgroundTasks())
+    adv = await verify_api_key(req, api_key=api_key, background_tasks=BackgroundTasks())
     assert adv.user_id == advisor_id
     assert (
         mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.call_count
@@ -108,7 +108,7 @@ def test_api_key_cache_hit_and_throttled_last_used(client, mock_supabase):
     mock_supabase.table.return_value.update.reset_mock()
 
     bg_tasks_2 = BackgroundTasks()
-    adv2 = verify_api_key(req, api_key=api_key, background_tasks=bg_tasks_2)
+    adv2 = await verify_api_key(req, api_key=api_key, background_tasks=bg_tasks_2)
     assert adv2.user_id == advisor_id
     # No DB query for key lookup
     mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.assert_not_called()
@@ -203,7 +203,7 @@ def test_fake_redis_api_key_and_ai_cache(mock_supabase):
     bg_tasks = BackgroundTasks()
 
     # 1. First call with FakeRedis active -> DB miss, saved into Redis
-    adv = verify_api_key(req, api_key=api_key, background_tasks=bg_tasks)
+    adv = asyncio.run(verify_api_key(req, api_key=api_key, background_tasks=bg_tasks))
     assert adv.user_id == advisor_id
     assert fake_redis.get(f"api_key:{key_hash}") == advisor_id
     assert len(bg_tasks.tasks) == 1
@@ -218,7 +218,7 @@ def test_fake_redis_api_key_and_ai_cache(mock_supabase):
     mock_supabase.table.return_value.update.reset_mock()
     bg_tasks_2 = BackgroundTasks()
 
-    adv2 = verify_api_key(req, api_key=api_key, background_tasks=bg_tasks_2)
+    adv2 = asyncio.run(verify_api_key(req, api_key=api_key, background_tasks=bg_tasks_2))
     assert adv2.user_id == advisor_id
     mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.assert_not_called()
     assert len(bg_tasks_2.tasks) == 0  # Throttled (10 min)
@@ -266,7 +266,7 @@ def test_fake_redis_api_key_and_ai_cache(mock_supabase):
 
     # verify_api_key succeeds without raising when Redis is unavailable
     mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.reset_mock()
-    adv3 = verify_api_key(req, api_key=api_key, background_tasks=BackgroundTasks())
+    adv3 = asyncio.run(verify_api_key(req, api_key=api_key, background_tasks=BackgroundTasks()))
     assert adv3.user_id == advisor_id
 
     # Reset Redis client

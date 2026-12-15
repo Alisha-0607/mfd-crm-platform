@@ -18,6 +18,7 @@ const config: CapacitorConfig = {
   webDir: 'out',
   server: {
     url: process.env.APP_URL,
+    androidScheme: 'https',
     cleartext: false,
   },
 };

@@ -317,7 +317,7 @@ export default function PlatformFirmsPage() {
                             }
                             size="sm"
                           >
-                            [ {firm.plan?.toUpperCase() || "STANDARD"} ]
+                            {firm.plan?.toUpperCase() || "STANDARD"}
                           </Badge>
                         </td>
 
@@ -338,7 +338,7 @@ export default function PlatformFirmsPage() {
                             variant={firm.is_active ? "success" : "danger"}
                             size="sm"
                           >
-                            {firm.is_active ? "[ ACTIVE ]" : "[ INACTIVE ]"}
+                            {firm.is_active ? "ACTIVE" : "INACTIVE"}
                           </Badge>
                         </td>
 
@@ -393,7 +393,7 @@ export default function PlatformFirmsPage() {
                         variant={firm.is_active ? "success" : "danger"}
                         size="sm"
                       >
-                        {firm.is_active ? "[ ACTIVE ]" : "[ INACTIVE ]"}
+                        {firm.is_active ? "ACTIVE" : "INACTIVE"}
                       </Badge>
                     </div>
 

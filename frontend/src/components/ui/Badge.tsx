@@ -63,12 +63,12 @@ export const KYCBadge: React.FC<{ status: string; size?: "sm" | "md" }> = ({
 }) => {
   const norm = status?.toLowerCase() || "";
   if (norm.includes("verif")) {
-    return <Badge variant="success" size={size}>[ VERIFIED · ID ]</Badge>;
+    return <Badge variant="success" size={size}>VERIFIED · ID</Badge>;
   }
   if (norm.includes("pend")) {
-    return <Badge variant="pending" size={size}>[ PENDING · KYC ]</Badge>;
+    return <Badge variant="pending" size={size}>PENDING · KYC</Badge>;
   }
-  return <Badge variant="danger" size={size}>[ {status || "UNVERIFIED"} ]</Badge>;
+  return <Badge variant="danger" size={size}>{status || "UNVERIFIED"}</Badge>;
 };
 
 export const RiskBadge: React.FC<{ risk: string; size?: "sm" | "md" }> = ({
@@ -77,13 +77,13 @@ export const RiskBadge: React.FC<{ risk: string; size?: "sm" | "md" }> = ({
 }) => {
   const norm = risk?.toLowerCase() || "";
   if (norm.includes("aggress")) {
-    return <Badge variant="danger" size={size}>[ AGGRESSIVE ]</Badge>;
+    return <Badge variant="danger" size={size}>AGGRESSIVE</Badge>;
   }
   if (norm.includes("moderat")) {
-    return <Badge variant="pending" size={size}>[ MODERATE ]</Badge>;
+    return <Badge variant="pending" size={size}>MODERATE</Badge>;
   }
   if (norm.includes("conservat")) {
-    return <Badge variant="info" size={size}>[ CONSERVATIVE ]</Badge>;
+    return <Badge variant="info" size={size}>CONSERVATIVE</Badge>;
   }
-  return <Badge variant="default" size={size}>[ UNASSIGNED ]</Badge>;
+  return <Badge variant="default" size={size}>UNASSIGNED</Badge>;
 };

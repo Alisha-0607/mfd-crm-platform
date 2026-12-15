@@ -70,7 +70,7 @@ export const CardCarousel: React.FC<CardCarouselProps> = ({
                   )}
                   {item.badge && (
                     <span className="inline-flex px-2.5 py-0.5 rounded-full font-mono text-xs font-medium bg-sand text-ink mb-3 border border-line">
-                      [{item.badge}]
+                      {item.badge}
                     </span>
                   )}
                   <h3 className="text-xl font-display uppercase tracking-normal text-ink">

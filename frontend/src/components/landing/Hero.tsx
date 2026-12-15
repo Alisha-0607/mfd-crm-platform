@@ -2,16 +2,13 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { DEMO_URL } from "@/config/brand";
-import { supabase } from "@/lib/supabase";
 import { Objects3D } from "./Objects3D";
 import styles from "./landing.module.css";
 
 const VERBS = ["Reconcile", "Remember", "Reply", "Build"];
 
 export const Hero: React.FC = () => {
-  const router = useRouter();
   const heroRef = useRef<HTMLDivElement | null>(null);
   const [cubeStep, setCubeStep] = useState(0);
 
@@ -47,18 +44,6 @@ export const Hero: React.FC = () => {
     };
   }, []);
 
-  const handleDevApiClick = async (e: React.MouseEvent) => {
-    e.preventDefault();
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (session) {
-      router.push("/developers");
-    } else {
-      router.push("/login");
-    }
-  };
-
   const handleScrollExplore = (e: React.MouseEvent) => {
     e.preventDefault();
     const target = document.getElementById("product");
@@ -77,11 +62,6 @@ export const Hero: React.FC = () => {
       <Objects3D containerRef={heroRef} />
 
       <div className={styles.heroContent}>
-        {/* Mono badge */}
-        <div className={styles.heroBadge}>
-          [ AI-NATIVE WORKSPACE · MUTUAL FUND DISTRIBUTORS ]
-        </div>
-
         {/* Giant Anton word 3D Box + Pinyon Script line */}
         <h1 className={styles.heroH1}>
           <div className={styles.cubePerspectiveContainer}>
@@ -123,13 +103,6 @@ export const Hero: React.FC = () => {
           <Link href={DEMO_URL} className={styles.heroBtnPoppy}>
             Get started
           </Link>
-          <a
-            href="/login"
-            onClick={handleDevApiClick}
-            className={styles.heroBtnGhost}
-          >
-            Developer API
-          </a>
         </div>
 
         {/* Scroll hint */}

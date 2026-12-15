@@ -19,7 +19,6 @@ import { AGENT_NAMES } from "@/config/brand";
 import {
   Terminal,
   Database,
-  Code2,
   MessageSquare,
   Sparkles,
   CheckCircle2,
@@ -30,7 +29,6 @@ const AGENT_LIST = [
   { key: "auditor", name: AGENT_NAMES.auditor, role: "RTA Ingestion & Commission Audit", icon: <Database className="w-4 h-4" /> },
   { key: "crm", name: AGENT_NAMES.crm, role: "Memory & Speech Transcription", icon: <Sparkles className="w-4 h-4" /> },
   { key: "assistant", name: AGENT_NAMES.assistant, role: "Chat Assistant & Client Questions", icon: <MessageSquare className="w-4 h-4" /> },  { key: "orchestrator", name: AGENT_NAMES.orchestrator, role: "Pipeline Coordinator & Confirmations", icon: <Terminal className="w-4 h-4" /> },
-  { key: "developer", name: AGENT_NAMES.developer, role: "Code Generation & AST Linter Checks", icon: <Code2 className="w-4 h-4" /> },
 ];
 
 interface TimelineStep {
@@ -92,7 +90,7 @@ function getTimelineSteps(run: AgentRun | null): TimelineStep[] {
       "Generated semantic vector embeddings",
       "Scanned for advisory opportunities",
     ];
-  } else if (agentKey.includes("whatsapp")) {
+  } else if (agentKey.includes("assistant")) {
     baseSteps = [
       "Found the client",
       "Understood the request",
@@ -198,11 +196,6 @@ export default function AgentActivityPage() {
       (r) => r.started_at && new Date(r.started_at).toDateString() === todayStr
     ).length;
 
-    const completedRuns = agentRuns.filter((r) => r.status === "completed").length;
-    const successRate = hasRuns
-      ? Math.round((completedRuns / agentRuns.length) * 100)
-      : null;
-
     const lastRunTimeFormatted = lastRun?.started_at
       ? new Date(lastRun.started_at).toLocaleTimeString([], {
           hour: "2-digit",
@@ -214,56 +207,27 @@ export default function AgentActivityPage() {
       return {
         id: ag.key,
         title: ag.name,
-        subtitle: ag.role,
-        badge: "No runs yet",
         timeLabel: "No runs yet",
-        content: (
-          <div className="mt-4 pt-4 border-t border-border space-y-2 text-xs">
-            <div className="text-muted leading-relaxed font-normal">
-              No runs yet
-            </div>
-          </div>
-        ),
       };
     }
 
     return {
       id: ag.key,
       title: ag.name,
-      subtitle: ag.role,
-      badge: `${runsToday} runs today • ${successRate !== null ? `${successRate}%` : "100%"} success`,
       timeLabel: lastRunTimeFormatted ? `Last run: ${lastRunTimeFormatted}` : "No runs yet",
-      content: (
-        <div className="mt-4 pt-4 border-t border-border space-y-3 text-xs">
-          <div className="grid grid-cols-2 gap-2 text-ink">
-            <div className="p-2.5 rounded-xl bg-surface-2 border border-border">
-              <span className="text-[11px] text-muted block font-medium">Runs Today</span>
-              <span className="text-base font-semibold tabular-nums text-ink">{runsToday}</span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-surface-2 border border-border">
-              <span className="text-[11px] text-muted block font-medium">Success Rate</span>
-              <span className="text-base font-semibold tabular-nums text-ink">
-                {successRate !== null ? `${successRate}%` : "—"}
-              </span>
-            </div>
-          </div>
-          <div className="text-muted text-[11px] flex items-center justify-between pt-0.5">
-            <span>Last run:</span>
-            <span className="font-medium text-ink tabular-nums">{lastRunTimeFormatted || "—"}</span>
-          </div>
-          {lastRun && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setInspectRun(lastRun);
-              }}
-              className="text-xs font-semibold text-primary hover:underline block pt-1"
-            >
-              View Step Trace →
-            </button>
-          )}
+      content: lastRun ? (
+        <div className="mt-4 pt-4 border-t border-border">
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setInspectRun(lastRun);
+            }}
+            className="text-xs font-semibold text-primary hover:underline block"
+          >
+            Inspect step logs →
+          </button>
         </div>
-      ),
+      ) : undefined,
     };
   });
 
@@ -342,7 +306,6 @@ export default function AgentActivityPage() {
           <HeroHeader
             compact
             align="left"
-            badge="[ SYSTEM · TELEMETRY ]"
             title={
               <>
                 AGENT <span className="font-script text-poppy lowercase">activity</span>

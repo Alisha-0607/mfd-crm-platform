@@ -68,9 +68,9 @@ const AGENTS: AgentItem[] = [
           <span className="text-sand">1536 DIMENSIONS</span>
         </div>
         <div className="flex flex-wrap gap-1.5 pt-1">
-          <span className="bg-paper/20 px-2 py-1 rounded text-[11px]">[ RETIREMENT 2032 ]</span>
-          <span className="bg-paper/20 px-2 py-1 rounded text-[11px]">[ 30% TAX BRACKET ]</span>
-          <span className="bg-paper/20 px-2 py-1 rounded text-[11px]">[ CHILD EDUCATION ]</span>
+          <span className="bg-paper/20 px-2 py-1 rounded text-[11px]">RETIREMENT 2032</span>
+          <span className="bg-paper/20 px-2 py-1 rounded text-[11px]">30% TAX BRACKET</span>
+          <span className="bg-paper/20 px-2 py-1 rounded text-[11px]">CHILD EDUCATION</span>
         </div>
         <div className="bg-paper/10 p-2.5 rounded-lg text-[11px] text-paper/85 mt-2">
           Folio drift alert: Equity exposure drifted +4.2% above moderate risk envelope.
@@ -79,7 +79,7 @@ const AGENTS: AgentItem[] = [
     ),
   },
   {
-    id: "whatsapp",
+    id: "assistant",
     name: AGENT_NAMES.assistant,
     title: "AGENTASSISTANT",
     caption:

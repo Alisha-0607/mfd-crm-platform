@@ -5,7 +5,7 @@ import { Landing } from "@/components/landing/Landing";
 export const metadata: Metadata = {
   title: `${APP_NAME} | ${TAGLINE}`,
   description:
-    "An AI-native workspace for mutual fund distributors: reconciliation, client memory and a WhatsApp assistant, run by AI agents.",
+    "An AI-native workspace for mutual fund distributors: reconciliation, client memory and a chat assistant, run by AI agents.",
 };
 
 export default function HomePage() {

@@ -14,6 +14,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from agents.orchestrator import run_chat_turn
 from app.db import supabase
@@ -55,11 +56,12 @@ def _db_error(operation: str, exc: Exception) -> HTTPException:
 
 
 @router.get("/me")
-def portal_me(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any]:
+async def portal_me(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any]:
     """Return the authenticated client's own profile."""
     cid = _client_id(ctx)
-    try:
-        res = (
+
+    def _query():
+        return (
             supabase.table("client_profiles")
             .select(
                 "client_id, advisor_id, full_name, email, mobile_number, "
@@ -69,6 +71,9 @@ def portal_me(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any]:
             .limit(1)
             .execute()
         )
+
+    try:
+        res = await run_in_threadpool(_query)
     except Exception as exc:
         raise _db_error("client profile", exc) from exc
 
@@ -86,7 +91,7 @@ def portal_me(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any]:
 
 
 @router.get("/summary")
-def portal_summary(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any]:
+async def portal_summary(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any]:
     """
     Return a combined financial summary:
     - net_worth: sum of (total_units * current_nav) across all holdings
@@ -95,6 +100,10 @@ def portal_summary(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any]
     - next_premium_date: earliest upcoming insurance premium date from insurance_policies
       (table may not exist yet; gracefully returns null)
     """
+    return await run_in_threadpool(_portal_summary_sync, ctx)
+
+
+def _portal_summary_sync(ctx: AuthContext) -> Dict[str, Any]:
     cid = _client_id(ctx)
 
     # --- Holdings (net worth + allocation) ---
@@ -190,11 +199,12 @@ def portal_summary(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any]
 
 
 @router.get("/holdings")
-def portal_holdings(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any]:
+async def portal_holdings(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any]:
     """Return all mutual fund holdings for the authenticated client."""
     cid = _client_id(ctx)
-    try:
-        res = (
+
+    def _query():
+        return (
             supabase.table("mutual_fund_holdings")
             .select(
                 "holding_id, folio_number, isin, amc_code, scheme_name, "
@@ -204,6 +214,9 @@ def portal_holdings(ctx: AuthContext = Depends(require_client)) -> Dict[str, Any
             .order("scheme_name", desc=False)
             .execute()
         )
+
+    try:
+        res = await run_in_threadpool(_query)
     except Exception as exc:
         raise _db_error("holdings", exc) from exc
 
@@ -375,7 +388,7 @@ def portal_create_request(
 
 
 @router.get("/requests")
-def portal_list_requests(
+async def portal_list_requests(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     ctx: AuthContext = Depends(require_client),
@@ -383,8 +396,9 @@ def portal_list_requests(
     """Return paginated service requests raised by the authenticated client."""
     cid = _client_id(ctx)
     offset = (page - 1) * limit
-    try:
-        res = (
+
+    def _query():
+        return (
             supabase.table("service_requests")
             .select("*", count="exact")
             .eq("client_id", cid)
@@ -392,6 +406,9 @@ def portal_list_requests(
             .range(offset, offset + limit - 1)
             .execute()
         )
+
+    try:
+        res = await run_in_threadpool(_query)
     except Exception as exc:
         raise _db_error("service requests", exc) from exc
 
@@ -420,7 +437,7 @@ class PortalChatResponse(BaseModel):
 
 
 @router.post("/chat", response_model=PortalChatResponse)
-def portal_chat(
+async def portal_chat(
     payload: PortalChatRequest,
     ctx: AuthContext = Depends(require_client),
 ) -> PortalChatResponse:
@@ -432,7 +449,8 @@ def portal_chat(
     _client_id(ctx)
 
     try:
-        result = run_chat_turn(
+        result = await run_in_threadpool(
+            run_chat_turn,
             ctx=ctx,
             message=payload.message,
         )

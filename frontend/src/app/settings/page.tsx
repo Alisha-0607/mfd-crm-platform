@@ -97,7 +97,6 @@ export default function SettingsPage() {
           <HeroHeader
             compact
             align="left"
-            badge="[ WORKSPACE · SETTINGS ]"
             title={<>WORKSPACE <span className="font-script text-poppy lowercase">settings</span></>}
             subtitle="Manage your advisor profile, interface appearance, and distributor commission schedules by AMC."
           />

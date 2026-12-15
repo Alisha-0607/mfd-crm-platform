@@ -51,26 +51,7 @@ export const Footer: React.FC = () => {
             </div>
           </div>
 
-          {/* Column 3: API */}
-          <div className={styles.footerCol}>
-            <div className={styles.footerColTitle}>API</div>
-            <div className={styles.footerLinksList}>
-              <Link href="/login" className={styles.footerLinkItem}>
-                Developer Documentation
-              </Link>
-              <Link href="/login" className={styles.footerLinkItem}>
-                Python SDK
-              </Link>
-              <Link href="/login" className={styles.footerLinkItem}>
-                Webhook Events
-              </Link>
-              <Link href="/login" className={styles.footerLinkItem}>
-                API Keys & Sandbox
-              </Link>
-            </div>
-          </div>
-
-          {/* Column 4: Legal */}
+          {/* Column 3: Legal */}
           <div className={styles.footerCol}>
             <div className={styles.footerColTitle}>Legal</div>
             <div className={styles.footerLinksList}>

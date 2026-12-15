@@ -3,11 +3,13 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
+import threading
 import time
 from typing import Dict, List, Optional, Tuple
 
 from fastapi import BackgroundTasks, HTTPException, Request, Security, status
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
+from starlette.concurrency import run_in_threadpool
 from app import cache
 from app.db import supabase
 
@@ -46,7 +48,7 @@ _FIRM_WIDE_ROLES = {"firm_admin", "ops", "compliance"}
 _PLATFORM_ROLES = {"platform_admin", "admin"}
 
 # Areas a non-staff login may use. Everything else is refused for them.
-_CLIENT_PATHS = ("/v1/portal", "/v1/me", "/me")
+_CLIENT_PATHS = ("/v1/portal", "/v1/chat", "/v1/me", "/me")
 _PLATFORM_PATHS = ("/v1/platform", "/v1/me", "/me")
 
 # ---------------------------------------------------------------------------
@@ -55,6 +57,8 @@ _PLATFORM_PATHS = ("/v1/platform", "/v1/me", "/me")
 
 # SHA-256(token) -> (expiry_epoch, AuthContext)
 _token_cache: Dict[str, Tuple[float, AuthContext]] = {}
+_token_locks_guard = threading.Lock()
+_token_locks: Dict[str, threading.Lock] = {}
 
 # key_hash -> (expiry_epoch, AuthContext)
 _api_key_cache: Dict[str, Tuple[float, AuthContext]] = {}
@@ -71,9 +75,20 @@ def hash_api_key(raw_key: str) -> str:
     return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
 
 
+def _get_token_lock(token_hash: str) -> threading.Lock:
+    with _token_locks_guard:
+        lock = _token_locks.get(token_hash)
+        if lock is None:
+            lock = threading.Lock()
+            _token_locks[token_hash] = lock
+        return lock
+
+
 def clear_token_cache() -> None:
     """Clears the JWT verification token cache (useful for tests)."""
     _token_cache.clear()
+    with _token_locks_guard:
+        _token_locks.clear()
 
 
 def clear_api_key_cache() -> None:
@@ -270,40 +285,47 @@ def _enforce_role_scope(request: Request, ctx: AuthContext) -> None:
 def verify_jwt_token(token: str) -> AuthContext:
     """
     Verifies a Supabase JWT access token and resolves the full AuthContext.
-    Cached by SHA-256(token) for 60 seconds.
+    Cached by SHA-256(token) for 60 seconds with per-token singleflight locking.
     Tokens are NEVER logged.
     """
     token_hash = hash_api_key(token)
     now = time.time()
 
-    # Cache hit
-    if token_hash in _token_cache:
-        expiry, cached_ctx = _token_cache[token_hash]
-        if now < expiry:
-            return cached_ctx
+    # Fast-path cache hit
+    cached = _token_cache.get(token_hash)
+    if cached and now < cached[0]:
+        return cached[1]
 
-    # Verify with Supabase Auth
-    try:
-        user_response = supabase.auth.get_user(token)
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired access token",
-        ) from exc
+    # Singleflight per token hash so concurrent requests don't stampede Supabase Auth
+    lock = _get_token_lock(token_hash)
+    with lock:
+        now = time.time()
+        cached = _token_cache.get(token_hash)
+        if cached and now < cached[0]:
+            return cached[1]
 
-    user = getattr(user_response, "user", None)
-    if not user or not getattr(user, "id", None):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired access token",
-        )
+        # Verify with Supabase Auth
+        try:
+            user_response = supabase.auth.get_user(token)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired access token",
+            ) from exc
 
-    auth_user_id = str(user.id)
-    ctx = _resolve_auth_context(auth_user_id)
+        user = getattr(user_response, "user", None)
+        if not user or not getattr(user, "id", None):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired access token",
+            )
 
-    # Cache for 60 seconds
-    _token_cache[token_hash] = (now + 60.0, ctx)
-    return ctx
+        auth_user_id = str(user.id)
+        ctx = _resolve_auth_context(auth_user_id)
+
+        # Cache for 60 seconds
+        _token_cache[token_hash] = (time.time() + 60.0, ctx)
+        return ctx
 
 
 # ---------------------------------------------------------------------------
@@ -412,7 +434,7 @@ def _verify_credentials(
     )
 
 
-def verify_api_key(
+async def verify_api_key(
     request: Request,
     background_tasks: BackgroundTasks,
     api_key: Optional[str] = Security(api_key_header),
@@ -424,7 +446,9 @@ def verify_api_key(
     Returns a resolved AuthContext, after keeping client and platform-admin
     logins inside their own areas.
     """
-    ctx = _verify_credentials(request, background_tasks, api_key, bearer_creds)
+    ctx = await run_in_threadpool(
+        _verify_credentials, request, background_tasks, api_key, bearer_creds
+    )
     _enforce_role_scope(request, ctx)
     return ctx
 
@@ -434,7 +458,7 @@ def verify_api_key(
 # ---------------------------------------------------------------------------
 
 
-def require_jwt_auth(
+async def require_jwt_auth(
     request: Request,
     bearer_creds: Optional[HTTPAuthorizationCredentials] = Security(bearer_scheme),
 ) -> AuthContext:
@@ -462,7 +486,7 @@ def require_jwt_auth(
             detail="JWT Bearer token required",
         )
 
-    ctx = verify_jwt_token(token)
+    ctx = await run_in_threadpool(verify_jwt_token, token)
     _enforce_role_scope(request, ctx)
     request.state.auth_type = "jwt"
     return ctx
@@ -499,5 +523,15 @@ def require_platform_admin(ctx: AuthContext = Security(verify_api_key)) -> AuthC
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access restricted to platform administrators.",
+        )
+    return ctx
+
+
+def require_firm_wide(ctx: AuthContext = Security(verify_api_key)) -> AuthContext:
+    """Dependency: caller must have a firm-wide role (firm_admin, ops, compliance)."""
+    if ctx.role not in _FIRM_WIDE_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access restricted to firm_admin, ops, and compliance roles.",
         )
     return ctx

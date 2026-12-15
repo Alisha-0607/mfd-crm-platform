@@ -56,6 +56,7 @@ export interface ChatMessage {
   caption?: string;
   confirmationCard?: ConfirmationCardData;
   job?: JobProgressData;
+  retryText?: string;
 }
 
 export interface ChatPanelProps {
@@ -139,6 +140,24 @@ function formatTime(isoOrDate?: string | Date): string {
     minute: "2-digit",
     hour12: true,
   }).format(dt);
+}
+
+/**
+ * Safely renders inline **bold** markdown segments without HTML injection.
+ */
+function renderFormattedText(text: string): React.ReactNode {
+  if (!text) return null;
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-ink">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
 }
 
 export const ChatPanel: React.FC<ChatPanelProps> = ({
@@ -262,7 +281,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       isMounted = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, clientId, clientName]);
+  }, [mode, clientId]);
 
   // Scroll to bottom on new message
   useEffect(() => {
@@ -432,6 +451,9 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     setUploadedFileId(null);
     setLoading(true);
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25_000);
+
     try {
       const res = await api.post<{
         reply: string;
@@ -439,11 +461,15 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         confirmation_card?: ConfirmationCardData;
         job?: JobProgressData;
         image_base64?: string;
-      }>("/v1/chat", {
-        message: text || "Uploaded file for processing",
-        file_id: fileIdToSend || undefined,
-        client_id: clientId || undefined,
-      });
+      }>(
+        "/v1/chat",
+        {
+          message: text || "Uploaded file for processing",
+          file_id: fileIdToSend || undefined,
+          client_id: clientId || undefined,
+        },
+        { signal: controller.signal }
+      );
 
       const replyTime = formatTime(new Date());
       const cleanReply = sanitizeDisplayText(res.reply || "Request processed.");
@@ -463,18 +489,24 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       if (onMessageSent) onMessageSent();
     } catch (err: any) {
       const replyTime = formatTime(new Date());
-      toastError(err?.message || "Error processing request");
+      const isTimeout = err?.name === "AbortError";
+      const errMsg = isTimeout
+        ? "The request took too long and timed out. Please try again."
+        : "I encountered an error processing your request. Please try again in a moment.";
+      toastError(isTimeout ? "Request timed out. Please retry." : err?.message || "Error processing request");
 
       setMessages((prev) => [
         ...prev,
         {
           id: `err-${Date.now()}`,
           sender: "assistant",
-          text: "I encountered an error processing your request. Please try again in a moment.",
+          text: errMsg,
           timestamp: replyTime,
+          retryText: text || undefined,
         },
       ]);
     } finally {
+      clearTimeout(timeoutId);
       setLoading(false);
     }
   };
@@ -630,7 +662,21 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                       : "bg-paper border border-line text-ink rounded-tl-xs"
                   )}
                 >
-                  {msg.text}
+                  {renderFormattedText(msg.text)}
+
+                  {msg.retryText && (
+                    <div className="mt-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleSendMessage(msg.retryText)}
+                        disabled={loading}
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Retry</span>
+                      </Button>
+                    </div>
+                  )}
 
                   {msg.imageBase64 && (
                     <div className="my-2">

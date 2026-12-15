@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import List
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
+from starlette.concurrency import run_in_threadpool
 from app.db import supabase
 from app.schemas import HoldingCreate, HoldingResponse, PortfolioSummaryResponse
 from app.security import AuthContext, require_staff
@@ -14,13 +15,15 @@ router = APIRouter(prefix="/clients", tags=["Holdings"])
 async def _verify_client_accessible(client_id: UUID, ctx: AuthContext) -> None:
     """Confirms client exists and is managed by one of the caller's accessible advisors."""
     try:
-        client_res = (
-            supabase.table("client_profiles")
-            .select("client_id")
-            .eq("client_id", str(client_id))
-            .in_("advisor_id", ctx.accessible_advisor_ids)
-            .limit(1)
-            .execute()
+        client_res = await run_in_threadpool(
+            lambda: (
+                supabase.table("client_profiles")
+                .select("client_id")
+                .eq("client_id", str(client_id))
+                .in_("advisor_id", ctx.accessible_advisor_ids)
+                .limit(1)
+                .execute()
+            )
         )
     except Exception as exc:
         raise HTTPException(
@@ -44,14 +47,16 @@ async def list_client_holdings(
     await _verify_client_accessible(client_id, ctx)
 
     try:
-        response = (
-            supabase.table("mutual_fund_holdings")
-            .select(
-                "holding_id, client_id, folio_number, isin, amc_code, scheme_name, total_units, current_nav, valuation_timestamp, created_at, updated_at"
+        response = await run_in_threadpool(
+            lambda: (
+                supabase.table("mutual_fund_holdings")
+                .select(
+                    "holding_id, client_id, folio_number, isin, amc_code, scheme_name, total_units, current_nav, valuation_timestamp, created_at, updated_at"
+                )
+                .eq("client_id", str(client_id))
+                .order("scheme_name", desc=False)
+                .execute()
             )
-            .eq("client_id", str(client_id))
-            .order("scheme_name", desc=False)
-            .execute()
         )
     except Exception as exc:
         raise HTTPException(
@@ -91,7 +96,9 @@ async def create_client_holding(
     }
 
     try:
-        response = supabase.table("mutual_fund_holdings").insert(insert_data).execute()
+        response = await run_in_threadpool(
+            lambda: supabase.table("mutual_fund_holdings").insert(insert_data).execute()
+        )
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -119,13 +126,15 @@ async def get_client_portfolio_summary(
     await _verify_client_accessible(client_id, ctx)
 
     try:
-        response = (
-            supabase.table("mutual_fund_holdings")
-            .select(
-                "holding_id, client_id, folio_number, isin, amc_code, scheme_name, total_units, current_nav, valuation_timestamp, created_at, updated_at"
+        response = await run_in_threadpool(
+            lambda: (
+                supabase.table("mutual_fund_holdings")
+                .select(
+                    "holding_id, client_id, folio_number, isin, amc_code, scheme_name, total_units, current_nav, valuation_timestamp, created_at, updated_at"
+                )
+                .eq("client_id", str(client_id))
+                .execute()
             )
-            .eq("client_id", str(client_id))
-            .execute()
         )
     except Exception as exc:
         raise HTTPException(

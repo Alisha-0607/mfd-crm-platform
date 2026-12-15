@@ -6,31 +6,26 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win nsis"
-  },
-  "dependencies": {
-    "electron-serve": "^1.3.0"
+    "dist": "electron-builder --win"
   },
   "devDependencies": {
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "com.mfd.crm.desktop",
+    "appId": "com.anvesh.app",
     "productName": "Anvesh",
-    "files": [
-      "main.js",
-      "preload.js",
-      {
-        "from": "../frontend/out",
-        "to": "out"
-      }
-    ],
     "directories": {
       "output": "dist"
     },
+    "files": [
+      "main.js",
+      "offline.html",
+      "config.json"
+    ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": true,

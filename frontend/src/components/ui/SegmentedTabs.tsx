@@ -58,7 +58,7 @@ export const SegmentedTabs: React.FC<SegmentedTabsProps> = ({
                     : "bg-paper/40 text-muted"
                 )}
               >
-                [{tab.count}]
+                {tab.count}
               </span>
             )}
           </button>

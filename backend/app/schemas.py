@@ -7,7 +7,26 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-_MOBILE_RE = re.compile(r"^\+?[0-9]{10,15}$")
+_MOBILE_RE = re.compile(r"^\+91[6-9][0-9]{9}$")
+_PAN_RE = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]$")
+
+
+def _validate_name_value(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
+    cleaned = v.strip()
+    if not cleaned:
+        raise ValueError("Full name is required")
+    return cleaned
+
+
+def _validate_pan_value(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
+    cleaned = v.strip().upper()
+    if not _PAN_RE.match(cleaned):
+        raise ValueError("PAN must be 10 characters in format ABCDE1234F")
+    return cleaned
 
 
 def _validate_email_value(v: Optional[str]) -> Optional[str]:
@@ -28,7 +47,9 @@ def _validate_mobile_value(v: Optional[str]) -> Optional[str]:
     if not cleaned:
         return None
     if not _MOBILE_RE.match(cleaned):
-        raise ValueError("Mobile number must contain 10 to 15 digits")
+        raise ValueError(
+            "Mobile number must be a valid Indian mobile (+91 followed by 10 digits starting with 6-9)"
+        )
     return cleaned
 
 
@@ -60,10 +81,18 @@ class ClientCreate(ClientBase):
 
     pan: str = Field(
         ...,
-        min_length=10,
-        max_length=10,
         description="10-character Permanent Account Number (PAN)",
     )
+
+    @field_validator("full_name")
+    @classmethod
+    def validate_full_name(cls, v: str) -> str:
+        return _validate_name_value(v) or ""
+
+    @field_validator("pan")
+    @classmethod
+    def validate_pan(cls, v: str) -> str:
+        return _validate_pan_value(v) or ""
 
     @field_validator("email")
     @classmethod
@@ -80,13 +109,23 @@ class ClientUpdate(BaseModel):
     """Payload to update an existing client."""
 
     full_name: Optional[str] = Field(None, min_length=1, max_length=255)
-    pan: Optional[str] = Field(None, min_length=10, max_length=10)
+    pan: Optional[str] = None
     email: Optional[str] = None
     mobile_number: Optional[str] = None
     risk_profile: Optional[
         Literal["Aggressive", "Moderate", "Conservative", "Unassigned"]
     ] = None
     kyc_status: Optional[str] = None
+
+    @field_validator("full_name")
+    @classmethod
+    def validate_full_name(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_name_value(v)
+
+    @field_validator("pan")
+    @classmethod
+    def validate_pan(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_pan_value(v)
 
     @field_validator("email")
     @classmethod
@@ -106,6 +145,7 @@ class ClientResponse(ClientBase):
     advisor_id: UUID
     firm_id: Optional[UUID] = None
     auth_user_id: Optional[UUID] = None
+    pan_masked: Optional[str] = None
     portal_status: Optional[Literal["not_invited", "invited", "active"]] = None
     created_at: datetime
     updated_at: datetime
@@ -113,10 +153,17 @@ class ClientResponse(ClientBase):
     model_config = ConfigDict(from_attributes=True)
 
 
-class ClientInviteResponse(BaseModel):
-    """Response returned after inviting a client to the portal."""
+class PortalAccessRequest(BaseModel):
+    """Request payload for provisioning or resetting client portal access."""
 
-    status: Literal["invited"] = "invited"
+    mode: Literal["temp_password"] = "temp_password"
+
+
+class PortalAccessResponse(BaseModel):
+    """Response returned after provisioning client portal access."""
+
+    status: Literal["temp_password"] = "temp_password"
+    temp_password: Optional[str] = None
 
 
 class ClientListResponse(BaseModel):

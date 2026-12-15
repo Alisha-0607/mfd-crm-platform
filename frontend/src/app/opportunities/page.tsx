@@ -102,7 +102,6 @@ export default function OpportunitiesPage() {
           <HeroHeader
             compact
             align="left"
-            badge="[ ADVISORY · TRIGGERS ]"
             title={
               <>
                 CLIENT <span className="font-script text-poppy lowercase">opportunities</span>
@@ -184,7 +183,7 @@ export default function OpportunitiesPage() {
                     {/* Draft Message Card */}
                     <div className="p-3.5 rounded-[16px] bg-surface-2 border border-border relative group">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">
-                        Draft WhatsApp Advisory Message
+                        Draft Chat assistant Advisory Message
                       </div>
                       <p className="text-xs text-ink font-mono whitespace-pre-wrap leading-relaxed">
                         "{opp.suggested_message}"

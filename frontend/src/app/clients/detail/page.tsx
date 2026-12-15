@@ -17,21 +17,27 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RingGraphic } from "@/components/ui/Art";
 import { useToast } from "@/components/ui/Toast";
-import { api } from "@/lib/api";
+import { api, formatErrorDetail, invalidateCache } from "@/lib/api";
 import {
   ClientProfile,
   MutualFundHolding,
   Transaction,
   InteractionVector,
   Opportunity,
+  ChatHistoryMessage,
 } from "@/types";
 import {
   ArrowLeft,
+  Check,
+  Copy,
+  KeyRound,
   Mail,
   Phone,
   Plus,
   Send,
+  ShieldCheck,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -40,9 +46,6 @@ import {
   Cell,
   Tooltip,
 } from "recharts";
-// Temporary loose type for chat messages until the page is moved to the new chat API.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type WhatsAppMessage = any;
 // Chart order: accent, cerulean-deep, tangerine, sage, pink
 const ALLOCATION_COLORS = [
   "#1F7A87", // teal accent for /clients
@@ -66,18 +69,25 @@ function ClientDetailContent() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [interactions, setInteractions] = useState<InteractionVector[]>([]);
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
-  const [waMessages, setWaMessages] = useState<WhatsAppMessage[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatHistoryMessage[]>([]);
 
   // Add conversation modal state
   const [convModalOpen, setConvModalOpen] = useState(false);
   const [convText, setConvText] = useState("");
   const [convAudioFile, setConvAudioFile] = useState<File | null>(null);
-  const [convChannel, setConvChannel] = useState<"VoiceCall" | "WhatsApp" | "Email">("VoiceCall");
+  const [convChannel, setConvChannel] = useState<"VoiceCall" | "InAppChat" | "Email">("VoiceCall");
   const [submittingConv, setSubmittingConv] = useState(false);
 
-  // Invite to portal modal state
-  const [inviteModalOpen, setInviteModalOpen] = useState(false);
-  const [inviting, setInviting] = useState(false);
+  // Portal access card & temp password dialog state
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [portalError, setPortalError] = useState<string | null>(null);
+  const [tempPassword, setTempPassword] = useState<string | null>(null);
+  const [tempPasswordDialogOpen, setTempPasswordDialogOpen] = useState(false);
+  const [copiedTempPassword, setCopiedTempPassword] = useState(false);
+
+  // Delete client dialog state
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletingClient, setDeletingClient] = useState(false);
 
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat("en-IN", {
@@ -91,13 +101,13 @@ function ClientDetailContent() {
     if (!clientId) return;
     setLoading(true);
     try {
-      const [c, h, tx, inter, opp, wa] = await Promise.all([
+      const [c, h, tx, inter, opp, chat] = await Promise.all([
         api.get<ClientProfile>(`/v1/clients/${clientId}`),
         api.get<MutualFundHolding[]>(`/v1/holdings?client_id=${clientId}`).catch(() => []),
         api.get<{ items: Transaction[] }>(`/v1/clients/${clientId}/transactions?limit=50`).catch(() => ({ items: [] })),
         api.get<InteractionVector[]>(`/v1/interactions?client_id=${clientId}`).catch(() => []),
         api.get<Opportunity[]>(`/v1/opportunities?client_id=${clientId}`).catch(() => []),
-        api.get<WhatsAppMessage[]>(`/v1/whatsapp/conversations/${clientId}/messages`).catch(() => []),
+        api.get<ChatHistoryMessage[]>(`/v1/chat/conversations/${clientId}/messages`).catch(() => []),
       ]);
 
       setClient(c);
@@ -105,7 +115,7 @@ function ClientDetailContent() {
       setTransactions(tx?.items || []);
       setInteractions(inter || []);
       setOpportunities(opp || []);
-      setWaMessages(wa || []);
+      setChatMessages(chat || []);
     } catch (err: any) {
       toastError(err.message || "Failed to load client details");
     } finally {
@@ -146,30 +156,79 @@ function ClientDetailContent() {
     }
   };
 
-  const handleInviteToPortal = async () => {
-    if (!client) return;
-    setInviting(true);
+  const handlePortalAccess = async () => {
+    if (!client || portalLoading) return;
+    setPortalError(null);
+    setPortalLoading(true);
     try {
-      await api.post<{ status: string }>(`/v1/clients/${client.client_id}/invite`, {});
-      toastSuccess("Portal invitation sent!");
-      setInviteModalOpen(false);
-      setClient((prev) => (prev ? { ...prev, portal_status: "invited" } : prev));
+      const res = await api.post<{ status: string; temp_password?: string }>(
+        `/v1/clients/${client.client_id}/portal-access`,
+        { mode: "temp_password" }
+      );
+      invalidateCache("/v1/clients");
+      setClient((prev) =>
+        prev
+          ? {
+              ...prev,
+              portal_status: prev.portal_status === "active" ? "active" : "invited",
+            }
+          : prev
+      );
+      if (res.temp_password) {
+        setTempPassword(res.temp_password);
+        setCopiedTempPassword(false);
+        setTempPasswordDialogOpen(true);
+      }
       fetchClientData();
-    } catch (err: any) {
-      toastError(err.message || "Failed to send portal invite");
+    } catch (err: unknown) {
+      const msg = formatErrorDetail(err, "Failed to update portal access");
+      setPortalError(msg);
+      toastError(msg);
     } finally {
-      setInviting(false);
+      setPortalLoading(false);
     }
   };
 
-  const portalStatus =
-    client?.portal_status || (client?.auth_user_id ? "invited" : "not_invited");
+  const handleDeleteClient = async () => {
+    if (!client || deletingClient) return;
+    setDeletingClient(true);
+    try {
+      await api.delete(`/v1/clients/${client.client_id}`);
+      invalidateCache("/v1/clients");
+      toastSuccess(`${client.full_name} deleted.`);
+      setDeleteDialogOpen(false);
+      router.replace("/clients");
+    } catch (err: unknown) {
+      toastError(formatErrorDetail(err, "Failed to delete client"));
+    } finally {
+      setDeletingClient(false);
+    }
+  };
+
+  const handleCopyTempPassword = async () => {
+    if (!tempPassword) return;
+    try {
+      await navigator.clipboard.writeText(tempPassword);
+      setCopiedTempPassword(true);
+      toastSuccess("Temporary password copied.");
+    } catch {
+      toastError("Unable to copy to clipboard.");
+    }
+  };
+
+  const handleCloseTempPasswordDialog = () => {
+    setTempPasswordDialogOpen(false);
+    setTempPassword(null);
+    setCopiedTempPassword(false);
+  };
+
+  const portalStatus = client?.portal_status ?? "not_invited";
   const portalStatusLabel =
     portalStatus === "active"
       ? "Active"
       : portalStatus === "invited"
-      ? "Invited"
-      : "Not invited";
+      ? "Password not changed"
+      : "No access";
 
   const formatNavDate = (dateStr?: string | null) => {
     if (!dateStr) return null;
@@ -304,7 +363,7 @@ function ClientDetailContent() {
     { id: "transactions", label: "Transactions", count: transactions.length },
     { id: "conversations", label: "Conversations", count: interactions.length },
     { id: "opportunities", label: "Opportunities", count: opportunities.length },
-    { id: "whatsapp", label: "WhatsApp", count: waMessages.length },
+    { id: "chat", label: "Chat assistant", count: chatMessages.length },
   ];
 
   return (
@@ -313,7 +372,6 @@ function ClientDetailContent() {
       <HeroHeader
         compact
         align="left"
-        badge="[ CLIENT · DOSSIER ]"
         title={
           <>
             INVESTOR <span className="font-script text-poppy lowercase">portfolio</span>
@@ -377,18 +435,12 @@ function ClientDetailContent() {
                     type="button"
                     size="sm"
                     variant="secondary"
-                    className="!bg-cream !text-ink !border-cream hover:!bg-cream/90"
-                    disabled={!client.email || portalStatus === "active"}
-                    onClick={() => setInviteModalOpen(true)}
-                    icon={<Mail className="w-3.5 h-3.5" />}
+                    className="!bg-wine/90 !text-cream !border-wine hover:!bg-wine"
+                    onClick={() => setDeleteDialogOpen(true)}
+                    icon={<Trash2 className="w-3.5 h-3.5" />}
                   >
-                    Invite to portal
+                    Delete client
                   </Button>
-                  {!client.email && (
-                    <span className="text-[11px] text-cream/75">
-                      Add an email to invite
-                    </span>
-                  )}
                 </div>
               </div>
             </div>
@@ -693,29 +745,29 @@ function ClientDetailContent() {
             </div>
           )}
 
-          {/* WHATSAPP TAB */}
-          {activeTab === "whatsapp" && (
+          {/* CHAT ASSISTANT TAB */}
+          {activeTab === "chat" && (
             <div className="space-y-3">
-              {waMessages.length === 0 ? (
+              {chatMessages.length === 0 ? (
                 <EmptyState
                   illustration="calendar"
-                  title="No WhatsApp history"
-                  description="Test WhatsApp flows for this client in the WhatsApp Assistant Simulator."
-                  actionLabel="Open Simulator"
-                  onAction={() => router.push("/whatsapp")}
+                  title="No chat history"
+                  description="Start a conversation with this client in the Chat assistant."
+                  actionLabel="Open Chat assistant"
+                  onAction={() => router.push("/chat")}
                 />
               ) : (
                 <GlassCard className="p-4 space-y-2.5 max-h-96 overflow-y-auto">
-                  {waMessages.map((msg) => (
+                  {chatMessages.map((msg) => (
                     <div
                       key={msg.id}
                       className={`flex flex-col max-w-[80%] p-3.5 text-xs ${
-                        msg.direction === "out"
+                        msg.role === "user"
                           ? "ml-auto bg-poppy text-white rounded-[20px] rounded-br-xs font-normal shadow-xs"
                           : "mr-auto bg-sand/40 text-ink border border-line rounded-[20px] rounded-bl-xs font-normal"
                       }`}
                     >
-                      <span>{msg.body_text}</span>
+                      <span>{msg.text}</span>
                       <span className="text-[10px] opacity-70 self-end mt-1 tabular-nums">
                         {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
@@ -727,8 +779,60 @@ function ClientDetailContent() {
           )}
         </div>
 
-        {/* Right Column (4 cols): AI Summary & Client Memory */}
+        {/* Right Column (4 cols): Client Portal Access & AI Memory */}
         <div className="lg:col-span-4 space-y-4">
+          <GlassCard className="p-5">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-muted" />
+                <h3 className="text-xs font-body font-semibold uppercase tracking-wider text-muted">
+                  Client portal access
+                </h3>
+              </div>
+              <Badge
+                variant={
+                  portalStatus === "active"
+                    ? "success"
+                    : portalStatus === "invited"
+                    ? "pending"
+                    : "default"
+                }
+                size="sm"
+              >
+                {portalStatusLabel}
+              </Badge>
+            </div>
+
+            {!client?.email ? (
+              <p className="text-xs text-muted mb-3">
+                Add an email address to enable portal access.
+              </p>
+            ) : (
+              <p className="text-xs text-muted mb-3">
+                Generate a one-time temporary password for {client.email}.
+              </p>
+            )}
+
+            {portalError && (
+              <p className="text-xs text-wine mb-3 font-medium">{portalError}</p>
+            )}
+
+            <div className="flex flex-col gap-2">
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                className="w-full justify-center"
+                disabled={!client?.email || portalLoading}
+                loading={portalLoading}
+                onClick={handlePortalAccess}
+                icon={<KeyRound className="w-3.5 h-3.5" />}
+              >
+                Create / reset temporary password
+              </Button>
+            </div>
+          </GlassCard>
+
           <GlassCard className="p-5">
             <div className="flex items-center gap-2 mb-3">
               <Sparkles className="w-4 h-4 text-muted" />
@@ -763,30 +867,26 @@ function ClientDetailContent() {
         </div>
       </div>
 
-      {/* Invite to Portal Confirmation Dialog */}
+      {/* Delete Client Confirmation Dialog */}
       <Dialog
-        open={inviteModalOpen}
-        onClose={() => setInviteModalOpen(false)}
-        title="Invite Client to Portal"
-        description="Send a portal access invitation to this investor."
+        open={deleteDialogOpen}
+        onClose={() => !deletingClient && setDeleteDialogOpen(false)}
+        title="Delete Client"
+        description="This action permanently deletes the client profile and all associated records."
         maxWidth="sm"
       >
         <div className="space-y-4 mt-2">
           <p className="text-sm text-ink">
-            Send a portal invitation email to{" "}
-            <span className="font-semibold">{client?.full_name}</span> at{" "}
-            <span className="font-mono text-xs bg-sand/50 px-2 py-0.5 rounded">
-              {client?.email}
-            </span>
-            ?
+            Are you sure you want to delete{" "}
+            <span className="font-semibold">{client?.full_name}</span>? This cannot be undone.
           </p>
           <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-line">
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => setInviteModalOpen(false)}
-              disabled={inviting}
+              onClick={() => setDeleteDialogOpen(false)}
+              disabled={deletingClient}
             >
               Cancel
             </Button>
@@ -794,11 +894,50 @@ function ClientDetailContent() {
               type="button"
               variant="primary"
               size="sm"
-              loading={inviting}
-              onClick={handleInviteToPortal}
-              icon={<Send className="w-3.5 h-3.5" />}
+              loading={deletingClient}
+              onClick={handleDeleteClient}
+              className="!bg-wine hover:!bg-wine/90 !text-cream"
+              icon={<Trash2 className="w-3.5 h-3.5" />}
             >
-              Confirm &amp; Send Invite
+              Delete client
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+
+      {/* Temporary Password One-Time Dialog */}
+      <Dialog
+        open={tempPasswordDialogOpen}
+        onClose={handleCloseTempPasswordDialog}
+        title="Temporary Portal Password"
+        maxWidth="sm"
+      >
+        <div className="space-y-4 mt-2">
+          <p className="text-xs text-muted">
+            Shown once. The client must change it at first sign in.
+          </p>
+          <div className="flex items-center justify-between gap-2 p-3 rounded-[14px] bg-sand/50 border border-line">
+            <span className="font-mono text-sm font-semibold text-ink select-all break-all">
+              {tempPassword || ""}
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleCopyTempPassword}
+              icon={copiedTempPassword ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            >
+              {copiedTempPassword ? "Copied" : "Copy"}
+            </Button>
+          </div>
+          <div className="pt-3 flex items-center justify-end border-t border-line">
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={handleCloseTempPasswordDialog}
+            >
+              Done
             </Button>
           </div>
         </div>
@@ -822,7 +961,7 @@ function ClientDetailContent() {
               className="w-full px-4 py-2.5 rounded-[14px] text-sm bg-paper border border-line text-ink focus:outline-none focus:ring-2 focus:ring-poppy font-normal cursor-pointer"
             >
               <option value="VoiceCall">Phone Call / Voice Note</option>
-              <option value="WhatsApp">WhatsApp Message Exchange</option>
+              <option value="InAppChat">Chat assistant</option>
               <option value="Email">Email Communication</option>
             </select>
           </div>

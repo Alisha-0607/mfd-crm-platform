@@ -159,7 +159,7 @@ export default function PlatformUsagePage() {
                 </div>
               </div>
               <Badge variant="cerulean" size="sm">
-                [ COUNTS ONLY ]
+                COUNTS ONLY
               </Badge>
             </div>
 

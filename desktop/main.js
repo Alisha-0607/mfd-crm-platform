@@ -1,100 +1,160 @@
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
-const isPackaged = app.isPackaged;
-const outDir = isPackaged
-  ? path.join(__dirname, 'out')
-  : (fs.existsSync(path.join(__dirname, '..', 'frontend', 'out'))
-      ? path.join(__dirname, '..', 'frontend', 'out')
-      : path.join(__dirname, 'out'));
-const hasStaticOut = fs.existsSync(outDir);
-
-let loadURL;
-if (hasStaticOut) {
-  try {
-    const serve = require('electron-serve');
-    loadURL = serve({ directory: outDir });
-  } catch (err) {
-    console.warn('Failed to initialize electron-serve:', err);
+function resolveAppUrl() {
+  const envUrl = (process.env.APP_URL || '').trim();
+  if (envUrl) {
+    return envUrl;
   }
+
+  try {
+    const configPath = path.join(__dirname, 'config.json');
+    if (fs.existsSync(configPath)) {
+      const raw = fs.readFileSync(configPath, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.appUrl === 'string' && parsed.appUrl.trim()) {
+        return parsed.appUrl.trim();
+      }
+    }
+  } catch (err) {
+    console.warn('Failed to read config.json:', err);
+  }
+
+  return 'http://localhost:3000';
 }
 
-const FALLBACK_URL = process.env.APP_URL || 'http://localhost:3000';
+const APP_URL = resolveAppUrl();
+const APP_HOST = new URL(APP_URL).host;
 
-function isAllowedOrigin(urlString) {
+let mainWindow = null;
+
+function isAppHost(targetUrl) {
   try {
-    const parsed = new URL(urlString);
-    // Allow internal app schemes (e.g. app://- or serve://)
-    if (parsed.protocol === 'app:' || parsed.protocol === 'serve:' || parsed.protocol === 'file:') {
-      return true;
-    }
-    const hostname = parsed.hostname.toLowerCase();
-    // Allow local development backend and frontend
-    if (hostname === 'localhost' || hostname === '127.0.0.1') {
-      return true;
-    }
-    // Allow Supabase project endpoints
-    if (hostname.endsWith('.supabase.co') || hostname === 'supabase.co') {
-      return true;
-    }
-    return false;
+    const parsed = new URL(targetUrl);
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      parsed.host === APP_HOST
+    );
   } catch {
     return false;
   }
 }
 
+function openExternalIfHttp(targetUrl) {
+  try {
+    const parsed = new URL(targetUrl);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      shell.openExternal(targetUrl);
+    }
+  } catch {
+    // Ignore malformed URLs
+  }
+}
+
+function buildMenu() {
+  const template = [
+    {
+      label: 'Anvesh',
+      submenu: [
+        {
+          label: 'Reload',
+          accelerator: 'CmdOrCtrl+R',
+          click: () => {
+            if (!mainWindow || mainWindow.isDestroyed()) return;
+            const currentUrl = mainWindow.webContents.getURL();
+            if (currentUrl.startsWith('file://')) {
+              mainWindow.loadURL(APP_URL);
+            } else {
+              mainWindow.reload();
+            }
+          },
+        },
+        { type: 'separator' },
+        { role: 'resetZoom', label: 'Reset Zoom' },
+        { role: 'zoomIn', label: 'Zoom In' },
+        { role: 'zoomOut', label: 'Zoom Out' },
+        { type: 'separator' },
+        { role: 'quit', label: 'Quit' },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
 function createWindow() {
-  const mainWindow = new BrowserWindow({
-    width: 1366,
-    height: 860,
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 800,
     minWidth: 1024,
     minHeight: 700,
-    backgroundColor: '#FAF6F2',
+    title: 'Anvesh',
+    icon: path.join(__dirname, 'build', 'icon.ico'),
+    backgroundColor: '#FCEFE0',
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
     },
   });
 
-  // Block in-app navigation to unauthorized external origins; open in system browser
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!isAllowedOrigin(url)) {
+    if (!isAppHost(url)) {
       event.preventDefault();
-      shell.openExternal(url);
+      openExternalIfHttp(url);
     }
   });
 
-  // Intercept window.open or target="_blank"
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (!isAllowedOrigin(url)) {
-      shell.openExternal(url);
+    if (!isAppHost(url)) {
+      openExternalIfHttp(url);
       return { action: 'deny' };
     }
     return { action: 'allow' };
   });
 
-  if (hasStaticOut && loadURL) {
-    loadURL(mainWindow);
-  } else {
-    mainWindow.loadURL(FALLBACK_URL);
-  }
-}
-
-app.whenReady().then(() => {
-  createWindow();
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, _errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3) {
+      return;
+    }
+    if (!validatedURL.startsWith('file://')) {
+      mainWindow.loadFile(path.join(__dirname, 'offline.html'), {
+        query: { appUrl: APP_URL },
+      });
     }
   });
-});
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
-});
+  mainWindow.loadURL(APP_URL);
+}
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) {
+        mainWindow.restore();
+      }
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    buildMenu();
+    createWindow();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      }
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit();
+    }
+  });
+}

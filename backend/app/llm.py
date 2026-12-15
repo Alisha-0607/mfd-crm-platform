@@ -253,7 +253,7 @@ def set_cached_ai_answer(
 
 def _is_timeout_error(exc: Exception) -> bool:
     """Determines whether an exception is a connection or read timeout."""
-    if isinstance(exc, (TimeoutError,)):
+    if isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
         return True
     if isinstance(exc, (httpx.TimeoutException,)):
         return True
@@ -261,38 +261,90 @@ def _is_timeout_error(exc: Exception) -> bool:
     return "timed out" in msg or "timeout" in msg
 
 
-def _is_transient_error(exc: Exception) -> bool:
-    """Determines whether an exception is a 503, 429, or timeout error."""
-    msg = str(exc).lower()
-    transient_indicators = (
-        "503",
-        "429",
-        "unavailable",
-        "resource_exhausted",
-        "rate limit",
-        "rate_limit",
-        "timed out",
-        "timeout",
-        "overloaded",
-    )
-    if any(ind in msg for ind in transient_indicators):
-        return True
-    if isinstance(exc, (TimeoutError,)):
+def _is_non_retryable_error(exc: Exception) -> bool:
+    """Return True for model_not_found / NotFoundError / 401 / 403 / invalid_request errors."""
+    status_code = getattr(exc, "status_code", None)
+    if status_code in (400, 401, 403, 404):
         return True
     try:
         import litellm
 
-        if isinstance(
-            exc,
-            (
-                litellm.RateLimitError,
-                litellm.Timeout,
-                litellm.ServiceUnavailableError,
-                litellm.APIConnectionError,
-            ),
-        ):
+        non_retryable_types = tuple(
+            cls
+            for cls in (
+                getattr(litellm, "NotFoundError", None),
+                getattr(litellm, "AuthenticationError", None),
+                getattr(litellm, "PermissionDeniedError", None),
+                getattr(litellm, "BadRequestError", None),
+                getattr(litellm, "InvalidRequestError", None),
+            )
+            if cls is not None
+        )
+        if non_retryable_types and isinstance(exc, non_retryable_types):
             return True
-    except (ImportError, AttributeError):
+    except ImportError:
+        pass
+    msg = str(exc).lower()
+    non_retryable_indicators = (
+        "model_not_found",
+        "notfounderror",
+        "not found",
+        "401",
+        "403",
+        "404",
+        "invalid_request",
+        "invalid request",
+        "authentication",
+        "unauthorized",
+        "forbidden",
+        "permission",
+        "does not exist",
+    )
+    return any(ind in msg for ind in non_retryable_indicators)
+
+
+def _is_transient_error(exc: Exception) -> bool:
+    """Determines whether an exception is a retryable 429, 5xx, or timeout error."""
+    if _is_non_retryable_error(exc):
+        return False
+    if _is_timeout_error(exc):
+        return True
+    msg = str(exc).lower()
+    transient_indicators = (
+        "429",
+        "500",
+        "502",
+        "503",
+        "504",
+        "5xx",
+        "internal server error",
+        "bad gateway",
+        "gateway timeout",
+        "unavailable",
+        "resource_exhausted",
+        "rate limit",
+        "rate_limit",
+        "overloaded",
+    )
+    if any(ind in msg for ind in transient_indicators):
+        return True
+    try:
+        import litellm
+
+        retryable_types = tuple(
+            cls
+            for cls in (
+                getattr(litellm, "RateLimitError", None),
+                getattr(litellm, "Timeout", None),
+                getattr(litellm, "ServiceUnavailableError", None),
+                getattr(litellm, "APIConnectionError", None),
+                getattr(litellm, "InternalServerError", None),
+            )
+            if cls is not None
+        )
+        if retryable_types and isinstance(exc, retryable_types):
+            return True
+    except ImportError:
         pass
     return False
 
@@ -311,7 +363,7 @@ def _run_async(coro: Any) -> Any:
 async def _acomplete(
     model: str,
     messages: List[Dict[str, str]],
-    timeout: float = 20.0,
+    timeout: float = 8.0,
     response_format: Optional[Dict[str, Any]] = None,
     api_key: Optional[str] = None,
     **kwargs: Any,
@@ -321,11 +373,13 @@ async def _acomplete(
 
     litellm.telemetry = False
     litellm.suppress_debug_info = True
+    litellm.num_retries = 0
 
     call_kwargs: Dict[str, Any] = {
         "model": model,
         "messages": messages,
         "timeout": timeout,
+        "num_retries": 0,
         **kwargs,
     }
     if response_format:
@@ -333,7 +387,10 @@ async def _acomplete(
     if api_key:
         call_kwargs["api_key"] = api_key
 
-    response = await litellm.acompletion(**call_kwargs)
+    response = await asyncio.wait_for(
+        litellm.acompletion(**call_kwargs),
+        timeout=timeout + 0.5,
+    )
     raw_text = response.choices[0].message.content or "{}"
     prompt_tokens = getattr(getattr(response, "usage", None), "prompt_tokens", None)
     completion_tokens = getattr(
@@ -357,7 +414,7 @@ def _call_gemini(
         _acomplete(
             model=litellm_model,
             messages=[{"role": "user", "content": full_prompt}],
-            timeout=20.0,
+            timeout=8.0,
             response_format={"type": "json_object"},
             api_key=settings.GEMINI_API_KEY or None,
         )
@@ -386,7 +443,7 @@ def _call_groq(
         _acomplete(
             model=litellm_model,
             messages=[{"role": "user", "content": full_prompt}],
-            timeout=20.0,
+            timeout=8.0,
             response_format={"type": "json_object"},
             api_key=settings.GROQ_API_KEY or None,
             **groq_kwargs,
@@ -427,7 +484,7 @@ def _call_litellm_model(
         _acomplete(
             model=model,
             messages=[{"role": "user", "content": full_prompt}],
-            timeout=20.0,
+            timeout=8.0,
             response_format={"type": "json_object"},
             api_key=api_key,
             **extra_kwargs,
@@ -557,6 +614,11 @@ def generate_json(
 
             except Exception as err:
                 errors.append(f"{provider} error: {err}")
+                logger.warning(
+                    "LLM model failed: model=%s error_type=%s",
+                    provider,
+                    type(err).__name__,
+                )
                 is_transient = _is_transient_error(err)
 
                 if is_transient:
@@ -565,11 +627,11 @@ def generate_json(
                         time.sleep(1.0)
                         continue
                     else:
-                        # Failed after 1 retry with 503/429/timeout -> mark unhealthy for 60s
-                        mark_provider_unhealthy(provider, str(err))
+                        # Failed after 1 retry with 429/5xx/timeout -> mark unhealthy for 60s
+                        mark_provider_unhealthy(provider, type(err).__name__)
                         break
                 else:
-                    # Non-transient error -> do not retry, move to next fallback
+                    # Non-retryable error -> skip immediately to next fallback with no retries and no sleep
                     break
 
     raise AIUnavailableError(f"All LLM providers failed: {'; '.join(errors)}")
@@ -624,144 +686,176 @@ def run_llm_tool_loop(
 
     litellm.telemetry = False
     litellm.suppress_debug_info = True
+    litellm.num_retries = 0
 
     tool_calls_executed: List[Dict[str, Any]] = []
     confirmation_card: Optional[Dict[str, Any]] = None
+    turn_deadline = time.monotonic() + 20.0
 
     for provider in providers_to_try:
-        current_msgs = list(msgs)
-        try:
-            model_name = provider
-            api_key = None
-            extra_kwargs: Dict[str, Any] = {}
-            p_lower = provider.lower()
-            if p_lower.startswith("groq") and settings.GROQ_API_KEY:
-                api_key = settings.GROQ_API_KEY
-            elif p_lower.startswith("gemini") and settings.GEMINI_API_KEY:
-                api_key = settings.GEMINI_API_KEY
+        if time.monotonic() >= turn_deadline:
+            break
 
-            turn = 0
-            final_content = ""
+        model_name = provider
+        api_key = None
+        extra_kwargs: Dict[str, Any] = {}
+        p_lower = provider.lower()
+        if p_lower.startswith("groq") and settings.GROQ_API_KEY:
+            api_key = settings.GROQ_API_KEY
+        elif p_lower.startswith("gemini") and settings.GEMINI_API_KEY:
+            api_key = settings.GEMINI_API_KEY
 
-            while turn < max_turns:
-                turn += 1
-                _ai_calls_total += 1
+        for attempt in range(2):
+            if time.monotonic() >= turn_deadline:
+                break
 
-                call_kwargs: Dict[str, Any] = {
-                    "model": model_name,
-                    "messages": current_msgs,
-                    "timeout": 35.0,
-                    **extra_kwargs,
-                }
-                if api_key:
-                    call_kwargs["api_key"] = api_key
-                if tools:
-                    call_kwargs["tools"] = tools
-                    call_kwargs["tool_choice"] = "auto"
+            current_msgs = list(msgs)
+            try:
+                turn = 0
+                final_content = ""
 
-                resp = _run_async(litellm.acompletion(**call_kwargs))
-                choice = resp.choices[0]
-                msg_obj = choice.message
-                content = getattr(msg_obj, "content", None) or ""
-                t_calls = getattr(msg_obj, "tool_calls", None)
+                while turn < max_turns:
+                    remaining = turn_deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError("Overall chat turn 20s limit exceeded")
 
-                if not t_calls:
-                    final_content = content
-                    break
+                    turn += 1
+                    _ai_calls_total += 1
+                    per_call_timeout = min(8.0, max(1.0, remaining))
 
-                # Append assistant tool-call message
-                assistant_dict: Dict[str, Any] = {
-                    "role": "assistant",
-                    "content": content,
-                    "tool_calls": [
-                        {
-                            "id": getattr(tc, "id", f"call_{i}"),
-                            "type": "function",
-                            "function": {
-                                "name": tc.function.name,
-                                "arguments": tc.function.arguments,
-                            },
-                        }
-                        for i, tc in enumerate(t_calls)
-                    ],
-                }
-                current_msgs.append(assistant_dict)
+                    call_kwargs: Dict[str, Any] = {
+                        "model": model_name,
+                        "messages": current_msgs,
+                        "timeout": per_call_timeout,
+                        "num_retries": 0,
+                        **extra_kwargs,
+                    }
+                    if api_key:
+                        call_kwargs["api_key"] = api_key
+                    if tools:
+                        call_kwargs["tools"] = tools
+                        call_kwargs["tool_choice"] = "auto"
 
-                # Execute each tool call
-                should_halt = False
-                for tc in t_calls:
-                    call_id = getattr(tc, "id", f"call_{len(tool_calls_executed)}")
-                    fn_name = tc.function.name
-                    raw_args = tc.function.arguments or "{}"
-                    try:
-                        args = (
-                            json.loads(raw_args)
-                            if isinstance(raw_args, str)
-                            else raw_args
+                    async def _invoke_once() -> Any:
+                        return await asyncio.wait_for(
+                            litellm.acompletion(**call_kwargs),
+                            timeout=per_call_timeout + 0.5,
                         )
-                    except Exception:
-                        args = {}
 
-                    result_data = None
-                    if tool_executor:
-                        result_data = tool_executor(fn_name, args)
-                    else:
-                        result_data = {
-                            "status": "error",
-                            "message": f"No executor for tool {fn_name}",
-                        }
+                    resp = _run_async(_invoke_once())
+                    choice = resp.choices[0]
+                    msg_obj = choice.message
+                    content = getattr(msg_obj, "content", None) or ""
+                    t_calls = getattr(msg_obj, "tool_calls", None)
 
-                    tool_calls_executed.append(
-                        {
-                            "tool": fn_name,
-                            "args": args,
-                            "result": result_data,
-                        }
-                    )
-
-                    # Check for confirmation card
-                    if isinstance(result_data, dict) and result_data.get(
-                        "requires_confirmation"
-                    ):
-                        confirmation_card = result_data
-                        should_halt = True
-
-                    current_msgs.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": call_id,
-                            "name": fn_name,
-                            "content": json.dumps(result_data, default=str),
-                        }
-                    )
-
-                if should_halt:
-                    # Provide explanatory natural language message if empty
-                    if not content:
-                        final_content = confirmation_card.get(
-                            "message", "A confirmation is required to proceed."
-                        )
-                    else:
+                    if not t_calls:
                         final_content = content
-                    break
+                        break
 
-            return {
-                "content": final_content,
-                "messages": current_msgs,
-                "tool_calls_executed": tool_calls_executed,
-                "confirmation_card": confirmation_card,
-                "model_used": provider,
-            }
+                    # Append assistant tool-call message
+                    assistant_dict: Dict[str, Any] = {
+                        "role": "assistant",
+                        "content": content,
+                        "tool_calls": [
+                            {
+                                "id": getattr(tc, "id", f"call_{i}"),
+                                "type": "function",
+                                "function": {
+                                    "name": tc.function.name,
+                                    "arguments": tc.function.arguments,
+                                },
+                            }
+                            for i, tc in enumerate(t_calls)
+                        ],
+                    }
+                    current_msgs.append(assistant_dict)
 
-        except Exception as err:
-            logger.warning("run_llm_tool_loop error with %s: %s", provider, err)
-            if _is_transient_error(err):
-                mark_provider_unhealthy(provider, str(err))
-            continue
+                    # Execute each tool call
+                    should_halt = False
+                    for tc in t_calls:
+                        call_id = getattr(tc, "id", f"call_{len(tool_calls_executed)}")
+                        fn_name = tc.function.name
+                        raw_args = tc.function.arguments or "{}"
+                        try:
+                            args = (
+                                json.loads(raw_args)
+                                if isinstance(raw_args, str)
+                                else raw_args
+                            )
+                        except Exception:
+                            args = {}
 
-    # Fallback response when LLMs fail
+                        result_data = None
+                        if tool_executor:
+                            result_data = tool_executor(fn_name, args)
+                        else:
+                            result_data = {
+                                "status": "error",
+                                "message": f"No executor for tool {fn_name}",
+                            }
+
+                        tool_calls_executed.append(
+                            {
+                                "tool": fn_name,
+                                "args": args,
+                                "result": result_data,
+                            }
+                        )
+
+                        # Check for confirmation card
+                        if isinstance(result_data, dict) and result_data.get(
+                            "requires_confirmation"
+                        ):
+                            confirmation_card = result_data
+                            should_halt = True
+
+                        current_msgs.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": call_id,
+                                "name": fn_name,
+                                "content": json.dumps(result_data, default=str),
+                            }
+                        )
+
+                    if should_halt:
+                        # Provide explanatory natural language message if empty
+                        if not content:
+                            final_content = confirmation_card.get(
+                                "message", "A confirmation is required to proceed."
+                            )
+                        else:
+                            final_content = content
+                        break
+
+                return {
+                    "content": final_content,
+                    "messages": current_msgs,
+                    "tool_calls_executed": tool_calls_executed,
+                    "confirmation_card": confirmation_card,
+                    "model_used": provider,
+                }
+
+            except Exception as err:
+                logger.warning(
+                    "LLM model failed: model=%s error_type=%s",
+                    provider,
+                    type(err).__name__,
+                )
+                if (
+                    _is_transient_error(err)
+                    and attempt == 0
+                    and (turn_deadline - time.monotonic()) > 1.0
+                ):
+                    time.sleep(0.5)
+                    continue
+                if _is_transient_error(err):
+                    mark_provider_unhealthy(provider, type(err).__name__)
+                break
+
+    # Fallback response when all LLMs fail
     return {
-        "content": "I apologize, but the AI service is currently unavailable. Please try again shortly.",
+        "content": "The assistant is unavailable right now. Please try again.",
         "messages": msgs,
         "tool_calls_executed": tool_calls_executed,
         "confirmation_card": None,
@@ -994,3 +1088,88 @@ async def aembed_text(
 ) -> List[float]:
     """Async wrapper around embed_text, run in a worker thread."""
     return await asyncio.to_thread(embed_text, text, is_query, prefix)
+
+
+def check_configured_models_on_startup() -> Dict[str, bool]:
+    """
+    Sends a tiny 1-token request to each configured model on startup and logs which ones work.
+    If the primary model fails, logs a clear warning naming the .env variable to fix.
+    """
+    candidates: List[tuple[str, str, bool]] = []
+    primary_val = (getattr(settings, "LLM_MODEL_PRIMARY", "") or "").strip()
+    fb1_val = (getattr(settings, "LLM_MODEL_FALLBACK_1", "") or "").strip()
+    fb2_val = (getattr(settings, "LLM_MODEL_FALLBACK_2", "") or "").strip()
+
+    if primary_val:
+        candidates.append(("LLM_MODEL_PRIMARY", primary_val, True))
+    if fb1_val:
+        candidates.append(("LLM_MODEL_FALLBACK_1", fb1_val, False))
+    if fb2_val:
+        candidates.append(("LLM_MODEL_FALLBACK_2", fb2_val, False))
+
+    if not candidates:
+        provider = (
+            (getattr(settings, "LLM_PRIMARY_PROVIDER", "") or "gemini").strip().lower()
+        )
+        if provider == "groq":
+            m = (
+                getattr(settings, "GROQ_MODEL", "") or "llama-3.3-70b-versatile"
+            ).strip()
+            candidates.append(
+                ("GROQ_MODEL", m if m.startswith("groq/") else f"groq/{m}", True)
+            )
+        else:
+            m = (getattr(settings, "GEMINI_MODEL", "") or "gemini-1.5-flash").strip()
+            candidates.append(
+                ("GEMINI_MODEL", m if m.startswith("gemini/") else f"gemini/{m}", True)
+            )
+
+    def _probe(
+        item: tuple[str, str, bool],
+    ) -> tuple[str, str, bool, bool, Optional[str]]:
+        env_var, model_name, is_primary = item
+        api_key = None
+        m_lower = model_name.lower()
+        if m_lower.startswith("groq") and settings.GROQ_API_KEY:
+            api_key = settings.GROQ_API_KEY
+        elif m_lower.startswith("gemini") and settings.GEMINI_API_KEY:
+            api_key = settings.GEMINI_API_KEY
+        try:
+            _run_async(
+                _acomplete(
+                    model=model_name,
+                    messages=[{"role": "user", "content": "hi"}],
+                    timeout=8.0,
+                    max_tokens=1,
+                    api_key=api_key,
+                )
+            )
+            return env_var, model_name, is_primary, True, None
+        except Exception as exc:
+            return env_var, model_name, is_primary, False, type(exc).__name__
+
+    results: Dict[str, bool] = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(candidates)) as pool:
+        for env_var, model_name, is_primary, ok, err_type in pool.map(
+            _probe, candidates
+        ):
+            results[model_name] = ok
+            if ok:
+                logger.info(
+                    "Startup LLM check OK: model=%s env_var=%s", model_name, env_var
+                )
+            else:
+                logger.warning(
+                    "Startup LLM check FAILED: model=%s env_var=%s error_type=%s",
+                    model_name,
+                    env_var,
+                    err_type,
+                )
+                if is_primary:
+                    logger.warning(
+                        "Primary LLM model '%s' failed startup check (%s). Fix %s (or its API key) in .env.",
+                        model_name,
+                        err_type,
+                        env_var,
+                    )
+    return results

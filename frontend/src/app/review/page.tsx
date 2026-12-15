@@ -116,7 +116,6 @@ export default function ReviewQueuePage() {
           <HeroHeader
             compact
             align="left"
-            badge="[ REVIEW · PIPELINE ]"
             title={
               <>
                 REVIEW <span className="font-script text-poppy lowercase">queue</span>

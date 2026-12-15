@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useCallback } from "react";
 import clsx from "clsx";
 import { CheckCircle2, AlertTriangle, XCircle, Info, X } from "lucide-react";
+import { formatErrorDetail } from "@/lib/api";
 
 export type ToastType = "success" | "error" | "warning" | "info";
 
@@ -14,11 +15,11 @@ export interface ToastMessage {
 }
 
 interface ToastContextValue {
-  showToast: (message: string, type?: ToastType, title?: string) => void;
-  success: (message: string, title?: string) => void;
-  error: (message: string, title?: string) => void;
-  info: (message: string, title?: string) => void;
-  warning: (message: string, title?: string) => void;
+  showToast: (message: unknown, type?: ToastType, title?: string) => void;
+  success: (message: unknown, title?: string) => void;
+  error: (message: unknown, title?: string) => void;
+  info: (message: unknown, title?: string) => void;
+  warning: (message: unknown, title?: string) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
@@ -33,9 +34,10 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const showToast = useCallback(
-    (message: string, type: ToastType = "info", title?: string) => {
+    (message: unknown, type: ToastType = "info", title?: string) => {
+      const safeMessage = formatErrorDetail(message);
       const id = Math.random().toString(36).substring(2, 9);
-      setToasts((prev) => [...prev, { id, type, title, message }]);
+      setToasts((prev) => [...prev, { id, type, title, message: safeMessage }]);
 
       setTimeout(() => {
         removeToast(id);
@@ -45,19 +47,19 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const success = useCallback(
-    (msg: string, title?: string) => showToast(msg, "success", title),
+    (msg: unknown, title?: string) => showToast(msg, "success", title),
     [showToast]
   );
   const error = useCallback(
-    (msg: string, title?: string) => showToast(msg, "error", title),
+    (msg: unknown, title?: string) => showToast(msg, "error", title),
     [showToast]
   );
   const info = useCallback(
-    (msg: string, title?: string) => showToast(msg, "info", title),
+    (msg: unknown, title?: string) => showToast(msg, "info", title),
     [showToast]
   );
   const warning = useCallback(
-    (msg: string, title?: string) => showToast(msg, "warning", title),
+    (msg: unknown, title?: string) => showToast(msg, "warning", title),
     [showToast]
   );
 

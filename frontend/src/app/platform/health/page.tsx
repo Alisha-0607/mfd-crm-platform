@@ -148,7 +148,7 @@ export default function PlatformHealthPage() {
                         </span>
                       </div>
                       <Badge variant={isDbOk ? "success" : "danger"} size="sm">
-                        {isDbOk ? "[ ONLINE ]" : "[ OFFLINE ]"}
+                        {isDbOk ? "ONLINE" : "OFFLINE"}
                       </Badge>
                     </div>
 
@@ -213,10 +213,10 @@ export default function PlatformHealthPage() {
                         size="sm"
                       >
                         {isCacheOk
-                          ? "[ ONLINE ]"
+                          ? "ONLINE"
                           : isCacheUnavailable
-                          ? "[ BYPASSED ]"
-                          : "[ ERROR ]"}
+                          ? "BYPASSED"
+                          : "ERROR"}
                       </Badge>
                     </div>
 
@@ -280,7 +280,7 @@ export default function PlatformHealthPage() {
                         variant={isErrorsZero ? "success" : "danger"}
                         size="sm"
                       >
-                        {isErrorsZero ? "[ CLEAN ]" : `[ ${errors24h} ERRORS ]`}
+                        {isErrorsZero ? "CLEAN" : `${errors24h} ERRORS`}
                       </Badge>
                     </div>
 
@@ -321,7 +321,7 @@ export default function PlatformHealthPage() {
                 </p>
               </div>
               <Badge variant="cerulean" size="sm">
-                [ {health?.agent_last_runs?.length || 0} AGENTS ]
+                {health?.agent_last_runs?.length || 0} AGENTS
               </Badge>
             </div>
 
@@ -391,8 +391,8 @@ export default function PlatformHealthPage() {
                           size="sm"
                         >
                           {agent.last_status
-                            ? `[ ${agent.last_status.toUpperCase()} ]`
-                            : "[ IDLE ]"}
+                            ? agent.last_status.toUpperCase()
+                            : "IDLE"}
                         </Badge>
                       </div>
 

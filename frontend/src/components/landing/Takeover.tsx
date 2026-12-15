@@ -88,9 +88,6 @@ export const Takeover = forwardRef<TakeoverHandle>((_, ref) => {
 
           {/* Left Text Block */}
           <div className={styles.takeoverLeftText}>
-            <div className="font-mono text-xs uppercase tracking-widest text-tangerine mb-2">
-              [ AGENT ARCHITECTURE ]
-            </div>
             <h3 className="font-display text-2xl sm:text-3xl uppercase text-paper mb-2">
               {activeSlide.leftTitle}
             </h3>
@@ -167,9 +164,6 @@ export const Takeover = forwardRef<TakeoverHandle>((_, ref) => {
 
           {/* Right Text Block */}
           <div className={styles.takeoverRightText}>
-            <div className="font-mono text-xs uppercase tracking-widest text-cerulean mb-2">
-              [ REAL-TIME ACCURACY ]
-            </div>
             <h3 className="font-display text-2xl sm:text-3xl uppercase text-paper mb-2">
               {activeSlide.rightTitle}
             </h3>

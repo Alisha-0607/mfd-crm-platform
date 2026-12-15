@@ -104,7 +104,6 @@ export default function StaffChatPage() {
           <HeroHeader
             compact
             align="left"
-            badge="[ CLIENT · MESSAGING ]"
             title={
               <>
                 ASSISTANT <span className="font-script text-poppy lowercase">chat</span>
